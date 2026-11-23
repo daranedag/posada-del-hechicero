@@ -5,13 +5,16 @@ import { Eye, EyeOff, ImagePlus, Plus, Type } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
 import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
+import { SiteTemplateEditor } from "@/components/site-template-editor";
 import { requireAdmin } from "@/lib/auth/admin";
+import { getSiteAppearance } from "@/lib/data/site-appearance";
 import type { SiteItem, SiteMedia, SiteSection } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import {
   createSiteItemAction,
   deleteSiteItemAction,
   deleteSiteMediaAction,
+  saveSinglesAction,
   updateSiteItemAction,
   updateSiteMediaAction,
   updateSiteSectionAction,
@@ -33,7 +36,7 @@ const itemTypeLabels: Record<SiteItem["item_type"], string> = {
 };
 
 const sectionHints: Record<SiteSection["key"], string> = {
-  hero: "El primer bloque de la portada. La primera imagen visible se usa como fondo.",
+  hero: "Presentación de la Posada. El template usa la primera imagen visible.",
   social: "Enlaces a tus redes y galería de novedades.",
   address: "Datos del local, enlace al mapa y una foto opcional.",
   hours: "Agrega una fila por día o por grupo de días.",
@@ -43,15 +46,17 @@ const sectionHints: Record<SiteSection["key"], string> = {
 
 export default async function SiteAdminPage({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
   await requireAdmin();
-  const [{ data: sectionsData }, { data: itemsData }, { data: mediaData }] = await Promise.all([
+  const [{ data: sectionsData }, { data: itemsData }, { data: mediaData }, appearance] = await Promise.all([
     adminDb.from("pdh_site_sections").select("key,admin_label,kicker,title,body,sort_order,is_visible").order("sort_order", { ascending: true }),
     adminDb.from("pdh_site_items").select("id,section_key,item_type,title,body,href,sort_order,is_visible").order("sort_order", { ascending: true }),
     adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible").order("sort_order", { ascending: true }),
+    getSiteAppearance(),
   ]);
   const sections = (sectionsData ?? []) as unknown as SiteSection[];
   const items = (itemsData ?? []) as unknown as SiteItem[];
   const media = (mediaData ?? []) as unknown as SiteMedia[];
   const { estado } = await searchParams;
+  const error = estado === "error" || estado === "enlace-invalido";
 
   return (
     <section className="pdh-container py-10 sm:py-14">
@@ -62,17 +67,38 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
           <h1 className="mt-4 text-5xl leading-none">Administración del sitio</h1>
         </div>
         <p className="max-w-lg text-sm leading-6 text-muted-foreground">
-          Edita los textos de cada sección, agrega enlaces y administra las fotografías de la portada.
+          Publica el diseño de la portada, configura Singles y edita el contenido del sitio.
         </p>
       </div>
 
       {estado && (
-        <p className={`mt-6 rounded-lg border p-3 text-sm font-semibold ${estado === "error" ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"}`}>
-          {estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados y ya están disponibles en la portada."}
+        <p role={error ? "alert" : "status"} className={`mt-6 rounded-lg border p-3 text-sm font-semibold ${error ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"}`}>
+          {estado === "enlace-invalido" ? "Ingresa un enlace de mazo o de inserción de Moxfield que empiece con https://." : estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados y ya están disponibles en la portada."}
         </p>
       )}
 
       <div className="mt-8 grid gap-5">
+        {appearance.unavailable ? (
+          <p role="alert" className="text-sm text-destructive">No pudimos cargar el diseño publicado ni el enlace de Singles. Recarga la página para volver a intentarlo.</p>
+        ) : (
+          <>
+            <SiteTemplateEditor
+              key={JSON.stringify([appearance.activeTemplate, appearance.orders])}
+              activeTemplate={appearance.activeTemplate}
+              initialOrders={appearance.orders}
+              hasSingles={!!appearance.singles}
+            />
+            <section className="pdh-panel p-5 sm:p-7" aria-labelledby="singles-settings-title">
+              <h2 id="singles-settings-title" className="text-3xl">Singles de Magic</h2>
+              <form action={saveSinglesAction} className="mt-4 grid max-w-2xl gap-4">
+                <label className="pdh-label" htmlFor="moxfield-url">Enlace de Moxfield</label>
+                <input key={appearance.singles?.deck} id="moxfield-url" className="pdh-input" name="moxfieldUrl" type="url" maxLength={500} defaultValue={appearance.singles?.deck ?? ""} placeholder="https://moxfield.com/decks/…" aria-describedby="moxfield-hint" />
+                <p id="moxfield-hint" className="text-sm text-muted-foreground">Pega el enlace público del mazo o su URL de inserción. Para ocultar Singles, borra el enlace y guarda.</p>
+                <div className="flex justify-end"><FormSubmitButton label="Guardar Singles" /></div>
+              </form>
+            </section>
+          </>
+        )}
         {sections.map((section) => {
           const sectionItems = items.filter((item) => item.section_key === section.key);
           const sectionMedia = media.filter((item) => item.section_key === section.key);
@@ -107,10 +133,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                     <div className="flex flex-wrap items-center gap-5">
                       <label className="pdh-label flex items-center gap-2">
                         <input className="size-4 accent-primary" type="checkbox" name="isVisible" defaultChecked={section.is_visible} disabled={section.key === "hero"} />
-                        {section.key === "hero" ? "Hero siempre visible" : "Mostrar sección"}
-                      </label>
-                      <label className="pdh-label flex items-center gap-2">Orden
-                        <input className="h-9 w-20 rounded-lg border border-input bg-background px-2 text-sm" name="sortOrder" type="number" defaultValue={section.sort_order} min={-1000} max={1000} />
+                        {section.key === "hero" ? "Portada siempre visible" : "Mostrar sección"}
                       </label>
                     </div>
                     <FormSubmitButton label="Guardar sección" />

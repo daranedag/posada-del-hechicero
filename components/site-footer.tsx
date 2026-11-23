@@ -9,7 +9,7 @@ export function SiteFooter() {
     "https://www.instagram.com/posada.delhechicero/";
 
   return (
-    <footer className="border-t border-white/10 bg-[#1b1025] text-[#f8effc]">
+    <footer className="pdh-site-footer border-t border-white/10 bg-[#1b1025] text-[#f8effc]">
       <div className="pdh-container grid gap-8 py-10 sm:py-12 md:grid-cols-[1.2fr_1fr] md:items-start md:gap-12 lg:gap-20">
         <div className="min-w-0 max-w-md">
           <div className="flex items-center gap-4">

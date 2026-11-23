@@ -23,14 +23,17 @@ const navItems = [
   { href: "/torneos", label: "Inscribir mazo" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ showSingles }: { showSingles: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const navigation = showSingles
+    ? [...navItems.slice(0, -1), { href: "/#singles", label: "Singles" }, ...navItems.slice(-1)]
+    : navItems;
   const instagram =
     process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
     "https://www.instagram.com/posada.delhechicero/";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/90 backdrop-blur-xl">
+    <header className="pdh-site-header sticky top-0 z-40 border-b border-foreground/10 bg-background/90 backdrop-blur-xl">
       <div className="pdh-container flex h-[5.25rem] items-center justify-between gap-5">
         <Link href="/" className="group flex items-center gap-3" aria-label="La Posada del Hechicero, inicio">
           <BrandMark className="h-[4.6rem] transition-transform duration-300 group-hover:scale-105" />
@@ -42,7 +45,7 @@ export function SiteHeader() {
         </Link>
 
         <nav className="hidden items-center gap-4 xl:gap-6 lg:flex" aria-label="Navegacion principal">
-          {navItems.map((item) => (
+          {navigation.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -82,7 +85,7 @@ export function SiteHeader() {
                 <SheetDescription>Anibal Pinto 1843, Local 3 · Valdivia</SheetDescription>
               </SheetHeader>
               <nav className="grid gap-1 p-4" aria-label="Navegacion movil">
-                {navItems.map((item) => (
+                {navigation.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}

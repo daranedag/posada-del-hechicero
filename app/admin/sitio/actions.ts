@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
+import { ACTIVE_TEMPLATE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
+import { isCompleteSectionOrder, isSiteTemplate, moxfieldLinks, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
 
 const sectionKeySchema = z.enum(SITE_SECTION_KEYS);
 const itemTypeSchema = z.enum(["social", "address", "hours", "contact", "text"]);
@@ -20,7 +22,6 @@ const sectionSchema = z.object({
   kicker: z.string().trim().max(160),
   title: z.string().trim().max(220),
   body: z.string().trim().max(3000),
-  sortOrder: z.coerce.number().int().min(-1000).max(1000),
   isVisible: z.boolean(),
 });
 
@@ -40,8 +41,48 @@ function refreshSiteAdmin() {
   revalidatePath("/admin/sitio");
 }
 
-function siteRedirect(result: "guardado" | "eliminado" | "error"): never {
+function siteRedirect(result: "guardado" | "eliminado" | "error" | "enlace-invalido"): never {
   redirect(`/admin/sitio?estado=${result}`);
+}
+
+export async function saveSiteAppearanceAction(formData: FormData) {
+  await requireAdmin();
+  const template = formData.get("template");
+  if (!isSiteTemplate(template)) siteRedirect("error");
+
+  const settings: { key: string; label: string; value_text: string; is_public: boolean }[] = [
+    { key: ACTIVE_TEMPLATE_KEY, label: "Diseño activo de la portada", value_text: template, is_public: true },
+  ];
+  for (const id of SITE_TEMPLATE_IDS) {
+    const raw = formData.get(templateOrderKey(id));
+    if (raw === null) continue;
+    const order = readSectionOrder(raw);
+    if (order.join(",") !== raw || !isCompleteSectionOrder(order)) siteRedirect("error");
+    settings.push({ key: templateOrderKey(id), label: `Orden de portada: ${SITE_TEMPLATES[id].name}`, value_text: order.join(","), is_public: true });
+  }
+
+  const { error } = await adminDb.from("pdh_site_settings").upsert(settings, { onConflict: "key" });
+  if (error) siteRedirect("error");
+  revalidatePath("/", "layout");
+  siteRedirect("guardado");
+}
+
+export async function saveSinglesAction(formData: FormData) {
+  await requireAdmin();
+  const input = formData.get("moxfieldUrl");
+  if (typeof input !== "string") siteRedirect("enlace-invalido");
+  const links = moxfieldLinks(input);
+  if (input.trim() && !links) siteRedirect("enlace-invalido");
+
+  const { error } = await adminDb.from("pdh_site_settings").upsert([{
+    key: SINGLES_MOXFIELD_KEY,
+    label: "Lista de Singles en Moxfield",
+    value_text: links?.deck ?? null,
+    is_public: true,
+  }], { onConflict: "key" });
+  if (error) siteRedirect("error");
+  revalidatePath("/", "layout");
+  siteRedirect("guardado");
 }
 
 export async function updateSiteSectionAction(formData: FormData) {
@@ -51,17 +92,15 @@ export async function updateSiteSectionAction(formData: FormData) {
     kicker: formData.get("kicker"),
     title: formData.get("title"),
     body: formData.get("body"),
-    sortOrder: formData.get("sortOrder"),
     isVisible: formData.get("isVisible") === "on",
   });
   if (!parsed.success) siteRedirect("error");
 
-  const { key, kicker, title, body, sortOrder, isVisible } = parsed.data;
+  const { key, kicker, title, body, isVisible } = parsed.data;
   const { error } = await adminDb.from("pdh_site_sections").update({
     kicker,
     title,
     body,
-    sort_order: sortOrder,
     is_visible: key === "hero" ? true : isVisible,
   }).eq("key", key);
 

@@ -1,4 +1,5 @@
 import { contactSectionBody } from "@/lib/contact";
+import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { getInstagramPosts } from "@/lib/data/instagram";
 import { InstagramFeed } from "@/components/instagram-feed";
 import Image from "next/image";
@@ -15,10 +16,12 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
 import { ContactForm } from "@/components/contact-form";
 import { EventCalendar } from "@/components/events/event-calendar";
 import { chileDate, validMonth, type EventOccurrence } from "@/lib/events/calendar";
 import { getCalendarMonth } from "@/lib/events/data";
+import type { HomeSection, moxfieldLinks } from "@/lib/site-appearance";
 import {
   defaultHomeContent,
   getHomeContent,
@@ -48,11 +51,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const month = typeof mes === "string" && validMonth(mes) ? mes : chileDate(now).slice(0, 7);
-  let events: EventOccurrence[] = [];
-  let calendarError = "";
-  try { events = await getCalendarMonth(month); }
-  catch { calendarError = "No pudimos cargar las actividades. Inténtalo nuevamente en un momento."; }
-  const content = await getHomeContent();
+  const [content, { activeTemplate, orders, singles }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
   const sections = new Map(content.sections.map((section) => [section.key, section]));
   const fallbackHero = defaultHomeContent.sections.find((section) => section.key === "hero")!;
   const hero = sections.get("hero") ?? fallbackHero;
@@ -61,10 +60,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   const section = (key: SiteSectionKey) => sections.get(key);
   const items = (key: SiteSectionKey) => content.items.filter((item) => item.section_key === key);
   const media = (key: SiteSectionKey) => content.media.filter((item) => item.section_key === key);
+  const address = section("address");
+  const addressItems = items("address");
+  const storeAddress = address && addressItems.find((item) => item.item_type === "address");
 
+  const layout: Record<HomeSection, ReactNode> = {
+    hero: activeTemplate === "classic"
+      ? <ClassicHero hero={hero} heroMedia={heroMedia} />
+      : <TemplateHero hero={hero} heroMedia={heroMedia} storeAddress={storeAddress} />,
+    calendar: <CalendarSection month={month} now={now} />,
+    singles: singles && <SinglesSection links={singles} />,
+    social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
+    address: <AddressSection section={address} items={addressItems} />,
+    hours: <HoursSection section={section("hours")} items={items("hours")} />,
+    game_request: <GameRequestSection section={section("game_request")} items={items("game_request")} media={media("game_request")} />,
+    contact: <ContactSection section={section("contact")} />,
+  };
+
+  return <div className="pdh-home">{orders[activeTemplate].map((key) => <Fragment key={key}>{layout[key]}</Fragment>)}</div>;
+}
+
+function ClassicHero({ hero, heroMedia }: { hero: SiteSection; heroMedia?: SiteMedia }) {
   return (
-    <>
-      <section className="pdh-container pt-5 sm:pt-8">
+      <section id="inicio" className="pdh-container scroll-mt-28 pt-5 sm:pt-8" aria-labelledby="home-title">
         <div className="relative min-h-[680px] overflow-hidden rounded-[1.75rem] bg-[#170d20] text-white shadow-ember sm:min-h-[700px] lg:min-h-[640px]">
           {heroMedia && (
             <Image
@@ -98,7 +116,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
               <p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#f2a5d0]">
                 <Sparkles className="size-4" /> {hero.kicker}
               </p>
-              <h1 className="max-w-2xl text-balance font-display text-5xl font-semibold leading-[0.92] sm:text-6xl lg:text-7xl">
+              <h1 id="home-title" className="max-w-2xl text-balance font-display text-5xl font-semibold leading-[0.92] sm:text-6xl lg:text-7xl">
                 {hero.title}
               </h1>
               <p className="mt-6 max-w-xl text-balance text-base leading-7 text-white/72 sm:text-lg">
@@ -129,22 +147,74 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
           </div>
         </div>
       </section>
+  );
+}
 
+function TemplateHero({ hero, heroMedia, storeAddress }: { hero: SiteSection; heroMedia?: SiteMedia; storeAddress?: SiteItem }) {
+  return (
+    <section id="inicio" className="pdh-template-hero pdh-container scroll-mt-28" aria-labelledby="home-title">
+      <div className="pdh-hero-copy">
+        {hero.kicker && <p className="pdh-hero-kicker">{hero.kicker}</p>}
+        <h1 id="home-title">{hero.title}</h1>
+        <p className="pdh-hero-body">{hero.body}</p>
+        <div className="pdh-hero-actions">
+          <Link href="#calendario" className="pdh-button-primary">Ver calendario <ArrowRight className="size-4" aria-hidden="true" /></Link>
+          <Link href="/torneos" className="pdh-button-secondary">Inscribir mi mazo</Link>
+        </div>
+      </div>
+      {heroMedia && <figure className="pdh-hero-photo">
+        <Image
+          src={heroMedia.image_url}
+          alt={heroMedia.alt_text}
+          fill
+          preload
+          sizes="(min-width: 1280px) 1160px, 100vw"
+          className="object-cover"
+        />
+        {heroMedia.caption && <figcaption>{heroMedia.caption}</figcaption>}
+      </figure>}
+      <div className="pdh-hero-local">
+        <MapPin className="size-4 shrink-0" aria-hidden="true" />
+        <span>Valdivia</span>
+        {storeAddress?.href && <a {...externalProps(storeAddress.href)}>{storeAddress.body || storeAddress.title}</a>}
+        {storeAddress && !storeAddress.href && (storeAddress.body || storeAddress.title)}
+      </div>
+    </section>
+  );
+}
+
+async function CalendarSection({ month, now }: { month: string; now: number }) {
+  let events: EventOccurrence[] = [];
+  let calendarError = "";
+  try { events = await getCalendarMonth(month); }
+  catch { calendarError = "No pudimos cargar las actividades. Inténtalo nuevamente en un momento."; }
+
+  return (
       <section id="calendario" className="pdh-container scroll-mt-28 pb-6 pt-16 sm:pb-8 sm:pt-24" aria-labelledby="calendar-title">
-        <div className="mb-8 max-w-3xl">
+        <div className="pdh-section-heading mb-8 max-w-3xl">
           <p className="pdh-kicker"><CalendarDays className="size-4" /> Agenda de la Posada</p>
           <h2 id="calendar-title" className="mt-4 text-balance text-4xl leading-none sm:text-5xl">Calendario de actividades</h2>
           <p className="mt-5 text-base leading-7 text-muted-foreground">Encuentra nuestros encuentros semanales y fechas especiales. Selecciona un día y descubre qué se viene en la Posada.</p>
         </div>
         {calendarError ? <div className="pdh-panel p-8" role="alert"><p>{calendarError}</p><Link className="pdh-button-primary mt-4" href={`/?mes=${month}#calendario`}>Volver a intentar</Link></div> : <EventCalendar key={month} month={month} events={events} initialNow={now} />}
       </section>
+  );
+}
 
-      <SocialSection section={section("social")} items={items("social")} media={media("social")} />
-      <AddressSection section={section("address")} items={items("address")} />
-      <HoursSection section={section("hours")} items={items("hours")} />
-      <GameRequestSection section={section("game_request")} items={items("game_request")} media={media("game_request")} />
-      <ContactSection section={section("contact")} />
-    </>
+function SinglesSection({ links }: { links: NonNullable<ReturnType<typeof moxfieldLinks>> }) {
+  return (
+    <section id="singles" className="pdh-container pdh-section scroll-mt-28" aria-labelledby="singles-title">
+      <div className="pdh-section-heading mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 id="singles-title" className="text-balance text-4xl leading-none sm:text-5xl">Singles de Magic</h2>
+          <p className="mt-3 text-muted-foreground">Explora la lista de cartas individuales de la Posada.</p>
+        </div>
+        <a href={links.deck} target="_blank" rel="noreferrer" className="pdh-button-secondary">Abrir en Moxfield <ExternalLink className="size-4" aria-hidden="true" /></a>
+      </div>
+      <div className="pdh-panel overflow-hidden">
+        <iframe src={links.embed} title="Lista de Singles de Magic en Moxfield" className="block h-[min(72vh,48rem)] min-h-[420px] w-full border-0" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+      </div>
+    </section>
   );
 }
 
@@ -154,7 +224,7 @@ async function SocialSection({ section, items, media }: { section?: SiteSection;
   return (
     <section id="redes" className="pdh-container scroll-mt-28 pb-12 pt-6 sm:pb-16 sm:pt-8" aria-labelledby="social-title">
       <div className="grid gap-5 lg:grid-cols-[0.75fr_1.25fr] lg:items-stretch">
-        <div className="flex flex-col justify-between rounded-[1.4rem] bg-primary p-8 text-primary-foreground sm:p-10">
+        <div className="pdh-social-copy flex flex-col justify-between rounded-[1.4rem] bg-primary p-8 text-primary-foreground sm:p-10">
           <div>
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] opacity-70">
               <AtSign className="size-4" /> {section.kicker}
@@ -193,9 +263,9 @@ async function SocialSection({ section, items, media }: { section?: SiteSection;
 function AddressSection({ section, items }: { section?: SiteSection; items: SiteItem[] }) {
   if (!section) return null;
   return (
-    <section id="direccion" className="scroll-mt-28 border-y border-white/10 bg-[#1b1025] text-[#faf3fc]" aria-labelledby="address-title">
+    <section id="direccion" className="pdh-address scroll-mt-28 border-y border-white/10 bg-[#1b1025] text-[#faf3fc]" aria-labelledby="address-title">
       <div className="pdh-container grid gap-8 py-10 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:py-12">
-        <div>
+        <div className="pdh-address-copy">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#f08ac3]"><MapPin className="size-4" /> {section.kicker}</p>
           <h2 id="address-title" className="mt-4 max-w-2xl text-balance text-4xl leading-none sm:text-5xl">{section.title}</h2>
           <p className="mt-5 max-w-xl text-base leading-7 text-white/62">{section.body}</p>
@@ -252,10 +322,10 @@ function GameRequestSection({ section, items, media }: { section?: SiteSection; 
   const action = items[0];
   return (
     <section id="buscar-juego" className="pdh-container scroll-mt-28 pb-16 sm:pb-24" aria-labelledby="game-request-title">
-      <div className="relative overflow-hidden rounded-[1.5rem] bg-[linear-gradient(125deg,#4e2877_0%,#8f326d_100%)] p-8 text-white shadow-ember sm:p-12">
+      <div className="pdh-game-panel relative overflow-hidden rounded-[1.5rem] bg-[linear-gradient(125deg,#4e2877_0%,#8f326d_100%)] p-8 text-white shadow-ember sm:p-12">
         {media[0] && <Image src={media[0].image_url} alt={media[0].alt_text || ""} fill sizes="100vw" className="object-cover opacity-20 mix-blend-luminosity" />}
-        <div className="absolute -right-24 -top-24 size-80 rounded-full border border-white/10" />
-        <div className="absolute -bottom-32 right-24 size-72 rounded-full bg-[#d64f9d]/25 blur-3xl" />
+        <div className="pdh-game-decoration absolute -right-24 -top-24 size-80 rounded-full border border-white/10" />
+        <div className="pdh-game-decoration absolute -bottom-32 right-24 size-72 rounded-full bg-[#d64f9d]/25 blur-3xl" />
         <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#f3b4d7]"><Search className="size-4" /> {section.kicker}</p>
@@ -263,7 +333,7 @@ function GameRequestSection({ section, items, media }: { section?: SiteSection; 
             <p className="mt-5 max-w-2xl text-base leading-7 text-white/68">{section.body}</p>
             {action?.body && <p className="mt-3 max-w-2xl text-sm text-white/50">{action.body}</p>}
           </div>
-          <a {...externalProps(action?.href ?? null)} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#4e2877] shadow-lg transition hover:-translate-y-0.5 hover:bg-[#fff7fb]">
+          <a {...externalProps(action?.href ?? null)} className="pdh-game-link inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#4e2877] shadow-lg transition hover:-translate-y-0.5 hover:bg-[#fff7fb]">
             <MessageCircle className="size-4" /> {action?.title || "Contáctanos"}
           </a>
         </div>

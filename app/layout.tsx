@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { connection } from "next/server";
 import "@fontsource-variable/manrope";
 import "@fontsource/cormorant-garamond/600.css";
 import "./globals.css";
+import "./site-templates.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeInitializer } from "@/components/theme-initializer";
+import { getSiteAppearance } from "@/lib/data/site-appearance";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -25,12 +28,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  await connection();
+  const { activeTemplate, singles } = await getSiteAppearance();
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es" data-site-template={activeTemplate} suppressHydrationWarning>
       <body>
         <ThemeInitializer />
-        <SiteHeader />
+        <SiteHeader showSingles={!!singles} />
         <main className="flex-1">{children}</main>
         <SiteFooter />
       </body>
