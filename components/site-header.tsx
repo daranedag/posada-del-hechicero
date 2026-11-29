@@ -16,6 +16,7 @@ import {
 
 const navItems = [
   { href: "/#calendario", label: "Calendario" },
+  { href: "/juegos-de-mesa", label: "Juegos de mesa" },
   { href: "/#redes", label: "Redes" },
   { href: "/#direccion", label: "Dirección" },
   { href: "/#horarios", label: "Horarios" },
@@ -37,19 +38,19 @@ export function SiteHeader({ showSingles }: { showSingles: boolean }) {
       <div className="pdh-container flex h-[5.25rem] items-center justify-between gap-5">
         <Link href="/" className="group flex items-center gap-3" aria-label="La Posada del Hechicero, inicio">
           <BrandMark className="h-[4.6rem] transition-transform duration-300 group-hover:scale-105" />
-          <span className="hidden border-l border-foreground/15 pl-3 text-[0.62rem] font-bold uppercase leading-4 tracking-[0.17em] text-muted-foreground xl:block">
+          <span className="hidden border-l border-foreground/15 pl-3 text-[0.62rem] font-bold uppercase leading-4 tracking-[0.17em] text-muted-foreground 2xl:block">
             Juegos y comunidad
             <br />
             en Valdivia
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-4 xl:gap-6 lg:flex" aria-label="Navegacion principal">
+        <nav className="hidden items-center gap-3 lg:flex xl:gap-5" aria-label="Navegacion principal">
           {navigation.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="whitespace-nowrap text-sm font-bold text-foreground/70 transition hover:text-primary"
+              className="whitespace-nowrap text-xs font-bold text-foreground/70 transition hover:text-primary xl:text-sm"
             >
               {item.label}
             </Link>

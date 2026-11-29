@@ -123,8 +123,8 @@ export const defaultHomeContent: HomeContent = {
       id: "store-address",
       section_key: "address",
       item_type: "address",
-      title: "La Posada del Hechicero",
-      body: "Aníbal Pinto 1843, Local 3, Valdivia",
+      title: "Dirección",
+      body: "Aníbal Pinto 1843, Local 3",
       href: "https://maps.google.com/?q=Anibal+Pinto+1843+Local+3+Valdivia",
       sort_order: 10,
       is_visible: true,
@@ -203,11 +203,11 @@ export async function getHomeContent(): Promise<HomeContent> {
     publicDb
       .from("pdh_site_items")
       .select("id,section_key,item_type,title,body,href,sort_order,is_visible")
-      .order("sort_order", { ascending: true }),
+      .order("sort_order", { ascending: true }).order("id"),
     publicDb
       .from("pdh_site_media")
       .select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible")
-      .order("sort_order", { ascending: true }),
+      .order("sort_order", { ascending: true }).order("created_at").order("id"),
   ]);
 
   if (sectionsResult.error || itemsResult.error || mediaResult.error) {

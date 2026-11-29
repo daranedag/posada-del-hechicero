@@ -10,9 +10,15 @@ import { getCalendarMonth } from "@/lib/events/data";
 export const metadata = { title: "Administrar eventos" };
 export const dynamic = "force-dynamic";
 const statuses = { draft: "Borrador", published: "Publicado", cancelled: "Cancelado", completed: "Finalizado" };
+const outcomes = {
+  guardado: "Evento guardado. Los cambios publicados ya están disponibles en el calendario.",
+  cancelado: "La cancelación se aplicó al calendario.",
+  eliminado: "El evento fue eliminado.",
+};
 export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<{ mes?: string; pagina?: string; estado?: string }> }) {
   await requireAdmin();
   const params = await searchParams;
+  const outcome = outcomes[params.estado as keyof typeof outcomes];
   // Dynamic server page: one request-time snapshot keeps client hydration consistent.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -29,7 +35,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
   return <section className="pdh-container py-10 sm:py-14">
     <AdminNav />
     <div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="pdh-kicker">Agenda de la Posada</p><h1 className="mt-3 text-5xl">Eventos</h1><p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">Publica encuentros semanales y fechas especiales. Selecciona un día para agregar, editar o cancelar una actividad.</p></div><Link href="/admin/eventos/nuevo" className="pdh-button-primary"><Plus className="size-4" /> Nuevo evento</Link></div>
-    {params.estado === "guardado" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">Evento guardado. Los cambios publicados ya están disponibles en el calendario.</p>}
+    {typeof outcome === "string" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{outcome}</p>}
     {calendarError ? <p role="alert" className="pdh-panel p-6">{calendarError}</p> : <EventCalendar key={month} month={month} events={events} initialNow={now} admin />}
     <section className="mt-12" aria-labelledby="event-library"><h2 id="event-library" className="text-3xl">Todas las programaciones</h2><p className="mt-2 text-sm text-muted-foreground">Incluye borradores, actividades pasadas y canceladas. Los torneos se administran por separado.</p>
       {error ? <p role="alert" className="mt-5">No pudimos cargar las programaciones.</p> : <div className="mt-5 grid gap-3">{templates.map(event => <article key={event.id} className="pdh-panel flex flex-wrap items-center justify-between gap-4 p-5"><div><p className="text-xs font-bold text-teal">{statuses[event.status]} · {event.recurrence_days?.length ? "Semanal" : "Especial"}</p><h3 className="mt-2 text-2xl">{event.title}</h3><p className="mt-2 text-sm text-muted-foreground">{event.recurrence_days?.length ? `${event.recurrence_days.map(day => weekdays[day]).join(", ")} · Desde ${chileDate(event.starts_at)}${event.recurrence_until ? ` hasta ${event.recurrence_until}` : ""}` : chileDate(event.starts_at)}</p></div><div className="flex flex-wrap gap-2"><Link className="pdh-button-secondary" href={`/admin/eventos/${event.id}`}>Editar</Link><Link className="pdh-button-secondary" href={`/admin/eventos/nuevo?duplicar=${event.id}`}>Duplicar</Link></div></article>)}{!templates.length && <p className="pdh-panel p-6">No hay programaciones en esta página.</p>}</div>}

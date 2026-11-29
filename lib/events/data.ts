@@ -4,7 +4,7 @@ import { adminDb } from "@/lib/db/admin";
 import { queryDatabase } from "@/lib/db/server";
 import { addDays, expandEvents, monthRange, type CalendarEvent, type EventException } from "./calendar";
 
-export const eventColumns = "id,slug,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,status,recurrence_days,recurrence_until,updated_at,tournament_id,registration_url";
+const eventColumns = "id,slug,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,status,recurrence_days,recurrence_until,tournament_id,registration_url";
 const exceptionColumns = "event_id,occurrence_date,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,cancelled";
 
 export async function getCalendarMonth(month: string, admin = false) {
@@ -15,7 +15,7 @@ export async function getCalendarMonth(month: string, admin = false) {
   // Page the relevant definitions instead of truncating the month's calendar.
   for (let offset = 0; ; offset += 200) {
     const { rows } = await queryDatabase(admin ? "admin" : "public", `
-      SELECT ${eventColumns} FROM public.pdh_events
+      SELECT ${eventColumns},updated_at FROM public.pdh_events
       WHERE starts_at < $1::timestamptz
         AND ((recurrence_days IS NULL AND starts_at >= $2::timestamptz)
           OR (recurrence_days IS NOT NULL AND (recurrence_until IS NULL OR recurrence_until >= $3::date)))
@@ -36,9 +36,15 @@ export async function getCalendarMonth(month: string, admin = false) {
 }
 
 export async function getAdminEvent(id: string) {
-  const { data, error } = await adminDb.from("pdh_events").select(eventColumns).eq("id", id).maybeSingle();
-  if (error) throw new Error("No se pudo cargar el evento.");
-  return data as CalendarEvent | null;
+  // The edit token must retain PostgreSQL's microseconds through the form round trip.
+  try {
+    const { rows } = await queryDatabase("admin", `
+      SELECT ${eventColumns}, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at
+      FROM public.pdh_events WHERE id = $1`, [id]);
+    return (rows[0] as unknown as CalendarEvent | undefined) ?? null;
+  } catch {
+    throw new Error("No se pudo cargar el evento.");
+  }
 }
 export async function getEventException(id: string, date: string) {
   const { data, error } = await adminDb.from("pdh_event_exceptions").select(exceptionColumns).eq("event_id", id).eq("occurrence_date", date).maybeSingle();

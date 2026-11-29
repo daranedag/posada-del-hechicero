@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { ACTIVE_TEMPLATE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
+import { ACTIVE_TEMPLATE_KEY, HERO_MODE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
-import { isCompleteSectionOrder, isSiteTemplate, moxfieldLinks, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
+import { isCompleteSectionOrder, isHeroMode, isSiteTemplate, moxfieldLinks, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
 
 const sectionKeySchema = z.enum(SITE_SECTION_KEYS);
 const itemTypeSchema = z.enum(["social", "address", "hours", "contact", "text"]);
@@ -82,6 +82,23 @@ export async function saveSinglesAction(formData: FormData) {
   }], { onConflict: "key" });
   if (error) siteRedirect("error");
   revalidatePath("/", "layout");
+  siteRedirect("guardado");
+}
+
+export async function saveHeroModeAction(formData: FormData) {
+  await requireAdmin();
+  const mode = formData.get("heroMode");
+  if (!isHeroMode(mode)) siteRedirect("error");
+
+  const { error } = await adminDb.from("pdh_site_settings").upsert([{
+    key: HERO_MODE_KEY,
+    label: "Modo de fotos de la portada",
+    value_text: mode,
+    is_public: true,
+  }], { onConflict: "key" });
+  if (error) siteRedirect("error");
+
+  refreshSiteAdmin();
   siteRedirect("guardado");
 }
 

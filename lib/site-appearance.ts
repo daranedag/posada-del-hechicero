@@ -10,6 +10,17 @@ export type SiteTemplate = keyof typeof SITE_TEMPLATES;
 export const SITE_TEMPLATE_IDS = Object.keys(SITE_TEMPLATES) as SiteTemplate[];
 export const templateOrderKey = (template: SiteTemplate) => `home_order_${template}`;
 
+export const HERO_MODES = { static: "Foto fija", carousel: "Carrusel" } as const;
+export type HeroMode = keyof typeof HERO_MODES;
+
+export function isHeroMode(value: unknown): value is HeroMode {
+  return typeof value === "string" && Object.hasOwn(HERO_MODES, value);
+}
+
+export function normalizeHeroMode(value: unknown): HeroMode {
+  return isHeroMode(value) ? value : "static";
+}
+
 export const HOME_SECTIONS = {
   hero: "Portada",
   calendar: "Calendario",

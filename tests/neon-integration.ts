@@ -6,7 +6,7 @@ import { adminDb } from "../lib/db/admin";
 import { publicDb } from "../lib/db/public";
 import { queryDatabase } from "../lib/db/server";
 import { authorizeIdentity } from "../lib/auth/identity";
-import { getCalendarMonth } from "../lib/events/data";
+import { getAdminEvent, getCalendarMonth } from "../lib/events/data";
 
 async function main() {
   assert.match(process.env.NEON_BRANCH ?? "", /^migration-/, "Integration fixtures must run on the migration branch");
@@ -77,8 +77,19 @@ async function main() {
     assert.equal(event.error, null);
     eventIds.push(String(event.data));
     assert.equal((await publicDb.from("pdh_events").select("id").eq("id", event.data)).data?.length, 0);
+    const { rows: [precise] } = await queryDatabase("admin", `
+      INSERT INTO public.pdh_events (slug,title,description,event_type,starts_at,ends_at,updated_at)
+      VALUES ($1,'Precision fixture','','community','2026-11-10T21:00:00Z','2026-11-10T22:00:00Z','2026-11-10T19:00:00.112070Z')
+      RETURNING id`, [key]);
+    const preciseId = String(precise.id);
+    eventIds.push(preciseId);
+    const version = (await getAdminEvent(preciseId))?.updated_at;
+    assert.equal(version, "2026-11-10T19:00:00.112070Z");
     assert.equal((await adminDb.rpc("pdh_save_calendar_event_with_registration", {
-      ...args, p_id: event.data, p_mode: "update", p_expected_updated_at: "2000-01-01T00:00:00Z",
+      ...args, p_id: preciseId, p_mode: "update", p_expected_updated_at: version,
+    })).error, null);
+    assert.equal((await adminDb.rpc("pdh_save_calendar_event_with_registration", {
+      ...args, p_id: preciseId, p_mode: "update", p_expected_updated_at: version,
     })).error?.message, "EVENT_CONFLICT");
     assert.equal(await authorizeIdentity(user, undefined), null, "Removing an allowed email must revoke access");
     assert.equal((await adminDb.from("pdh_admins").select("user_id").eq("user_id", identityId)).data?.length, 0);

@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DEFAULT_SECTION_ORDERS, isCompleteSectionOrder, isSiteTemplate, moxfieldLinks,
+  DEFAULT_SECTION_ORDERS, isCompleteSectionOrder, isHeroMode, isSiteTemplate, moxfieldLinks, normalizeHeroMode,
   normalizeSectionOrder, readSectionOrder, SITE_TEMPLATE_IDS,
 } from "../lib/site-appearance";
+
+test("usa foto fija cuando falta el modo de portada o el valor guardado es inválido", () => {
+  assert.equal(normalizeHeroMode(undefined), "static");
+  assert.equal(normalizeHeroMode("desconocido"), "static");
+  assert.equal(normalizeHeroMode("carousel"), "carousel");
+  assert.equal(isHeroMode("static"), true);
+  assert.equal(isHeroMode("toString"), false);
+});
 
 test("cada diseño tiene un orden completo y el original conserva la secuencia publicada", () => {
   for (const template of SITE_TEMPLATE_IDS) {

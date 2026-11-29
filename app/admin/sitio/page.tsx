@@ -10,10 +10,12 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
 import type { SiteItem, SiteMedia, SiteSection } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
+import { HERO_MODES } from "@/lib/site-appearance";
 import {
   createSiteItemAction,
   deleteSiteItemAction,
   deleteSiteMediaAction,
+  saveHeroModeAction,
   saveSinglesAction,
   updateSiteItemAction,
   updateSiteMediaAction,
@@ -36,9 +38,9 @@ const itemTypeLabels: Record<SiteItem["item_type"], string> = {
 };
 
 const sectionHints: Record<SiteSection["key"], string> = {
-  hero: "Presentación de la Posada. El template usa la primera imagen visible.",
+  hero: "Edita los textos y las fotografías de la portada.",
   social: "Enlaces a tus redes y galería de novedades.",
-  address: "Datos del local, enlace al mapa y una foto opcional.",
+  address: "El primer texto visible de tipo Dirección también aparece en la ficha de la portada Original. Edita su título y texto aquí.",
   hours: "Agrega una fila por día o por grupo de días.",
   game_request: "Llamado a contacto para consultar por disponibilidad de juegos.",
   contact: "Presentación del formulario que prepara consultas para enviarlas por Instagram.",
@@ -49,7 +51,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
   const [{ data: sectionsData }, { data: itemsData }, { data: mediaData }, appearance] = await Promise.all([
     adminDb.from("pdh_site_sections").select("key,admin_label,kicker,title,body,sort_order,is_visible").order("sort_order", { ascending: true }),
     adminDb.from("pdh_site_items").select("id,section_key,item_type,title,body,href,sort_order,is_visible").order("sort_order", { ascending: true }),
-    adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible").order("sort_order", { ascending: true }),
+    adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible").order("sort_order").order("created_at").order("id"),
     getSiteAppearance(),
   ]);
   const sections = (sectionsData ?? []) as unknown as SiteSection[];
@@ -197,6 +199,21 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
 
                 <div className="mt-8 border-t border-foreground/10 pt-7">
                   <div className="flex items-center justify-between gap-4"><div><h3 className="text-2xl">Fotografías</h3><p className="mt-1 text-sm text-muted-foreground">JPG, PNG, WebP, AVIF o GIF de hasta 5 MB.</p></div><span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{sectionMedia.length}</span></div>
+                  {section.key === "hero" && !appearance.unavailable && (
+                    <form action={saveHeroModeAction} className="mt-5 grid gap-3 rounded-xl border border-input p-4">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <label className="pdh-label min-w-48">Modo de fotografías de la portada
+                          <select className={inputClass} name="heroMode" defaultValue={appearance.heroMode} aria-describedby="hero-mode-hint">
+                            {Object.entries(HERO_MODES).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+                          </select>
+                        </label>
+                        <FormSubmitButton label="Guardar modo" />
+                      </div>
+                      <p id="hero-mode-hint" className="text-sm text-muted-foreground">
+                        La foto fija usa la primera imagen visible. El carrusel sigue el orden de las fotos visibles y muestra controles cuando hay al menos dos.
+                      </p>
+                    </form>
+                  )}
                   <div className="mt-5 grid gap-4 lg:grid-cols-2">
                     {sectionMedia.map((image) => (
                       <div key={image.id} className="overflow-hidden rounded-xl border border-foreground/10 bg-background/50">
@@ -226,7 +243,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                         <label className="pdh-label">Texto alternativo<input className={inputClass} name="altText" maxLength={300} placeholder="Describe lo que aparece en la imagen" /></label>
                         <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
                           <label className="pdh-label">Pie de foto<input className={inputClass} name="caption" maxLength={180} /></label>
-                          <label className="pdh-label">Orden<input className={inputClass} name="sortOrder" type="number" defaultValue={(sectionMedia.at(-1)?.sort_order ?? 0) + 10} min={-1000} max={1000} /></label>
+                          <label className="pdh-label">Orden<input className={inputClass} name="sortOrder" type="number" defaultValue={Math.min(1000, (sectionMedia.at(-1)?.sort_order ?? 0) + 10)} min={-1000} max={1000} /></label>
                         </div>
                         <div className="flex justify-end"><FormSubmitButton label="Guardar foto" /></div>
                       </ImageKitPicker>

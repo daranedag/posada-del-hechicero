@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { AdminNav } from "@/components/admin-nav";
 import { EventForm } from "@/components/events/event-form";
+import { EventManagement } from "@/components/events/event-management";
 import { requireAdmin } from "@/lib/auth/admin";
 import { addDays, chileDate, isDate, occurrenceOn, occursOn } from "@/lib/events/calendar";
 import { getAdminEvent, getEventException } from "@/lib/events/data";
@@ -27,6 +28,19 @@ export default async function EditEventPage({ params, searchParams }: { params: 
   if (fecha && isDate(fecha) && occursOn(event, fecha)) date = fecha;
   const exception = event.recurrence_days?.length ? await getEventException(id, date) : null;
   const occurrence = occurrenceOn(event, date, exception ?? undefined);
-  if (!occurrence) notFound();
-  return <section className="pdh-container max-w-4xl py-10"><AdminNav /><p className="pdh-kicker">Agenda de la Posada</p><h1 className="mt-3 text-4xl">Editar evento</h1><p className="mt-3 text-sm text-muted-foreground">{event.title} · {date}</p><EventForm key={`${id}:${date}:${event.updated_at}`} event={event} occurrence={occurrence} date={date} /></section>;
+  const formKey = `${id}:${date}:${event.updated_at}`;
+  return (
+    <section className="pdh-container max-w-4xl py-10">
+      <AdminNav />
+      <p className="pdh-kicker">Agenda de la Posada</p>
+      <h1 className="mt-3 text-4xl">Editar evento</h1>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <p className="text-muted-foreground">{event.title}{occurrence && ` · ${date}`}</p>
+        <a href="#gestionar-evento" className="font-bold text-primary hover:underline">Cancelar o eliminar</a>
+      </div>
+      {occurrence && <EventForm key={formKey} event={event} occurrence={occurrence} date={date} />}
+      <EventManagement key={formKey} id={id} version={event.updated_at} date={date}
+        recurring={!!event.recurrence_days?.length} hasOccurrence={!!occurrence} hasTournament={!!event.tournament_id} />
+    </section>
+  );
 }

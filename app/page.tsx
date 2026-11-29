@@ -2,6 +2,7 @@ import { contactSectionBody } from "@/lib/contact";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { getInstagramPosts } from "@/lib/data/instagram";
 import { InstagramFeed } from "@/components/instagram-feed";
+import { HeroCarousel } from "@/components/hero-carousel";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -51,23 +52,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const month = typeof mes === "string" && validMonth(mes) ? mes : chileDate(now).slice(0, 7);
-  const [content, { activeTemplate, orders, singles }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
+  const [content, { activeTemplate, heroMode, orders, singles }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
   const sections = new Map(content.sections.map((section) => [section.key, section]));
   const fallbackHero = defaultHomeContent.sections.find((section) => section.key === "hero")!;
   const hero = sections.get("hero") ?? fallbackHero;
-  const heroMedia = content.media.find((media) => media.section_key === "hero");
 
   const section = (key: SiteSectionKey) => sections.get(key);
   const items = (key: SiteSectionKey) => content.items.filter((item) => item.section_key === key);
   const media = (key: SiteSectionKey) => content.media.filter((item) => item.section_key === key);
+  const heroPhotos = media("hero");
+  const photos = heroMode === "carousel" ? heroPhotos : heroPhotos.slice(0, 1);
   const address = section("address");
   const addressItems = items("address");
   const storeAddress = address && addressItems.find((item) => item.item_type === "address");
 
   const layout: Record<HomeSection, ReactNode> = {
     hero: activeTemplate === "classic"
-      ? <ClassicHero hero={hero} heroMedia={heroMedia} />
-      : <TemplateHero hero={hero} heroMedia={heroMedia} storeAddress={storeAddress} />,
+      ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
+      : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />,
     calendar: <CalendarSection month={month} now={now} />,
     singles: singles && <SinglesSection links={singles} />,
     social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
@@ -80,24 +82,34 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   return <div className="pdh-home">{orders[activeTemplate].map((key) => <Fragment key={key}>{layout[key]}</Fragment>)}</div>;
 }
 
-function ClassicHero({ hero, heroMedia }: { hero: SiteSection; heroMedia?: SiteMedia }) {
+function HeroPhotography({ photos, background = false }: { photos: SiteMedia[]; background?: boolean }) {
+  if (photos.length === 0) return null;
+  const sizes = background ? "(max-width: 1280px) 100vw, 1280px" : "(min-width: 1280px) 1160px, 100vw";
+  if (photos.length > 1) {
+    return <HeroCarousel key={photos.map(photo => photo.id).join(",")} background={background} sizes={sizes}
+      photos={photos.map(({ id, image_url, alt_text, caption }) => ({ id, image_url, alt_text, caption }))} />;
+  }
+
+  const [photo] = photos;
+  const image = <Image src={photo.image_url} alt={photo.alt_text || (background ? "La Posada del Hechicero" : "")}
+    fill preload sizes={sizes} className={background ? "object-cover object-center opacity-80" : "object-cover"} />;
+  return background ? image : (
+    <figure className="pdh-hero-photo">
+      {image}
+      {photo.caption && <figcaption>{photo.caption}</figcaption>}
+    </figure>
+  );
+}
+
+function ClassicHero({ hero, photos, storeAddress }: { hero: SiteSection; photos: SiteMedia[]; storeAddress?: SiteItem }) {
   return (
       <section id="inicio" className="pdh-container scroll-mt-28 pt-5 sm:pt-8" aria-labelledby="home-title">
         <div className="relative min-h-[680px] overflow-hidden rounded-[1.75rem] bg-[#170d20] text-white shadow-ember sm:min-h-[700px] lg:min-h-[640px]">
-          {heroMedia && (
-            <Image
-              src={heroMedia.image_url}
-              alt={heroMedia.alt_text || "La Posada del Hechicero"}
-              fill
-              preload
-              sizes="(max-width: 1280px) 100vw, 1280px"
-              className="object-cover object-center opacity-80"
-            />
-          )}
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(18,8,26,.98)_0%,rgba(31,13,46,.9)_38%,rgba(35,11,48,.38)_72%,rgba(18,8,26,.28)_100%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_22%,rgba(213,78,157,.22),transparent_30rem)]" />
+          <HeroPhotography photos={photos} background />
+          <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(18,8,26,.98)_0%,rgba(31,13,46,.9)_38%,rgba(35,11,48,.38)_72%,rgba(18,8,26,.28)_100%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_22%,rgba(213,78,157,.22),transparent_30rem)]" />
 
-          <div className="relative z-10 flex min-h-[680px] max-w-3xl flex-col justify-between p-7 sm:min-h-[700px] sm:p-12 lg:min-h-[640px] lg:p-14">
+          <div className={`relative z-10 flex min-h-[680px] max-w-3xl flex-col justify-between p-7 sm:min-h-[700px] sm:p-12 lg:min-h-[640px] lg:p-14 ${photos.length > 1 ? "pb-24 sm:pb-24 lg:pb-24" : ""}`}>
             <div className="flex items-start justify-between gap-5">
               <Image
                 src="/images/logo.png"
@@ -116,7 +128,7 @@ function ClassicHero({ hero, heroMedia }: { hero: SiteSection; heroMedia?: SiteM
               <p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#f2a5d0]">
                 <Sparkles className="size-4" /> {hero.kicker}
               </p>
-              <h1 id="home-title" className="max-w-2xl text-balance font-display text-5xl font-semibold leading-[0.92] sm:text-6xl lg:text-7xl">
+              <h1 id="home-title" className="max-w-2xl text-balance font-sans text-5xl font-extrabold leading-[1.02] sm:text-6xl lg:text-7xl">
                 {hero.title}
               </h1>
               <p className="mt-6 max-w-xl text-balance text-base leading-7 text-white/72 sm:text-lg">
@@ -136,7 +148,7 @@ function ClassicHero({ hero, heroMedia }: { hero: SiteSection; heroMedia?: SiteM
               {[
                 ["Juegos", "Para todos los gustos"],
                 ["Comunidad", "Mesas y eventos"],
-                ["Local 3", "Aníbal Pinto 1843"],
+                ...(storeAddress ? [[storeAddress.title, storeAddress.body]] : []),
               ].map(([title, detail]) => (
                 <div key={title} className="rounded-xl border border-white/12 bg-black/25 p-3 backdrop-blur-sm">
                   <p className="font-bold text-white">{title}</p>
@@ -150,7 +162,7 @@ function ClassicHero({ hero, heroMedia }: { hero: SiteSection; heroMedia?: SiteM
   );
 }
 
-function TemplateHero({ hero, heroMedia, storeAddress }: { hero: SiteSection; heroMedia?: SiteMedia; storeAddress?: SiteItem }) {
+function TemplateHero({ hero, photos, storeAddress }: { hero: SiteSection; photos: SiteMedia[]; storeAddress?: SiteItem }) {
   return (
     <section id="inicio" className="pdh-template-hero pdh-container scroll-mt-28" aria-labelledby="home-title">
       <div className="pdh-hero-copy">
@@ -162,17 +174,7 @@ function TemplateHero({ hero, heroMedia, storeAddress }: { hero: SiteSection; he
           <Link href="/torneos" className="pdh-button-secondary">Inscribir mi mazo</Link>
         </div>
       </div>
-      {heroMedia && <figure className="pdh-hero-photo">
-        <Image
-          src={heroMedia.image_url}
-          alt={heroMedia.alt_text}
-          fill
-          preload
-          sizes="(min-width: 1280px) 1160px, 100vw"
-          className="object-cover"
-        />
-        {heroMedia.caption && <figcaption>{heroMedia.caption}</figcaption>}
-      </figure>}
+      <HeroPhotography photos={photos} />
       <div className="pdh-hero-local">
         <MapPin className="size-4 shrink-0" aria-hidden="true" />
         <span>Valdivia</span>

@@ -5,7 +5,11 @@ import { useState, type ReactNode } from "react";
 import { browseImagesAction, imageUploadAuthAction, verifyImageAction } from "@/app/admin/sitio/imagekit-actions";
 import type { ImageKitAsset } from "@/lib/imagekit";
 
-export function ImageKitPicker({ currentUrl = "", children }: { currentUrl?: string; children?: ReactNode }) {
+export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", children }: {
+  currentUrl?: string;
+  saveLabel?: string;
+  children?: ReactNode;
+}) {
   const [selected, setSelected] = useState<ImageKitAsset | null>(null);
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<ImageKitAsset[]>([]);
@@ -88,7 +92,7 @@ export function ImageKitPicker({ currentUrl = "", children }: { currentUrl?: str
         <button type="button" disabled={busy} className={buttonClass} onClick={() => setSelected(null)}>Cancelar selección</button>
       </div>}
       {(selected?.url || currentUrl) && <label className="pdh-label">URL de la imagen<input className="pdh-input mt-2" readOnly value={selected?.url || currentUrl} onFocus={(e) => e.target.select()} /></label>}
-      <p className="text-xs text-muted-foreground">Subir una imagen la agrega a ImageKit. Usa Guardar foto para vincularla al sitio.</p>
+      <p className="text-xs text-muted-foreground">Subir una imagen la agrega a ImageKit. Usa «{saveLabel}» para vincularla al sitio.</p>
       <fieldset className="grid min-w-0 gap-4" disabled={busy || (!currentUrl && !selected)}>{children}</fieldset>
     </div>
   );

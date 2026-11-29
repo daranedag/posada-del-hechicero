@@ -133,7 +133,9 @@ export function createDatabase(access: DatabaseAccess) {
   return {
     from(table: string) { return new Query(access, table); },
     async rpc(name: string, args: Row): Promise<Result<unknown>> {
-      if (access !== "admin" || name !== "pdh_save_calendar_event_with_registration") throw new Error("Función no permitida.");
+      if (access !== "admin" || !["pdh_save_calendar_event_with_registration", "pdh_cancel_calendar_event"].includes(name)) {
+        throw new Error("Función no permitida.");
+      }
       try {
         const entries = Object.entries(args);
         const result = await queryDatabase(access, `SELECT public.${identifier(name)}(${entries.map(([key], i) => `${identifier(key)} => $${i + 1}`).join(",")}) AS value`,

@@ -6,11 +6,21 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
-import { chileInstant, isDate, occursOn } from "@/lib/events/calendar";
+import { chileInstant, isDate, occurrenceOn, occursOn } from "@/lib/events/calendar";
 import { getAdminEvent, getEventException } from "@/lib/events/data";
 import { eventInputSchema } from "@/lib/events/validation";
 
 export interface EventFormState { message: string; errors?: Record<string, string[] | undefined> }
+
+const conflictMessage = "Otra edición cambió este evento. Recarga la página antes de guardar para no sobrescribirla.";
+
+function refreshEvents() {
+  revalidatePath("/");
+  revalidatePath("/admin/eventos");
+  revalidatePath("/admin");
+  revalidatePath("/torneos", "layout");
+  revalidatePath("/admin/torneos", "layout");
+}
 
 export async function saveEventAction(_previous: EventFormState, form: FormData): Promise<EventFormState> {
   const user = await requireAdmin();
@@ -72,19 +82,67 @@ export async function saveEventAction(_previous: EventFormState, form: FormData)
     });
     if (error) {
       console.error("No se pudo guardar el evento", error.message);
-      return { message: error.message?.includes("EVENT_CONFLICT")
-        ? "Otra edición cambió este evento. Recarga la página antes de guardar para no sobrescribirla."
+      return { message: error.message === "EVENT_CONFLICT"
+        ? conflictMessage
         : "No se pudo guardar el evento. Tus cambios siguen en el formulario; inténtalo nuevamente." };
     }
     targetId = String(data);
   } catch (error) {
     return { message: error instanceof Error ? error.message : "No se pudo guardar el evento." };
   }
-  revalidatePath("/");
-  revalidatePath("/admin/eventos");
-  revalidatePath("/admin");
-  revalidatePath("/torneos", "layout");
-  revalidatePath("/admin/torneos", "layout");
+  refreshEvents();
   if (targetId) revalidatePath(`/admin/eventos/${targetId}`);
   redirect(`/admin/eventos?mes=${input.date.slice(0, 7)}&estado=guardado`);
+}
+
+export async function manageEventAction(_previous: EventFormState, form: FormData): Promise<EventFormState> {
+  const user = await requireAdmin();
+  const result = z.object({
+    id: z.string().uuid(),
+    updated_at: z.string().min(1).max(64),
+    date: z.string().refine(isDate),
+    operation: z.enum(["occurrence", "future", "cancel", "delete"]),
+  }).safeParse(Object.fromEntries(form));
+  if (!result.success) return { message: "La operación no es válida. Recarga la página e inténtalo nuevamente." };
+  const { id, date, updated_at, operation } = result.data;
+
+  try {
+    const event = await getAdminEvent(id);
+    if (!event || event.updated_at !== updated_at) return { message: conflictMessage };
+    const recurring = !!event.recurrence_days?.length;
+    if (operation === "delete") {
+      const { data, error } = await adminDb.from("pdh_events").delete().eq("id", id)
+        .eq("updated_at", updated_at).select("id").maybeSingle();
+      if (error) return { message: "No se pudo eliminar el evento." };
+      if (!data) return { message: conflictMessage };
+    } else {
+      if (operation === "cancel" ? recurring : !recurring || !occursOn(event, date)) {
+        return { message: "La fecha ya no pertenece a esta programación. Recarga el calendario." };
+      }
+      let error;
+      if (operation === "occurrence") {
+        const exception = await getEventException(id, date);
+        const occurrence = occurrenceOn(event, date, exception ?? undefined);
+        if (!occurrence) return { message: "No se encontró la sesión seleccionada." };
+        const { title, description, event_type, format_label, starts_at, ends_at, location, image_url, image_key } = occurrence;
+        const result = await adminDb.rpc("pdh_save_calendar_event_with_registration", {
+          p_id: id, p_mode: "occurrence", p_date: date, p_expected_updated_at: updated_at,
+          p_values: { title, description, event_type, format_label, starts_at, ends_at, location, image_url, image_key, status: "cancelled" },
+          p_owner_id: user.id, p_registration: null,
+        });
+        error = result.error;
+      } else {
+        const result = await adminDb.rpc("pdh_cancel_calendar_event", {
+          p_id: id, p_expected_updated_at: updated_at, p_from: operation === "future" ? date : null,
+        });
+        error = result.error;
+      }
+      if (error) return { message: error.message === "EVENT_CONFLICT" ? conflictMessage : "No se pudo cancelar el evento." };
+    }
+  } catch {
+    return { message: "No se pudo completar la operación. Inténtalo nuevamente." };
+  }
+  refreshEvents();
+  revalidatePath(`/admin/eventos/${id}`);
+  redirect(`/admin/eventos?mes=${date.slice(0, 7)}&estado=${operation === "delete" ? "eliminado" : "cancelado"}`);
 }
