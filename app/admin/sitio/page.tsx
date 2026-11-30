@@ -8,7 +8,7 @@ import { FormSubmitButton } from "@/components/form-submit-button";
 import { SiteTemplateEditor } from "@/components/site-template-editor";
 import { requireAdmin } from "@/lib/auth/admin";
 import { FOOTER_DESCRIPTION_MAX_LENGTH, getSiteAppearance } from "@/lib/data/site-appearance";
-import type { SiteItem, SiteMedia, SiteSection } from "@/lib/data/site-content";
+import { SITE_SECTION_KEYS, type SiteItem, type SiteMedia, type SiteSection } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { HERO_MODES } from "@/lib/site-appearance";
 import {
@@ -43,16 +43,18 @@ const sectionHints: Record<SiteSection["key"], string> = {
   social: "Enlaces a tus redes y galería de novedades.",
   address: "El primer texto visible de tipo Dirección también aparece en la ficha de la portada Original. Edita su título y texto aquí.",
   hours: "Agrega una fila por día o por grupo de días.",
-  game_request: "Llamado a contacto para consultar por disponibilidad de juegos.",
   contact: "Presentación del formulario que prepara consultas para enviarlas por Instagram.",
 };
 
 export default async function SiteAdminPage({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
   await requireAdmin();
   const [{ data: sectionsData }, { data: itemsData }, { data: mediaData }, appearance] = await Promise.all([
-    adminDb.from("pdh_site_sections").select("key,admin_label,kicker,title,body,sort_order,is_visible").order("sort_order", { ascending: true }),
-    adminDb.from("pdh_site_items").select("id,section_key,item_type,title,body,href,sort_order,is_visible").order("sort_order", { ascending: true }),
-    adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible").order("sort_order").order("created_at").order("id"),
+    adminDb.from("pdh_site_sections").select("key,admin_label,kicker,title,body,sort_order,is_visible")
+      .in("key", [...SITE_SECTION_KEYS]).order("sort_order", { ascending: true }),
+    adminDb.from("pdh_site_items").select("id,section_key,item_type,title,body,href,sort_order,is_visible")
+      .in("section_key", [...SITE_SECTION_KEYS]).order("sort_order", { ascending: true }),
+    adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible")
+      .in("section_key", [...SITE_SECTION_KEYS]).order("sort_order").order("created_at").order("id"),
     getSiteAppearance(),
   ]);
   const sections = (sectionsData ?? []) as unknown as SiteSection[];

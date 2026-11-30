@@ -138,11 +138,11 @@ html[data-site-template]:is([data-site-template="table"], [data-site-template="s
   border-color: hsl(var(--border));
 }
 
-[data-site-template]:not([data-site-template="classic"]) :is(.pdh-site-footer, .pdh-address, .pdh-game-panel, .pdh-social-copy) :is(p, address, a, span) {
+[data-site-template]:not([data-site-template="classic"]) :is(.pdh-site-footer, .pdh-address, .pdh-social-copy) :is(p, address, a, span) {
   color: inherit;
 }
 
-[data-site-template]:not([data-site-template="classic"]) :is(.pdh-site-footer, .pdh-address, .pdh-game-panel, .pdh-social-copy) a {
+[data-site-template]:not([data-site-template="classic"]) :is(.pdh-site-footer, .pdh-address, .pdh-social-copy) a {
   border-color: currentColor;
 }
 
@@ -154,32 +154,17 @@ html[data-site-template]:is([data-site-template="table"], [data-site-template="s
   outline-color: hsl(var(--ring));
 }
 
-[data-site-template]:not([data-site-template="classic"]) .pdh-home :is(.pdh-panel, .pdh-social-copy, .pdh-game-panel, .pdh-address iframe) {
+[data-site-template]:not([data-site-template="classic"]) .pdh-home :is(.pdh-panel, .pdh-social-copy, .pdh-address iframe) {
   border-radius: var(--template-radius);
 }
 
-[data-site-template]:not([data-site-template="classic"]) .pdh-home :is(.pdh-kicker, .pdh-social-copy > div > p:first-child, .pdh-game-panel p:first-child, .pdh-address-copy > p:first-child) {
+[data-site-template]:not([data-site-template="classic"]) .pdh-home :is(.pdh-kicker, .pdh-social-copy > div > p:first-child, .pdh-address-copy > p:first-child) {
   letter-spacing: normal;
   text-transform: none;
 }
 
-[data-site-template]:not([data-site-template="classic"]) .pdh-home .pdh-kicker::before,
-[data-site-template]:not([data-site-template="classic"]) .pdh-game-decoration {
+[data-site-template]:not([data-site-template="classic"]) .pdh-home .pdh-kicker::before {
   display: none;
-}
-
-[data-site-template]:not([data-site-template="classic"]) .pdh-game-panel {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  box-shadow: none;
-}
-
-[data-site-template]:not([data-site-template="classic"]) .pdh-game-panel .pdh-game-link {
-  background: hsl(var(--primary-foreground));
-  color: hsl(var(--primary));
-  height: auto;
-  min-height: 3rem;
-  padding-block: 0.65rem;
 }
 
 .pdh-home :where(a, button):focus-visible {

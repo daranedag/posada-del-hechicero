@@ -18,13 +18,13 @@ test("cada diseño tiene un orden completo y el original conserva la secuencia p
     assert.ok(isCompleteSectionOrder(normalizeSectionOrder(template, null)));
   }
   assert.deepEqual(DEFAULT_SECTION_ORDERS.classic.filter((section) => section !== "singles"), [
-    "hero", "calendar", "social", "address", "hours", "game_request", "contact",
+    "hero", "calendar", "social", "address", "hours", "contact",
   ]);
   assert.equal(isSiteTemplate("toString"), false);
 });
 
 test("recupera órdenes antiguos sin perder sus prioridades ni duplicar secciones", () => {
-  const stored = "calendar,social,calendar,no-existe,hero";
+  const stored = "calendar,game_request,social,calendar,no-existe,hero";
   assert.equal(isCompleteSectionOrder(readSectionOrder(stored)), false);
   const result = normalizeSectionOrder("table", stored);
   assert.deepEqual(result.slice(0, 3), ["calendar", "social", "hero"]);

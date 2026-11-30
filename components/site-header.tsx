@@ -1,10 +1,12 @@
 "use client";
 
+import { Menu as DropdownMenu } from "@base-ui/react/menu";
 import Link from "next/link";
-import { useState } from "react";
-import { AtSign, Menu, MapPin } from "lucide-react";
+import { useRef, useState } from "react";
+import { AtSign, ChevronDown, Menu, MapPin } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { productCatalogKeys, productCatalogs } from "@/lib/board-games";
 import {
   Sheet,
   SheetContent,
@@ -14,28 +16,28 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 
-const navItems = [
+const visitLinks = [
   { href: "/#calendario", label: "Calendario" },
-  { href: "/juegos-de-mesa", label: "Juegos de mesa" },
   { href: "/#redes", label: "Redes" },
   { href: "/#direccion", label: "Dirección" },
   { href: "/#horarios", label: "Horarios" },
-  { href: "/#buscar-juego", label: "Buscar un juego" },
-  { href: "/torneos", label: "Inscribir mazo" },
 ];
+
+const visitLabel = "Visita y comunidad";
+const catalogs = productCatalogKeys.map(key => ({ href: `/${key}`, label: productCatalogs[key].title }));
+const desktopLink = "whitespace-nowrap text-xs font-bold text-foreground/70 transition hover:text-primary xl:text-sm";
+const mobileLink = "rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary";
 
 export function SiteHeader({ showSingles }: { showSingles: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const navigation = showSingles
-    ? [...navItems.slice(0, -1), { href: "/#singles", label: "Singles" }, ...navItems.slice(-1)]
-    : navItems;
+  const mousePress = useRef(false);
   const instagram =
     process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
     "https://www.instagram.com/posada.delhechicero/";
 
   return (
     <header className="pdh-site-header sticky top-0 z-40 border-b border-foreground/10 bg-background/90 backdrop-blur-xl">
-      <div className="pdh-container flex h-[5.25rem] items-center justify-between gap-5">
+      <div className="pdh-container flex h-[5.25rem] items-center justify-between gap-3 xl:gap-5 2xl:max-w-[90rem]">
         <Link href="/" className="group flex items-center gap-3" aria-label="La Posada del Hechicero, inicio">
           <BrandMark className="h-[4.6rem] transition-transform duration-300 group-hover:scale-105" />
           <span className="hidden border-l border-foreground/15 pl-3 text-[0.62rem] font-bold uppercase leading-4 tracking-[0.17em] text-muted-foreground 2xl:block">
@@ -45,19 +47,40 @@ export function SiteHeader({ showSingles }: { showSingles: boolean }) {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-3 lg:flex xl:gap-5" aria-label="Navegacion principal">
-          {navigation.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="whitespace-nowrap text-xs font-bold text-foreground/70 transition hover:text-primary xl:text-sm"
-            >
-              {item.label}
-            </Link>
-          ))}
+        <nav className="hidden items-center gap-2.5 lg:flex xl:gap-5" aria-label="Navegación principal">
+          <div role="group" aria-label="Catálogos" className="flex items-center gap-2.5 border-r border-foreground/20 pr-2.5 xl:gap-5 xl:pr-5">
+            {catalogs.map(item => <Link key={item.href} href={item.href} className={desktopLink}>{item.label}</Link>)}
+          </div>
+          <DropdownMenu.Root modal={false} onOpenChange={(_, details) => {
+            if (details.reason === "trigger-press" && mousePress.current
+              && details.event instanceof MouseEvent && details.event.detail > 0) {
+              details.cancel();
+            }
+          }}>
+            <DropdownMenu.Trigger openOnHover closeDelay={150}
+              onPointerDown={event => { mousePress.current = event.pointerType === "mouse"; }}
+              className={`group inline-flex items-center gap-1.5 rounded-md px-1 py-2 focus-visible:ring-2 focus-visible:ring-ring ${desktopLink}`}>
+              {visitLabel}
+              <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-data-[popup-open]:rotate-180" />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Positioner align="start" sideOffset={8} className="z-50">
+                <DropdownMenu.Popup className="min-w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
+                  {visitLinks.map(({ href, label }) => (
+                    <DropdownMenu.LinkItem key={href} render={<Link href={href} />} closeOnClick
+                      className="block rounded-md px-3 py-2.5 text-sm font-bold outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
+                      {label}
+                    </DropdownMenu.LinkItem>
+                  ))}
+                </DropdownMenu.Popup>
+              </DropdownMenu.Positioner>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+          {showSingles && <Link href="/#singles" className={desktopLink}>Singles</Link>}
+          <Link href="/torneos" className={desktopLink}>Inscribir mazo</Link>
         </nav>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex xl:gap-3">
           <a
             href="https://maps.google.com/?q=Anibal+Pinto+1843+Local+3+Valdivia"
             target="_blank"
@@ -80,22 +103,30 @@ export function SiteHeader({ showSingles }: { showSingles: boolean }) {
             >
               <Menu className="size-5" />
             </SheetTrigger>
-            <SheetContent className="w-[88%] border-l-foreground/10 bg-background sm:max-w-sm">
+            <SheetContent className="w-[88%] overflow-y-auto border-l-foreground/10 bg-background sm:max-w-sm">
               <SheetHeader className="border-b border-foreground/10 p-6 text-left">
                 <SheetTitle className="font-display text-2xl">La Posada del Hechicero</SheetTitle>
                 <SheetDescription>Anibal Pinto 1843, Local 3 · Valdivia</SheetDescription>
               </SheetHeader>
-              <nav className="grid gap-1 p-4" aria-label="Navegacion movil">
-                {navigation.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMenuOpen(false)}
-                    className="rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
+              <nav className="grid gap-1 p-4" aria-label="Navegación móvil">
+                <div role="group" aria-label="Catálogos" className="mb-2 grid gap-1 border-b border-foreground/20 pb-3">
+                  {catalogs.map(item => (
+                    <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={mobileLink}>{item.label}</Link>
+                  ))}
+                </div>
+                <details className="group">
+                  <summary className={`flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden ${mobileLink}`}>
+                    {visitLabel}
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+                  </summary>
+                  <div className="ml-4 grid border-l border-border pl-2">
+                    {visitLinks.map(({ href, label }) => (
+                      <Link key={href} href={href} onClick={() => setMenuOpen(false)} className={mobileLink}>{label}</Link>
+                    ))}
+                  </div>
+                </details>
+                {showSingles && <Link href="/#singles" onClick={() => setMenuOpen(false)} className={mobileLink}>Singles</Link>}
+                <Link href="/torneos" onClick={() => setMenuOpen(false)} className={mobileLink}>Inscribir mazo</Link>
                 <a href={instagram} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground">
                   <AtSign className="size-4" />
                   Hablar por Instagram

@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { ImageKitPicker } from "@/components/imagekit-picker";
-import { boardGameAvailability, type AdminBoardGame } from "@/lib/board-games";
+import { boardGameAvailabilityLabels, productCatalogs, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 import type { ImageKitAsset } from "@/lib/imagekit";
 
 const fields = [
@@ -14,7 +14,9 @@ const fields = [
   { name: "duration", label: "Duración", maxLength: 40, placeholder: "Ej. 30–45 min" },
 ] as const;
 
-export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
+export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalog: ProductCatalogKey }) {
+  const { item, category } = productCatalogs[catalog];
+  const isBoardGame = category === "board-game";
   const [state, action, pending] = useActionState(saveBoardGameAction, { message: "" });
   const [images, setImages] = useState(() => game?.images.map((image, index) => ({
     ...image,
@@ -28,9 +30,9 @@ export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
     recommended_age: game?.recommended_age?.toString() ?? "",
     description: game?.description ?? "",
     price_clp: game?.price_clp?.toString() ?? "",
-    availability: game && Object.hasOwn(boardGameAvailability, game.availability) ? game.availability : "disponible",
+    availability: game?.availability ?? "disponible",
   });
-  const saveLabel = game ? "Guardar juego" : "Publicar juego";
+  const saveLabel = `${game ? "Guardar" : "Publicar"} ${item}`;
   function setField(name: keyof typeof values, value: string) {
     setValues(previous => ({ ...previous, [name]: value }));
   }
@@ -52,9 +54,10 @@ export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
     <form action={action} className="mt-5">
       <input type="hidden" name="id" value={game?.id ?? ""} />
       <input type="hidden" name="version" value={game?.version ?? ""} />
+      <input type="hidden" name="catalog" value={catalog} />
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          {fields.map(({ name, label, maxLength, ...props }) => (
+          {(isBoardGame ? fields : fields.slice(0, 1)).map(({ name, label, maxLength, ...props }) => (
             <label key={name} className={`grid gap-2 ${name === "name" ? "sm:col-span-2" : ""}`}>
               <span className="pdh-label">{label}</span>
               <input {...props} className="pdh-input" name={name} maxLength={maxLength} required
@@ -62,12 +65,12 @@ export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
               {fieldError(name)}
             </label>
           ))}
-          <label className="grid gap-2">
+          {isBoardGame && <label className="grid gap-2">
             <span className="pdh-label">Edad recomendada (años)</span>
             <input className="pdh-input" name="recommended_age" type="number" min={0} max={99} step={1} required
               value={values.recommended_age} onChange={event => setField("recommended_age", event.target.value)} />
             {fieldError("recommended_age")}
-          </label>
+          </label>}
           <label className="grid gap-2">
             <span className="pdh-label">Precio en CLP (opcional)</span>
             <input className="pdh-input" name="price_clp" type="number" min={0} max={2147483647} step={1}
@@ -85,12 +88,12 @@ export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
           <span className="pdh-label">Estado</span>
           <select className="pdh-input" name="availability" value={values.availability}
             onChange={event => setField("availability", event.target.value)}>
-            {Object.entries(boardGameAvailability).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(boardGameAvailabilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {fieldError("availability")}
         </label>
         <div className="grid gap-3" role="group" aria-labelledby="board-game-photos">
-          <p className="pdh-label" id="board-game-photos">Imágenes del juego</p>
+          <p className="pdh-label" id="board-game-photos">Imágenes del {item}</p>
           {images.length > 0 && (
             <ol className="grid gap-2">
               {images.map((image, index) => (

@@ -28,7 +28,6 @@ export const HOME_SECTIONS = {
   social: "Redes sociales",
   address: "Dirección",
   hours: "Horarios",
-  game_request: "Buscar un juego",
   contact: "Contacto",
 } as const;
 
@@ -36,11 +35,11 @@ export type HomeSection = keyof typeof HOME_SECTIONS;
 export type TemplateOrders = Record<SiteTemplate, HomeSection[]>;
 
 export const DEFAULT_SECTION_ORDERS = {
-  classic: ["hero", "calendar", "social", "address", "hours", "game_request", "singles", "contact"],
-  gazette: ["hero", "calendar", "social", "singles", "game_request", "address", "hours", "contact"],
-  table: ["hero", "calendar", "singles", "social", "game_request", "hours", "address", "contact"],
-  river: ["hero", "address", "hours", "calendar", "social", "game_request", "singles", "contact"],
-  showcase: ["hero", "singles", "calendar", "game_request", "social", "hours", "address", "contact"],
+  classic: ["hero", "calendar", "social", "address", "hours", "singles", "contact"],
+  gazette: ["hero", "calendar", "social", "singles", "address", "hours", "contact"],
+  table: ["hero", "calendar", "singles", "social", "hours", "address", "contact"],
+  river: ["hero", "address", "hours", "calendar", "social", "singles", "contact"],
+  showcase: ["hero", "singles", "calendar", "social", "hours", "address", "contact"],
 } satisfies TemplateOrders;
 
 export function isSiteTemplate(value: unknown): value is SiteTemplate {

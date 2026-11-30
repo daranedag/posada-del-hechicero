@@ -1,3 +1,14 @@
+export const productCatalogs = {
+  "juegos-de-mesa": { title: "Juegos de mesa", category: "board-game", gameSystem: null, item: "juego", items: "juegos" },
+  magic: { title: "Magic: The Gathering", category: "tcg", gameSystem: "magic", item: "producto", items: "productos" },
+  pokemon: { title: "Pokémon", category: "tcg", gameSystem: "pokemon", item: "producto", items: "productos" },
+} as const;
+
+export type ProductCatalogKey = keyof typeof productCatalogs;
+export const productCatalogKeys = Object.keys(productCatalogs) as ProductCatalogKey[];
+export const adminCatalogPath = "/admin/juegos-de-mesa";
+export const adminCatalogHref = (catalog: ProductCatalogKey) => `${adminCatalogPath}?catalogo=${catalog}`;
+
 export const boardGameAvailability = {
   disponible: "Disponible",
   agotado: "Agotado",

@@ -6,7 +6,6 @@ export const SITE_SECTION_KEYS = [
   "social",
   "address",
   "hours",
-  "game_request",
   "contact",
 ] as const;
 
@@ -90,15 +89,6 @@ export const defaultHomeContent: HomeContent = {
       is_visible: true,
     },
     {
-      key: "game_request",
-      admin_label: "¿Buscas algún juego?",
-      kicker: "Te ayudamos a encontrarlo",
-      title: "¿Buscas algún juego en especial?",
-      body: "Cuéntanos cuál buscas. Revisamos disponibilidad y también podemos orientarte si quieres descubrir algo nuevo.",
-      sort_order: 40,
-      is_visible: true,
-    },
-    {
       key: "contact",
       admin_label: "Formulario de contacto",
       kicker: "Hablemos",
@@ -135,16 +125,6 @@ export const defaultHomeContent: HomeContent = {
       item_type: "hours",
       title: "Horario actualizado",
       body: "Consulta el horario de hoy en nuestro Instagram.",
-      href: "https://www.instagram.com/posada.delhechicero/",
-      sort_order: 10,
-      is_visible: true,
-    },
-    {
-      id: "game-request",
-      section_key: "game_request",
-      item_type: "contact",
-      title: "Escríbenos por Instagram",
-      body: "Indícanos el nombre del juego y te responderemos con su disponibilidad.",
       href: "https://www.instagram.com/posada.delhechicero/",
       sort_order: 10,
       is_visible: true,
@@ -199,14 +179,17 @@ export async function getHomeContent(): Promise<HomeContent> {
     publicDb
       .from("pdh_site_sections")
       .select("key,admin_label,kicker,title,body,sort_order,is_visible")
+      .in("key", [...SITE_SECTION_KEYS])
       .order("sort_order", { ascending: true }),
     publicDb
       .from("pdh_site_items")
       .select("id,section_key,item_type,title,body,href,sort_order,is_visible")
+      .in("section_key", [...SITE_SECTION_KEYS])
       .order("sort_order", { ascending: true }).order("id"),
     publicDb
       .from("pdh_site_media")
       .select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible")
+      .in("section_key", [...SITE_SECTION_KEYS])
       .order("sort_order", { ascending: true }).order("created_at").order("id"),
   ]);
 

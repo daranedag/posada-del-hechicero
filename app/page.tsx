@@ -14,7 +14,6 @@ import {
   Globe2,
   MapPin,
   MessageCircle,
-  Search,
   Sparkles,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
@@ -38,10 +37,9 @@ function externalProps(href: string | null) {
   return href ? { href, target: "_blank" as const, rel: "noreferrer" } : { href: "#contacto" };
 }
 
-function iconForSocial(item: SiteItem) {
+function iconForSocial(item: Pick<SiteItem, "title" | "href">) {
   const value = `${item.title} ${item.href ?? ""}`.toLowerCase();
   if (value.includes("instagram")) return AtSign;
-  if (value.includes("facebook")) return AtSign;
   if (value.includes("whatsapp")) return MessageCircle;
   return Globe2;
 }
@@ -75,7 +73,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
     social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
     address: <AddressSection section={address} items={addressItems} />,
     hours: <HoursSection section={section("hours")} items={items("hours")} />,
-    game_request: <GameRequestSection section={section("game_request")} items={items("game_request")} media={media("game_request")} />,
     contact: <ContactSection section={section("contact")} />,
   };
 
@@ -223,6 +220,20 @@ function SinglesSection({ links }: { links: NonNullable<ReturnType<typeof moxfie
 async function SocialSection({ section, items, media }: { section?: SiteSection; items: SiteItem[]; media: SiteMedia[] }) {
   if (!section) return null;
   const instagramPosts = await getInstagramPosts();
+  const instagram = items.find(item => /^https?:\/\/(?:www\.)?instagram\.com\//i.test(item.href ?? ""));
+  const facebookUrl = "https://www.facebook.com/profile.php?id=61582779470656";
+  const facebook = items.find(item => item.href === facebookUrl);
+  const links = [
+    instagram ?? {
+      id: "instagram-profile", title: "Instagram", body: "@posada.delhechicero",
+      href: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "https://www.instagram.com/posada.delhechicero/",
+    },
+    facebook ?? {
+      id: "facebook-profile", title: "Facebook", body: "La Posada del Hechicero",
+      href: facebookUrl,
+    },
+    ...items.filter(item => item !== instagram && item.href !== facebookUrl),
+  ];
   return (
     <section id="redes" className="pdh-container scroll-mt-28 pb-12 pt-6 sm:pb-16 sm:pt-8" aria-labelledby="social-title">
       <div className="grid gap-5 lg:grid-cols-[0.75fr_1.25fr] lg:items-stretch">
@@ -235,7 +246,7 @@ async function SocialSection({ section, items, media }: { section?: SiteSection;
             <p className="mt-5 text-sm leading-7 opacity-75">{section.body}</p>
           </div>
           <div className="mt-10 grid gap-3">
-            {items.map((item) => {
+            {links.map((item) => {
               const Icon = iconForSocial(item);
               return (
                 <a key={item.id} {...externalProps(item.href)} className="group flex items-center justify-between gap-4 rounded-xl border border-white/15 bg-white/10 px-4 py-3 font-bold transition hover:bg-white/15">
@@ -313,31 +324,6 @@ function HoursSection({ section, items }: { section?: SiteSection; items: SiteIt
             const content = <><span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"><Clock3 className="size-5" /></span><span><span className="block font-bold">{item.title}</span><span className="mt-1 block text-sm leading-6 text-muted-foreground">{item.body}</span></span>{item.href && <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground" />}</>;
             return item.href ? <a key={item.id} {...externalProps(item.href)} className="pdh-panel flex items-center gap-4 p-5 transition hover:-translate-y-0.5 hover:border-copper/40">{content}</a> : <div key={item.id} className="pdh-panel flex items-center gap-4 p-5">{content}</div>;
           })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function GameRequestSection({ section, items, media }: { section?: SiteSection; items: SiteItem[]; media: SiteMedia[] }) {
-  if (!section) return null;
-  const action = items[0];
-  return (
-    <section id="buscar-juego" className="pdh-container scroll-mt-28 pb-16 sm:pb-24" aria-labelledby="game-request-title">
-      <div className="pdh-game-panel relative overflow-hidden rounded-[1.5rem] bg-[linear-gradient(125deg,#4e2877_0%,#8f326d_100%)] p-8 text-white shadow-ember sm:p-12">
-        {media[0] && <Image src={media[0].image_url} alt={media[0].alt_text || ""} fill sizes="100vw" className="object-cover opacity-20 mix-blend-luminosity" />}
-        <div className="pdh-game-decoration absolute -right-24 -top-24 size-80 rounded-full border border-white/10" />
-        <div className="pdh-game-decoration absolute -bottom-32 right-24 size-72 rounded-full bg-[#d64f9d]/25 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
-          <div>
-            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#f3b4d7]"><Search className="size-4" /> {section.kicker}</p>
-            <h2 id="game-request-title" className="mt-4 max-w-3xl text-balance text-4xl leading-none sm:text-5xl">{section.title}</h2>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-white/68">{section.body}</p>
-            {action?.body && <p className="mt-3 max-w-2xl text-sm text-white/50">{action.body}</p>}
-          </div>
-          <a {...externalProps(action?.href ?? null)} className="pdh-game-link inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#4e2877] shadow-lg transition hover:-translate-y-0.5 hover:bg-[#fff7fb]">
-            <MessageCircle className="size-4" /> {action?.title || "Contáctanos"}
-          </a>
         </div>
       </div>
     </section>
