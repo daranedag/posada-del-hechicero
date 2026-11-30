@@ -12,7 +12,7 @@ export default async function BoardGamesPage() {
 
   return (
     <section className="pdh-container py-12 sm:py-16">
-      <h1 className="text-5xl sm:text-6xl">Juegos de mesa</h1>
+      <h1 id="inicio-catalogo" tabIndex={-1} className="text-5xl sm:text-6xl">Juegos de mesa</h1>
       {error ? (
         <p role="alert" className="pdh-panel mt-7 p-6">No pudimos cargar el catálogo. Inténtalo nuevamente en un momento.</p>
       ) : games.length ? (

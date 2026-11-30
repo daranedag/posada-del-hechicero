@@ -1,15 +1,16 @@
 "use client";
 
 import { Slider } from "@base-ui/react/slider";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import {
-  boardGameAvailabilityLabels, boardGamePageNumbers, boardGameSortOptions, filterBoardGames, type BoardGame, type BoardGameSort,
+  boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, type BoardGame, type BoardGameSort,
 } from "@/lib/board-games";
 
 const desktopQuery = "(min-width: 640px)";
+const mobileBatchSize = 4;
 const currencyFormat = { style: "currency", currency: "CLP" } as const;
 const price = new Intl.NumberFormat("es-CL", currencyFormat);
 type PriceRange = [min: number, max: number];
@@ -31,8 +32,33 @@ function subscribeToViewport(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
-function pageSize() {
-  return window.matchMedia(desktopQuery).matches ? 24 : 3;
+function getBatchSize() {
+  return window.matchMedia(desktopQuery).matches ? 24 : mobileBatchSize;
+}
+
+function subscribeToScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+
+function isScrolledDown() {
+  return window.scrollY >= 320;
+}
+
+function BackToCatalogStart() {
+  const visible = useSyncExternalStore(subscribeToScroll, isScrolledDown, () => false);
+  if (!visible) return null;
+
+  return (
+    <button type="button" aria-label="Volver al inicio del catálogo" title="Volver al inicio del catálogo"
+      className="pdh-button-primary fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-30 size-11 p-0 shadow-lg sm:right-6 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      onClick={() => {
+        document.getElementById("inicio-catalogo")?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0 });
+      }}>
+      <ArrowUp aria-hidden="true" className="size-5" />
+    </button>
+  );
 }
 
 function GameCard({ game }: { game: BoardGame }) {
@@ -60,43 +86,11 @@ function GameCard({ game }: { game: BoardGame }) {
   );
 }
 
-function Pagination({ position, page, pages, onChange }: {
-  position: "superior" | "inferior";
-  page: number;
-  pages: number;
-  onChange: (page: number) => void;
-}) {
-  const buttonSize = "h-10 min-w-7 shrink-0 px-1 tabular-nums sm:min-w-10";
-  const arrowClass = `pdh-button-secondary ${buttonSize} disabled:pointer-events-none disabled:opacity-50`;
-
-  return (
-    <nav aria-label={`Paginación ${position} del catálogo`} className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1.5">
-      <button type="button" className={arrowClass} aria-label="Página anterior"
-        disabled={page === 1} onClick={() => onChange(page - 1)}>
-        <ChevronLeft aria-hidden="true" className="size-5" />
-      </button>
-      {boardGamePageNumbers(page, pages).map((number, index) => number === null ? (
-        <span key={`gap-${index}`} aria-hidden="true" className="mx-0.5 text-sm text-muted-foreground">…</span>
-      ) : (
-        <button key={number} type="button" aria-label={`Página ${number}`} aria-current={number === page ? "page" : undefined}
-          className={`${number === page ? "pdh-button-primary" : "pdh-button-secondary"} ${buttonSize}`}
-          onClick={() => onChange(number)}>
-          {number}
-        </button>
-      ))}
-      <button type="button" className={arrowClass} aria-label="Página siguiente"
-        disabled={page === pages} onClick={() => onChange(page + 1)}>
-        <ChevronRight aria-hidden="true" className="size-5" />
-      </button>
-    </nav>
-  );
-}
-
 export function BoardGameCatalog({ games }: { games: BoardGame[] }) {
   const [filters, setFilters] = useState(initialFilters);
-  const [offset, setOffset] = useState(0);
-  const perPage = useSyncExternalStore(subscribeToViewport, pageSize, () => 3);
-  const results = useRef<HTMLDivElement>(null);
+  const [visibleLimit, setVisibleLimit] = useState(0);
+  const batchSize = useSyncExternalStore(subscribeToViewport, getBatchSize, () => mobileBatchSize);
+  const loadMoreButton = useRef<HTMLButtonElement>(null);
   const priceBounds = useMemo<PriceRange | null>(() => {
     let min = Infinity;
     let max = -Infinity;
@@ -121,22 +115,27 @@ export function BoardGameCatalog({ games }: { games: BoardGame[] }) {
     name: filters.name, min, max, sort: filters.sort,
   }), [games, filters.name, filters.sort, min, max]);
 
-  const pages = Math.max(1, Math.ceil(matching.length / perPage));
-  const page = Math.min(pages, Math.floor(offset / perPage) + 1);
-  const start = (page - 1) * perPage;
+  const visibleCount = Math.min(matching.length, Math.max(batchSize, visibleLimit));
+  const hasMore = visibleCount < matching.length;
+  const loadMore = useCallback(() => {
+    const nextLimit = Math.min(matching.length, visibleCount + batchSize);
+    setVisibleLimit(current => Math.max(current, nextLimit));
+  }, [batchSize, matching.length, visibleCount]);
+
+  useEffect(() => {
+    const button = loadMoreButton.current;
+    if (!hasMore || !button || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, { rootMargin: "0px 0px 240px 0px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore, matching]);
 
   function setFilter<Key extends keyof typeof filters>(key: Key, value: (typeof filters)[Key]) {
     setFilters(previous => ({ ...previous, [key]: value }));
-    setOffset(0);
-  }
-
-  function goToPage(nextPage: number, fromBottom = false) {
-    if (nextPage === page) return;
-    setOffset((nextPage - 1) * perPage);
-    if (fromBottom) {
-      results.current?.focus({ preventScroll: true });
-      results.current?.scrollIntoView({ block: "start" });
-    }
+    setVisibleLimit(0);
   }
 
   return (
@@ -181,25 +180,29 @@ export function BoardGameCatalog({ games }: { games: BoardGame[] }) {
         </label>
         <button type="button" className="pdh-button-secondary h-11 self-end" onClick={() => {
           setFilters(initialFilters);
-          setOffset(0);
+          setVisibleLimit(0);
         }}>
           Limpiar filtros
         </button>
       </section>
       {matching.length > 0 ? (
-        <div ref={results} tabIndex={-1} role="region" aria-label="Resultados del catálogo" className="mt-6 grid scroll-mt-28 gap-5">
+        <section aria-label="Resultados del catálogo" className="mt-6 grid gap-5">
           <p role="status" className="text-sm text-muted-foreground">
-            Mostrando {start + 1}–{Math.min(start + perPage, matching.length)} de {matching.length} {matching.length === 1 ? "juego" : "juegos"}
+            Mostrando {visibleCount} de {matching.length} {matching.length === 1 ? "juego" : "juegos"}
           </p>
-          {pages > 1 && <Pagination position="superior" page={page} pages={pages} onChange={goToPage} />}
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {matching.slice(start, start + perPage).map(game => <li key={game.id} className="min-w-0"><GameCard game={game} /></li>)}
+            {matching.slice(0, visibleCount).map(game => <li key={game.id} className="min-w-0"><GameCard game={game} /></li>)}
           </ul>
-          {pages > 1 && <Pagination position="inferior" page={page} pages={pages} onChange={next => goToPage(next, true)} />}
-        </div>
+          {hasMore && (
+            <button ref={loadMoreButton} type="button" className="pdh-button-secondary justify-self-center" onClick={loadMore}>
+              Mostrar más juegos
+            </button>
+          )}
+        </section>
       ) : (
         <p role="status" className="pdh-panel mt-6 p-6 text-muted-foreground">No encontramos juegos con esos filtros.</p>
       )}
+      <BackToCatalogStart />
     </>
   );
 }
