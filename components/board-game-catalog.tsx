@@ -32,7 +32,7 @@ function subscribeToViewport(onChange: () => void) {
 }
 
 function pageSize() {
-  return window.matchMedia(desktopQuery).matches ? 6 : 3;
+  return window.matchMedia(desktopQuery).matches ? 24 : 3;
 }
 
 function GameCard({ game }: { game: BoardGame }) {
