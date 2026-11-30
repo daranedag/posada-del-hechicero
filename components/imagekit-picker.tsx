@@ -5,9 +5,10 @@ import { useState, type ReactNode } from "react";
 import { browseImagesAction, imageUploadAuthAction, verifyImageAction } from "@/app/admin/sitio/imagekit-actions";
 import type { ImageKitAsset } from "@/lib/imagekit";
 
-export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", children }: {
+export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", onSelect, children }: {
   currentUrl?: string;
   saveLabel?: string;
+  onSelect?: (file: ImageKitAsset) => void;
   children?: ReactNode;
 }) {
   const [selected, setSelected] = useState<ImageKitAsset | null>(null);
@@ -20,6 +21,12 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", ch
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const buttonClass = "rounded-lg border border-input px-3 py-2 text-sm font-semibold hover:bg-secondary disabled:opacity-50";
+
+  function selectFile(file: ImageKitAsset) {
+    if (onSelect) onSelect(file);
+    else setSelected(file);
+    setOpen(false);
+  }
 
   async function browse(search = query, offset = 0) {
     setBusy(true); setError(""); setOpen(true);
@@ -49,14 +56,14 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", ch
       const uploaded = await response.json();
       const verified = await verifyImageAction(uploaded.fileId);
       if (!verified.data) throw new Error(verified.error);
-      setSelected(verified.data); setOpen(false);
+      selectFile(verified.data);
     } catch (error) { setError(error instanceof Error ? error.message : "No se pudo subir la imagen. Inténtalo de nuevo."); }
     finally { setBusy(false); }
   }
 
   return (
     <div className="grid gap-3" aria-busy={busy}>
-      <input type="hidden" name="imagekitFileId" value={selected?.fileId ?? ""} />
+      {!onSelect && <input type="hidden" name="imagekitFileId" value={selected?.fileId ?? ""} />}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={busy} onClick={() => open ? setOpen(false) : void browse()}>{open ? "Cerrar biblioteca" : "Explorar ImageKit"}</button>
         <label className={`${buttonClass} cursor-pointer`}>
@@ -75,7 +82,7 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", ch
         </div>
         {!busy && files.length === 0 && <p className="text-sm text-muted-foreground">No hay imágenes públicas compatibles en esta página. Puedes subir una o continuar a la siguiente.</p>}
         <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-          {files.map((file) => <button key={file.fileId} type="button" disabled={busy} aria-label={`Seleccionar ${file.name}`} aria-pressed={selected?.fileId === file.fileId} className="overflow-hidden rounded-lg border border-input text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary" onClick={() => { setSelected(file); setOpen(false); }}>
+          {files.map((file) => <button key={file.fileId} type="button" disabled={busy} aria-label={`Seleccionar ${file.name}`} aria-pressed={onSelect ? undefined : selected?.fileId === file.fileId} className="overflow-hidden rounded-lg border border-input text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary" onClick={() => selectFile(file)}>
             <div className="relative aspect-square"><Image src={file.url} alt={file.name} fill sizes="160px" className="object-cover" /></div>
             <span className="block truncate p-2 text-xs" title={file.filePath}>{file.name}</span>
           </button>)}
@@ -92,8 +99,8 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", ch
         <button type="button" disabled={busy} className={buttonClass} onClick={() => setSelected(null)}>Cancelar selección</button>
       </div>}
       {(selected?.url || currentUrl) && <label className="pdh-label">URL de la imagen<input className="pdh-input mt-2" readOnly value={selected?.url || currentUrl} onFocus={(e) => e.target.select()} /></label>}
-      <p className="text-xs text-muted-foreground">Subir una imagen la agrega a ImageKit. Usa «{saveLabel}» para vincularla al sitio.</p>
-      <fieldset className="grid min-w-0 gap-4" disabled={busy || (!currentUrl && !selected)}>{children}</fieldset>
+      <p className="text-xs text-muted-foreground">Subir una imagen la agrega a ImageKit. Usa «{saveLabel}» para {onSelect ? "publicar los cambios de la galería" : "vincularla al sitio"}.</p>
+      <fieldset className="grid min-w-0 gap-4" disabled={busy || (!onSelect && !currentUrl && !selected)}>{children}</fieldset>
     </div>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { ImageKitPicker } from "@/components/imagekit-picker";
-import { boardGameAvailability, type BoardGame } from "@/lib/board-games";
+import { boardGameAvailability, type AdminBoardGame } from "@/lib/board-games";
+import type { ImageKitAsset } from "@/lib/imagekit";
 
 const fields = [
   { name: "name", label: "Nombre", maxLength: 160 },
@@ -12,8 +14,13 @@ const fields = [
   { name: "duration", label: "Duración", maxLength: 40, placeholder: "Ej. 30–45 min" },
 ] as const;
 
-export function BoardGameForm({ game }: { game?: BoardGame }) {
+export function BoardGameForm({ game }: { game?: AdminBoardGame }) {
   const [state, action, pending] = useActionState(saveBoardGameAction, { message: "" });
+  const [images, setImages] = useState(() => game?.images.map((image, index) => ({
+    ...image,
+    reference: `existing:${index}`,
+  })) ?? []);
+  const [galleryMessage, setGalleryMessage] = useState("");
   const [values, setValues] = useState({
     name: game?.name ?? "",
     players: game?.players ?? "",
@@ -27,14 +34,24 @@ export function BoardGameForm({ game }: { game?: BoardGame }) {
   function setField(name: keyof typeof values, value: string) {
     setValues(previous => ({ ...previous, [name]: value }));
   }
-  function fieldError(name: keyof typeof values) {
+  function fieldError(name: keyof typeof values | "images") {
     const message = state.errors?.[name]?.[0];
     return message && <span className="text-sm text-destructive">{message}</span>;
+  }
+  function addImage(file: ImageKitAsset) {
+    const key = `imagekit:${file.fileId}`;
+    if (images.some(image => image.image_url === file.url || image.image_key === key)) {
+      setGalleryMessage("Esta imagen ya está en la galería.");
+      return;
+    }
+    setImages([...images, { reference: key, image_url: file.url, image_key: key }]);
+    setGalleryMessage("");
   }
 
   return (
     <form action={action} className="mt-5">
       <input type="hidden" name="id" value={game?.id ?? ""} />
+      <input type="hidden" name="version" value={game?.version ?? ""} />
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map(({ name, label, maxLength, ...props }) => (
@@ -72,10 +89,44 @@ export function BoardGameForm({ game }: { game?: BoardGame }) {
           </select>
           {fieldError("availability")}
         </label>
-        <div className="grid gap-2" role="group" aria-labelledby="board-game-photo">
-          <p className="pdh-label" id="board-game-photo">Foto</p>
-          <ImageKitPicker currentUrl={game?.image_url ?? ""} saveLabel={saveLabel}>
-            <div className="flex justify-end"><FormSubmitButton label={saveLabel} /></div>
+        <div className="grid gap-3" role="group" aria-labelledby="board-game-photos">
+          <p className="pdh-label" id="board-game-photos">Imágenes del juego</p>
+          {images.length > 0 && (
+            <ol className="grid gap-2">
+              {images.map((image, index) => (
+                <li key={image.reference} className="flex flex-wrap items-center gap-3 rounded-lg border border-input p-2">
+                  <input type="hidden" name="images" value={image.reference} />
+                  <div className="relative size-16 shrink-0 overflow-hidden rounded bg-secondary">
+                    <Image src={image.image_url} alt="" fill sizes="64px" className="object-contain" />
+                  </div>
+                  <span className="text-sm font-semibold">{index === 0 ? "Portada" : `Imagen ${index + 1}`}</span>
+                  <div className="ml-auto flex flex-wrap gap-3">
+                    {index > 0 && (
+                      <button type="button" className="text-sm font-semibold underline underline-offset-4"
+                        aria-label={`Usar imagen ${index + 1} como portada`}
+                        onClick={() => setImages([image, ...images.filter(item => item.reference !== image.reference)])}>
+                        Usar como portada
+                      </button>
+                    )}
+                    <button type="button" className="text-sm font-semibold text-destructive underline underline-offset-4"
+                      aria-label={index === 0 ? "Quitar portada" : `Quitar imagen ${index + 1}`}
+                      onClick={() => {
+                        setImages(images.filter(item => item.reference !== image.reference));
+                        setGalleryMessage("");
+                      }}>
+                      Quitar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          {galleryMessage && <p role="status" className="text-sm text-muted-foreground">{galleryMessage}</p>}
+          {fieldError("images")}
+          <ImageKitPicker onSelect={addImage} saveLabel={saveLabel}>
+            <fieldset disabled={images.length === 0} className="flex min-w-0 justify-end">
+              <FormSubmitButton label={saveLabel} />
+            </fieldset>
           </ImageKitPicker>
         </div>
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
