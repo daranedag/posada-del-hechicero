@@ -62,7 +62,9 @@ function BackToCatalogStart() {
 }
 
 function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogKey }) {
+  const { gameSystem, item, title } = productCatalogs[catalog];
   const isBoardGame = catalog === "juegos-de-mesa";
+  const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
   return (
     <article className="pdh-panel flex h-full flex-col overflow-hidden">
       <BoardGameGallery name={game.name} images={game.images} />
@@ -80,7 +82,7 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
         <div className="mt-auto grid gap-3 pt-1">
           {game.price_clp !== null && <p className="text-lg font-extrabold">{price.format(game.price_clp)}</p>}
           <InstagramMessageButton label="Consultar" accessibleLabel={`Consultar por ${game.name} en Instagram`}
-            message={`Hola, quisiera consultar por el ${isBoardGame ? "juego de mesa" : `producto de ${productCatalogs[catalog].title}`} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
+            message={`Hola, quisiera consultar por el ${productLabel} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
         </div>
       </div>
     </article>

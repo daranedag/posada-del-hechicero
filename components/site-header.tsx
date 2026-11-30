@@ -23,7 +23,7 @@ const visitLinks = [
   { href: "/#horarios", label: "Horarios" },
 ];
 
-const visitLabel = "Visita y comunidad";
+const visitLabel = "Nosotros";
 const catalogs = productCatalogKeys.map(key => ({ href: `/${key}`, label: productCatalogs[key].title }));
 const desktopLink = "whitespace-nowrap text-xs font-bold text-foreground/70 transition hover:text-primary xl:text-sm";
 const mobileLink = "rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary";

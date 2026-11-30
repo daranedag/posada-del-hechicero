@@ -2,6 +2,7 @@ export const productCatalogs = {
   "juegos-de-mesa": { title: "Juegos de mesa", category: "board-game", gameSystem: null, item: "juego", items: "juegos" },
   magic: { title: "Magic: The Gathering", category: "tcg", gameSystem: "magic", item: "producto", items: "productos" },
   pokemon: { title: "Pokémon", category: "tcg", gameSystem: "pokemon", item: "producto", items: "productos" },
+  accesorios: { title: "Accesorios", category: "accessory", gameSystem: null, item: "accesorio", items: "accesorios" },
 } as const;
 
 export type ProductCatalogKey = keyof typeof productCatalogs;
