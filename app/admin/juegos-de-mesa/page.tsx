@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 import { AdminNav } from "@/components/admin-nav";
+import { BoardGameDelete } from "@/components/board-game-delete";
 import { BoardGameForm } from "@/components/board-game-form";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminCatalogHref, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs } from "@/lib/board-games";
@@ -40,6 +41,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
         ))}
       </nav>
       {estado === "guardado" && <p role="status" className="mt-5 text-sm font-semibold text-teal">Se guardó el {item}.</p>}
+      {estado === "eliminado" && <p role="status" className="mt-5 text-sm font-semibold text-teal">Se eliminó el {item} del catálogo.</p>}
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className="pdh-panel p-5 sm:p-7" aria-labelledby="catalog-list-title">
           <h2 id="catalog-list-title" className="text-3xl">Catálogo</h2>
@@ -62,7 +64,12 @@ export default async function AdminBoardGamesPage({ searchParams }: {
         <section id="editor-juego" className="pdh-panel scroll-mt-28 p-5 sm:p-7" aria-labelledby="board-game-editor-title">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="board-game-editor-title" className="text-3xl">{editar ? "Editar" : "Agregar"} {item}</h2>
-            {editar && <Link href={`${catalogHref}#editor-juego`} className="pdh-button-secondary h-9">Agregar {item}</Link>}
+            {editar && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={`${catalogHref}#editor-juego`} className="pdh-button-secondary h-9">Agregar {item}</Link>
+                {game && <BoardGameDelete key={`${catalogKey}:${game.id}`} game={game} catalog={catalogKey} />}
+              </div>
+            )}
           </div>
           {editar && !game ? <p role="alert" className="mt-4 text-sm text-destructive">
             {selected?.error ? `No pudimos cargar este ${item}.` : `Este ${item} ya no está en el catálogo.`}

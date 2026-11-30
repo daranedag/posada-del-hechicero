@@ -12,6 +12,12 @@ import { getImageKitAsset } from "@/lib/imagekit";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
+const deleteSchema = z.object({
+  catalog: catalogSchema,
+  id: z.string().uuid(),
+  version: z.string().regex(/^\d{1,10}$/),
+  confirmation: z.literal("delete"),
+});
 const inputSchema = z.object({
   id: z.union([z.literal(""), z.string().uuid()]),
   name: z.string().trim().min(1, "Ingresa el nombre.").max(160),
@@ -89,4 +95,21 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   revalidatePath(adminCatalogPath);
   const savedCatalog = `${adminCatalogHref(key)}&estado=guardado`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
+}
+
+export async function deleteBoardGameAction(_previous: BoardGameFormState, form: FormData): Promise<BoardGameFormState> {
+  await requireAdmin();
+  const result = deleteSchema.safeParse(Object.fromEntries(form));
+  if (!result.success) return { message: "Vuelve a abrir el producto desde el catálogo y confirma la eliminación." };
+
+  const { catalog, id, version } = result.data;
+  const { item } = productCatalogs[catalog];
+  const { data, error } = await adminCatalogProducts(catalog).delete()
+    .eq("id", id).eq("xmin", version).select("id").maybeSingle();
+  if (error) return { message: `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
+  if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
+
+  revalidatePath(`/${catalog}`);
+  revalidatePath(adminCatalogPath);
+  redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
 }
