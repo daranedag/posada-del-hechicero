@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, AtSign, MapPin } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
-export function SiteFooter() {
+export function SiteFooter({ description }: { description: string }) {
   const year = new Intl.DateTimeFormat("es-CL", { year: "numeric", timeZone: "America/Santiago" }).format(new Date());
   const instagram =
     process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
@@ -19,9 +19,7 @@ export function SiteFooter() {
               <p className="text-xs uppercase tracking-[0.2em] text-white/50">Jugar es encontrarse</p>
             </div>
           </div>
-          <p className="mt-5 text-sm leading-6 text-white/60">
-            Juegos de mesa, TCG y juego organizado en el corazón de Valdivia.
-          </p>
+          {description && <p className="mt-5 break-words text-sm leading-6 text-white/60">{description}</p>}
           <Link href="/torneos" className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full border border-white/20 px-5 py-2.5 text-sm font-bold transition hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             Portal de torneos <ArrowRight className="size-4" aria-hidden="true" />
           </Link>

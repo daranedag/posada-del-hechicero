@@ -7,7 +7,7 @@ import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { SiteTemplateEditor } from "@/components/site-template-editor";
 import { requireAdmin } from "@/lib/auth/admin";
-import { getSiteAppearance } from "@/lib/data/site-appearance";
+import { FOOTER_DESCRIPTION_MAX_LENGTH, getSiteAppearance } from "@/lib/data/site-appearance";
 import type { SiteItem, SiteMedia, SiteSection } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { HERO_MODES } from "@/lib/site-appearance";
@@ -15,6 +15,7 @@ import {
   createSiteItemAction,
   deleteSiteItemAction,
   deleteSiteMediaAction,
+  saveFooterDescriptionAction,
   saveHeroModeAction,
   saveSinglesAction,
   updateSiteItemAction,
@@ -75,13 +76,13 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
 
       {estado && (
         <p role={error ? "alert" : "status"} className={`mt-6 rounded-lg border p-3 text-sm font-semibold ${error ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"}`}>
-          {estado === "enlace-invalido" ? "Ingresa un enlace de mazo o de inserción de Moxfield que empiece con https://." : estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados y ya están disponibles en la portada."}
+          {estado === "enlace-invalido" ? "Ingresa un enlace de mazo o de inserción de Moxfield que empiece con https://." : estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados."}
         </p>
       )}
 
       <div className="mt-8 grid gap-5">
         {appearance.unavailable ? (
-          <p role="alert" className="text-sm text-destructive">No pudimos cargar el diseño publicado ni el enlace de Singles. Recarga la página para volver a intentarlo.</p>
+          <p role="alert" className="text-sm text-destructive">No pudimos cargar la configuración del sitio. Recarga la página para volver a intentarlo.</p>
         ) : (
           <>
             <SiteTemplateEditor
@@ -97,6 +98,23 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                 <input key={appearance.singles?.deck} id="moxfield-url" className="pdh-input" name="moxfieldUrl" type="url" maxLength={500} defaultValue={appearance.singles?.deck ?? ""} placeholder="https://moxfield.com/decks/…" aria-describedby="moxfield-hint" />
                 <p id="moxfield-hint" className="text-sm text-muted-foreground">Pega el enlace público del mazo o su URL de inserción. Para ocultar Singles, borra el enlace y guarda.</p>
                 <div className="flex justify-end"><FormSubmitButton label="Guardar Singles" /></div>
+              </form>
+            </section>
+            <section className="pdh-panel p-5 sm:p-7" aria-labelledby="footer-settings-title">
+              <h2 id="footer-settings-title" className="text-3xl">Pie de página</h2>
+              <form action={saveFooterDescriptionAction} className="mt-4 grid max-w-2xl gap-4">
+                <label className="pdh-label" htmlFor="footer-description">Descripción</label>
+                <input
+                  key={appearance.footerDescription}
+                  id="footer-description"
+                  className="pdh-input"
+                  name="footerDescription"
+                  defaultValue={appearance.footerDescription}
+                  maxLength={FOOTER_DESCRIPTION_MAX_LENGTH}
+                  aria-describedby="footer-description-hint"
+                />
+                <p id="footer-description-hint" className="text-sm text-muted-foreground">Deja el campo vacío para ocultar la descripción.</p>
+                <div className="flex justify-end"><FormSubmitButton label="Guardar pie de página" /></div>
               </form>
             </section>
           </>

@@ -30,14 +30,14 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();
-  const { activeTemplate, singles } = await getSiteAppearance();
+  const { activeTemplate, footerDescription, singles } = await getSiteAppearance();
   return (
     <html lang="es" data-site-template={activeTemplate} suppressHydrationWarning>
       <body>
         <ThemeInitializer />
         <SiteHeader showSingles={!!singles} />
         <main className="flex-1">{children}</main>
-        <SiteFooter />
+        <SiteFooter description={footerDescription} />
       </body>
     </html>
   );

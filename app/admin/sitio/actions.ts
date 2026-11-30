@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { ACTIVE_TEMPLATE_KEY, HERO_MODE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
+import { ACTIVE_TEMPLATE_KEY, FOOTER_DESCRIPTION_KEY, FOOTER_DESCRIPTION_MAX_LENGTH, HERO_MODE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
@@ -81,6 +81,23 @@ export async function saveSinglesAction(formData: FormData) {
     is_public: true,
   }], { onConflict: "key" });
   if (error) siteRedirect("error");
+  revalidatePath("/", "layout");
+  siteRedirect("guardado");
+}
+
+export async function saveFooterDescriptionAction(formData: FormData) {
+  await requireAdmin();
+  const description = z.string().trim().max(FOOTER_DESCRIPTION_MAX_LENGTH).safeParse(formData.get("footerDescription"));
+  if (!description.success) siteRedirect("error");
+
+  const { error } = await adminDb.from("pdh_site_settings").upsert([{
+    key: FOOTER_DESCRIPTION_KEY,
+    label: "Descripción del pie de página",
+    value_text: description.data,
+    is_public: true,
+  }], { onConflict: "key" });
+  if (error) siteRedirect("error");
+
   revalidatePath("/", "layout");
   siteRedirect("guardado");
 }
