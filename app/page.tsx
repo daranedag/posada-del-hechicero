@@ -22,7 +22,7 @@ import { ContactForm } from "@/components/contact-form";
 import { EventCalendar } from "@/components/events/event-calendar";
 import { chileDate, validMonth, type EventOccurrence } from "@/lib/events/calendar";
 import { getCalendarMonth } from "@/lib/events/data";
-import type { HomeSection, moxfieldLinks } from "@/lib/site-appearance";
+import type { HomeSection } from "@/lib/site-appearance";
 import {
   defaultHomeContent,
   getHomeContent,
@@ -51,7 +51,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const month = typeof mes === "string" && validMonth(mes) ? mes : chileDate(now).slice(0, 7);
-  const [content, { activeTemplate, heroMode, orders, singles }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
+  const [content, { activeTemplate, heroMode, orders }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
   const sections = new Map(content.sections.map((section) => [section.key, { ...section, title: brandCopy(section.title), kicker: brandCopy(section.kicker), body: brandCopy(section.body) }]));
   const fallbackHero = defaultHomeContent.sections.find((section) => section.key === "hero")!;
   const hero = sections.get("hero") ?? fallbackHero;
@@ -70,7 +70,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
       ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
       : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />,
     calendar: <CalendarSection month={month} now={now} />,
-    singles: singles && <SinglesSection links={singles} />,
     social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
     address: <AddressSection section={address} items={addressItems} />,
     hours: <HoursSection section={section("hours")} items={items("hours")} />,
@@ -198,24 +197,6 @@ async function CalendarSection({ month, now }: { month: string; now: number }) {
         </div>
         {calendarError ? <div className="pdh-panel p-8" role="alert"><p>{calendarError}</p><Link className="pdh-button-primary mt-4" href={`/?mes=${month}#calendario`}>Volver a intentar</Link></div> : <EventCalendar key={month} month={month} events={events} initialNow={now} />}
       </section>
-  );
-}
-
-function SinglesSection({ links }: { links: NonNullable<ReturnType<typeof moxfieldLinks>> }) {
-  return (
-    <section id="singles" className="pdh-container pdh-section scroll-mt-28" aria-labelledby="singles-title">
-      <div className="pdh-section-heading mb-6">
-        <div>
-          <p className="pdh-kicker mb-3">Cartas individuales</p>
-          <h2 id="singles-title" className="pdh-display-lg">Singles de Magic</h2>
-          <p className="mt-3 text-muted-foreground">Explora la lista de cartas individuales de la Posada.</p>
-        </div>
-        <a href={links.deck} target="_blank" rel="noreferrer" className="pdh-button-secondary mt-4">Abrir en Moxfield <ExternalLink className="size-4" aria-hidden="true" /></a>
-      </div>
-      <div className="pdh-panel overflow-hidden">
-        <iframe src={links.embed} title="Lista de Singles de Magic en Moxfield" className="block h-[min(72vh,48rem)] min-h-[420px] w-full border-0" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
-      </div>
-    </section>
   );
 }
 

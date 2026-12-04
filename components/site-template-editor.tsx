@@ -9,10 +9,9 @@ import {
   type SiteTemplate, type TemplateOrders,
 } from "@/lib/site-appearance";
 
-export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }: {
+export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
   activeTemplate: SiteTemplate;
   initialOrders: TemplateOrders;
-  hasSingles: boolean;
 }) {
   const [template, setTemplate] = useState(activeTemplate);
   const [orders, setOrders] = useState(initialOrders);
@@ -70,7 +69,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }
             <li key={section} className="flex items-center justify-between gap-2 px-3 py-1.5 sm:px-4">
               <span className="flex items-center gap-2 text-sm font-semibold">
                 <span aria-hidden="true" className="w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-                <span>{HOME_SECTIONS[section]}{section === "singles" && !hasSingles && <span className="ml-2 text-xs font-normal text-muted-foreground">Sin enlace</span>}</span>
+                <span>{HOME_SECTIONS[section]}</span>
               </span>
               <span className="flex shrink-0 gap-1">
                 {([-1, 1] as const).map((direction) => {

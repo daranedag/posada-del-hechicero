@@ -24,7 +24,6 @@ export function normalizeHeroMode(value: unknown): HeroMode {
 export const HOME_SECTIONS = {
   hero: "Portada",
   calendar: "Calendario",
-  singles: "Singles de Magic",
   social: "Redes sociales",
   address: "Dirección",
   hours: "Horarios",
@@ -35,11 +34,11 @@ export type HomeSection = keyof typeof HOME_SECTIONS;
 export type TemplateOrders = Record<SiteTemplate, HomeSection[]>;
 
 export const DEFAULT_SECTION_ORDERS = {
-  classic: ["hero", "calendar", "social", "address", "hours", "singles", "contact"],
-  gazette: ["hero", "calendar", "social", "singles", "address", "hours", "contact"],
-  table: ["hero", "calendar", "singles", "social", "hours", "address", "contact"],
-  river: ["hero", "address", "hours", "calendar", "social", "singles", "contact"],
-  showcase: ["hero", "singles", "calendar", "social", "hours", "address", "contact"],
+  classic: ["hero", "calendar", "social", "address", "hours", "contact"],
+  gazette: ["hero", "calendar", "social", "address", "hours", "contact"],
+  table: ["hero", "calendar", "social", "hours", "address", "contact"],
+  river: ["hero", "address", "hours", "calendar", "social", "contact"],
+  showcase: ["hero", "calendar", "social", "hours", "address", "contact"],
 } satisfies TemplateOrders;
 
 export function isSiteTemplate(value: unknown): value is SiteTemplate {
@@ -62,19 +61,4 @@ export function readSectionOrder(value: unknown): HomeSection[] {
 
 export function normalizeSectionOrder(template: SiteTemplate, value: unknown): HomeSection[] {
   return [...new Set([...readSectionOrder(value), ...DEFAULT_SECTION_ORDERS[template]])];
-}
-
-export function moxfieldLinks(value: unknown) {
-  if (typeof value !== "string" || value.length > 500) return null;
-  let url: URL;
-  try { url = new URL(value.trim()); }
-  catch { return null; }
-
-  if (url.protocol !== "https:" || !["moxfield.com", "www.moxfield.com"].includes(url.host)
-    || url.username || url.password) return null;
-
-  const id = /^\/(?:decks|embed)\/([A-Za-z0-9_-]{1,80})\/?$/.exec(url.pathname)?.[1];
-  if (!id) return null;
-
-  return { deck: `https://moxfield.com/decks/${id}`, embed: `https://moxfield.com/embed/${id}` };
 }

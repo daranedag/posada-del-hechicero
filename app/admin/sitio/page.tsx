@@ -17,7 +17,6 @@ import {
   deleteSiteMediaAction,
   saveFooterDescriptionAction,
   saveHeroModeAction,
-  saveSinglesAction,
   updateSiteItemAction,
   updateSiteMediaAction,
   updateSiteSectionAction,
@@ -61,7 +60,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
   const items = (itemsData ?? []) as unknown as SiteItem[];
   const media = (mediaData ?? []) as unknown as SiteMedia[];
   const { estado } = await searchParams;
-  const error = estado === "error" || estado === "enlace-invalido";
+  const error = estado === "error";
 
   return (
     <section className="pdh-container py-10 sm:py-14">
@@ -72,13 +71,13 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
           <h1 className="mt-4 text-5xl leading-none">Administración del sitio</h1>
         </div>
         <p className="max-w-lg text-sm leading-6 text-muted-foreground">
-          Publica el diseño de la portada, configura Singles y edita el contenido del sitio.
+          Publica el diseño de la portada y edita el contenido del sitio.
         </p>
       </div>
 
       {estado && (
         <p role={error ? "alert" : "status"} className={`mt-6 rounded-lg border p-3 text-sm font-semibold ${error ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"}`}>
-          {estado === "enlace-invalido" ? "Ingresa un enlace de mazo o de inserción de Moxfield que empiece con https://." : estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados."}
+          {estado === "error" ? "No pudimos guardar el cambio. Revisa los datos e inténtalo nuevamente." : estado === "eliminado" ? "El contenido fue eliminado." : "Los cambios fueron guardados."}
         </p>
       )}
 
@@ -91,17 +90,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
               key={JSON.stringify([appearance.activeTemplate, appearance.orders])}
               activeTemplate={appearance.activeTemplate}
               initialOrders={appearance.orders}
-              hasSingles={!!appearance.singles}
             />
-            <section className="pdh-panel p-5 sm:p-7" aria-labelledby="singles-settings-title">
-              <h2 id="singles-settings-title" className="text-3xl">Singles de Magic en portada</h2>
-              <form action={saveSinglesAction} className="mt-4 grid max-w-2xl gap-4">
-                <label className="pdh-label" htmlFor="moxfield-url">Enlace de Moxfield</label>
-                <input key={appearance.singles?.deck} id="moxfield-url" className="pdh-input" name="moxfieldUrl" type="url" maxLength={500} defaultValue={appearance.singles?.deck ?? ""} placeholder="https://moxfield.com/decks/…" aria-describedby="moxfield-hint" />
-                <p id="moxfield-hint" className="text-sm text-muted-foreground">Pega el enlace público del mazo o su URL de inserción. Para ocultar esta sección de la portada, borra el enlace y guarda. El menú Singles del header seguirá disponible.</p>
-                <div className="flex justify-end"><FormSubmitButton label="Guardar Singles" /></div>
-              </form>
-            </section>
             <section className="pdh-panel p-5 sm:p-7" aria-labelledby="footer-settings-title">
               <h2 id="footer-settings-title" className="text-3xl">Pie de página</h2>
               <form action={saveFooterDescriptionAction} className="mt-4 grid max-w-2xl gap-4">

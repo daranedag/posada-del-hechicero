@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { ACTIVE_TEMPLATE_KEY, FOOTER_DESCRIPTION_KEY, FOOTER_DESCRIPTION_MAX_LENGTH, HERO_MODE_KEY, SINGLES_MOXFIELD_KEY } from "@/lib/data/site-appearance";
+import { ACTIVE_TEMPLATE_KEY, FOOTER_DESCRIPTION_KEY, FOOTER_DESCRIPTION_MAX_LENGTH, HERO_MODE_KEY } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
-import { isCompleteSectionOrder, isHeroMode, isSiteTemplate, moxfieldLinks, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
+import { isCompleteSectionOrder, isHeroMode, isSiteTemplate, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
 
 const sectionKeySchema = z.enum(SITE_SECTION_KEYS);
 const itemTypeSchema = z.enum(["social", "address", "hours", "contact", "text"]);
@@ -41,7 +41,7 @@ function refreshSiteAdmin() {
   revalidatePath("/admin/sitio");
 }
 
-function siteRedirect(result: "guardado" | "eliminado" | "error" | "enlace-invalido"): never {
+function siteRedirect(result: "guardado" | "eliminado" | "error"): never {
   redirect(`/admin/sitio?estado=${result}`);
 }
 
@@ -62,24 +62,6 @@ export async function saveSiteAppearanceAction(formData: FormData) {
   }
 
   const { error } = await adminDb.from("pdh_site_settings").upsert(settings, { onConflict: "key" });
-  if (error) siteRedirect("error");
-  revalidatePath("/", "layout");
-  siteRedirect("guardado");
-}
-
-export async function saveSinglesAction(formData: FormData) {
-  await requireAdmin();
-  const input = formData.get("moxfieldUrl");
-  if (typeof input !== "string") siteRedirect("enlace-invalido");
-  const links = moxfieldLinks(input);
-  if (input.trim() && !links) siteRedirect("enlace-invalido");
-
-  const { error } = await adminDb.from("pdh_site_settings").upsert([{
-    key: SINGLES_MOXFIELD_KEY,
-    label: "Lista de Singles en Moxfield",
-    value_text: links?.deck ?? null,
-    is_public: true,
-  }], { onConflict: "key" });
   if (error) siteRedirect("error");
   revalidatePath("/", "layout");
   siteRedirect("guardado");

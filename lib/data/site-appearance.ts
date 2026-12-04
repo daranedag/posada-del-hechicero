@@ -4,7 +4,6 @@ import { cache } from "react";
 import { publicDb } from "@/lib/db/public";
 import {
   isSiteTemplate,
-  moxfieldLinks,
   normalizeHeroMode,
   normalizeSectionOrder,
   SITE_TEMPLATE_IDS,
@@ -13,7 +12,6 @@ import {
 } from "@/lib/site-appearance";
 
 export const ACTIVE_TEMPLATE_KEY = "home_template";
-export const SINGLES_MOXFIELD_KEY = "singles_moxfield";
 export const HERO_MODE_KEY = "home_hero_mode";
 export const FOOTER_DESCRIPTION_KEY = "footer_description";
 export const FOOTER_DESCRIPTION_MAX_LENGTH = 300;
@@ -23,7 +21,7 @@ const DEFAULT_FOOTER_DESCRIPTION = brand.description;
 export async function readSiteAppearance() {
   const { data, error } = await publicDb.from("pdh_site_settings")
     .select("key,value_text")
-    .in("key", [ACTIVE_TEMPLATE_KEY, SINGLES_MOXFIELD_KEY, HERO_MODE_KEY, FOOTER_DESCRIPTION_KEY, ...SITE_TEMPLATE_IDS.map(templateOrderKey)]);
+    .in("key", [ACTIVE_TEMPLATE_KEY, HERO_MODE_KEY, FOOTER_DESCRIPTION_KEY, ...SITE_TEMPLATE_IDS.map(templateOrderKey)]);
   if (error) console.error("No se pudo cargar el diseño del sitio", error.code);
 
   const settings = new Map(data?.map((row) => [row.key, row.value_text]));
@@ -39,7 +37,6 @@ export async function readSiteAppearance() {
     footerDescription: typeof footerDescription === "string" ? footerDescription : DEFAULT_FOOTER_DESCRIPTION,
     heroMode: normalizeHeroMode(settings.get(HERO_MODE_KEY)),
     orders,
-    singles: moxfieldLinks(settings.get(SINGLES_MOXFIELD_KEY)),
     unavailable: !!error,
   };
 }

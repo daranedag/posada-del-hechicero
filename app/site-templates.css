@@ -159,7 +159,6 @@
 }
 
 [data-site-template="showcase"] .pdh-hero-local { border-top: 1px solid hsl(var(--border)); }
-[data-site-template="showcase"] #singles { background: hsl(var(--secondary)); border-radius: var(--template-radius); }
 
 @media (min-width: 800px) {
   [data-site-template="table"] .pdh-template-hero {
