@@ -36,7 +36,7 @@ export default async function EditEventPage({ params, searchParams }: { params: 
       <h1 className="mt-3 text-4xl">Editar evento</h1>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="text-muted-foreground">{event.title}{occurrence && ` · ${date}`}</p>
-        <a href="#gestionar-evento" className="font-bold text-primary hover:underline">Cancelar o eliminar</a>
+        <a href="#gestionar-evento" className="font-bold text-link hover:underline">Cancelar o eliminar</a>
       </div>
       {occurrence && <EventForm key={formKey} event={event} occurrence={occurrence} date={date} />}
       <EventManagement key={formKey} id={id} version={event.updated_at} date={date}

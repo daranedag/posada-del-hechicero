@@ -31,7 +31,7 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
             Continuar con Google
           </button>
         </form>
-        <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs leading-5 text-muted-foreground"><ShieldCheck className="size-4 text-copper" /> Solo las cuentas autorizadas en la configuración privada pueden acceder.</p>
+        <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs leading-5 text-muted-foreground"><ShieldCheck className="size-4 text-ornament" /> Solo las cuentas autorizadas en la configuración privada pueden acceder.</p>
       </div>
     </section>
   );

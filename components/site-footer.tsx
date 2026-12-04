@@ -1,57 +1,57 @@
 import Link from "next/link";
-import { ArrowRight, AtSign, MapPin } from "lucide-react";
+import { ArrowRight, AtSign, Clock3, Globe2, Mail, MapPin } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { brand, brandCopy } from "@/lib/brand";
 
 export function SiteFooter({ description }: { description: string }) {
   const year = new Intl.DateTimeFormat("es-CL", { year: "numeric", timeZone: "America/Santiago" }).format(new Date());
-  const instagram =
-    process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
-    "https://www.instagram.com/posada.delhechicero/";
 
   return (
-    <footer className="pdh-site-footer border-t border-white/10 bg-[#1b1025] text-[#f8effc]">
-      <div className="pdh-container grid gap-8 py-10 sm:py-12 md:grid-cols-[1.2fr_1fr] md:items-start md:gap-12 lg:gap-20">
+    <footer className="pdh-site-footer border-t border-border bg-card">
+      <div className="pdh-container grid gap-8 py-12 md:grid-cols-[1fr_1.15fr] md:gap-12">
         <div className="min-w-0 max-w-md">
-          <div className="flex items-center gap-4">
-            <BrandMark className="h-20 shrink-0" />
+          <Link href="/" className="inline-flex items-center gap-6 text-foreground">
+            <BrandMark className="h-24 shrink-0" />
             <div className="min-w-0">
-              <p className="font-display text-2xl font-semibold">La Posada del Hechicero</p>
-              <p className="text-xs uppercase tracking-[0.2em] text-white/50">Jugar es encontrarse</p>
+              <p className="pdh-display-lg text-xl">{brand.name}</p>
+              <p className="mt-2 text-sm font-semibold text-muted-foreground">{brand.seal} · Valdivia</p>
             </div>
-          </div>
-          {description && <p className="mt-5 break-words text-sm leading-6 text-white/60">{description}</p>}
-          <Link href="/torneos" className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full border border-white/20 px-5 py-2.5 text-sm font-bold transition hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          </Link>
+          {description && <p className="mt-5 break-words text-sm leading-6 text-muted-foreground">{brandCopy(description)}</p>}
+          <Link href="/torneos" className="pdh-button-secondary mt-6">
             Portal de torneos <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
-        <div className="min-w-0 border-t border-white/10 pt-8 md:border-l md:border-t-0 md:pl-10 md:pt-2 lg:pl-14">
-          <h2 className="font-sans text-xs font-bold uppercase tracking-[0.18em] text-copper">Encuéntranos</h2>
+        <div className="min-w-0 border-t border-border pt-8 md:border-l md:border-t-0 md:pl-10 md:pt-0">
+          <div className="pdh-heading-rule"><p className="pdh-kicker">Encuéntranos</p></div>
           <address className="mt-5 grid gap-4 text-sm not-italic">
-            <p className="flex items-start gap-3 leading-6 text-white/70">
-              <MapPin className="mt-1 size-4 shrink-0 text-copper" aria-hidden="true" />
-              <span>Aníbal Pinto 1843, Local 3<br />Valdivia, Los Ríos</span>
-            </p>
-            <a href={instagram} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-fit items-center gap-3 font-bold transition hover:text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-              <AtSign className="size-4 shrink-0 text-copper" aria-hidden="true" /> <span className="break-all">@posada.delhechicero</span>
+            <a href={brand.maps} target="_blank" rel="noreferrer" className="flex items-start gap-3 leading-6 hover:underline">
+              <MapPin className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
+              <span>{brand.address}</span>
             </a>
+            <p className="flex items-start gap-3 leading-6 text-muted-foreground">
+              <Clock3 className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
+              <span>{brand.hours}</span>
+            </p>
+            <a href={`mailto:${brand.email}`} className="flex items-start gap-3 break-all hover:underline"><Mail className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.email}</a>
+            <a href={brand.instagramUrl} target="_blank" rel="noreferrer" className="flex items-start gap-3 break-all hover:underline"><AtSign className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.instagram}</a>
+            <Link href="/" className="flex items-start gap-3 break-all hover:underline"><Globe2 className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.website}</Link>
           </address>
         </div>
       </div>
-      <div className="border-t border-white/10">
-        <div className="pdh-container flex flex-col items-center justify-between gap-3 py-5 text-xs leading-5 text-white/60 sm:flex-row">
+      <div className="border-t border-border">
+        <div className="pdh-container flex flex-col items-center justify-between gap-3 py-5 text-xs leading-5 text-muted-foreground sm:flex-row">
           <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
             <span>De</span>
-            <svg viewBox="0 0 24 16" role="img" aria-label="Valdivia" className="inline-block h-3.5 w-[21px] shrink-0 rounded-[1px] ring-1 ring-white/20">
+            <svg viewBox="0 0 24 16" role="img" aria-label="Valdivia" className="inline-block h-3.5 w-[21px] shrink-0 rounded-[1px] ring-1 ring-border">
               <title>Bandera de Valdivia</title>
               <path fill="#fff" d="M0 0h24v16H0z" />
               <path d="m0 0 24 16M24 0 0 16" stroke="#d52b1e" strokeWidth="2" />
             </svg>
-            <span>con</span>
-            <span role="img" aria-label="amor">❤️</span>
-            <span>por</span>
-            <a href="https://diegui.dev/" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#f08ac3] underline decoration-[#f08ac3]/50 underline-offset-4 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">diegui.dev</a>
+            <span>con cariño por</span>
+            <a href="https://diegui.dev/" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">diegui.dev</a>
           </p>
-          <p className="text-center">© {year} Posada del Hechicero</p>
+          <p className="text-center">© {year} {brand.name} · {brand.legalName}</p>
         </div>
       </div>
     </footer>

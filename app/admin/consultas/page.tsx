@@ -50,7 +50,7 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
                 </div>
                 <h2 className="mt-3 text-2xl">{submission.subject}</h2>
                 <p className="mt-1 text-sm font-bold">{submission.name}</p>
-                <a href={`mailto:${submission.email}`} className="mt-1 inline-flex items-center gap-2 text-sm text-teal hover:underline"><Mail className="size-3.5" /> {submission.email}</a>
+                <a href={`mailto:${submission.email}`} className="mt-1 inline-flex items-center gap-2 text-sm text-link hover:underline"><Mail className="size-3.5" /> {submission.email}</a>
               </div>
               <form action={updateContactStatusAction} className="flex shrink-0 gap-2">
                 <input type="hidden" name="id" value={submission.id} />
@@ -68,7 +68,7 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
           </article>
         )) : (
           <div className="pdh-panel flex min-h-72 flex-col items-center justify-center p-8 text-center">
-            <MessageSquareText className="size-10 text-copper" />
+            <MessageSquareText className="size-10 text-ornament" />
             <h2 className="mt-5 text-3xl">No hay consultas anteriores.</h2>
             <p className="mt-2 text-sm text-muted-foreground">Las nuevas consultas se envían y responden en Instagram.</p>
             <span className="mt-5 inline-flex items-center gap-2 text-xs text-muted-foreground"><Archive className="size-3.5" /> Se muestran hasta 200 mensajes.</span>

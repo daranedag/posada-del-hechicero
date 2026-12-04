@@ -7,7 +7,7 @@ type Filter = { column: string; operator: "=" | ">=" | "<=" | "<" | "IN"; value:
 
 const tables = new Set([
   "pdh_admins", "pdh_users", "pdh_contact_submissions", "pdh_deck_cards", "pdh_deck_submissions",
-  "pdh_event_exceptions", "pdh_events", "pdh_formats", "pdh_players", "pdh_products",
+  "pdh_event_exceptions", "pdh_events", "pdh_formats", "pdh_players", "pdh_products", "pdh_pokemon_singles",
   "pdh_site_items", "pdh_site_media", "pdh_site_sections", "pdh_site_settings", "pdh_standings", "pdh_tournaments",
 ]);
 function identifier(value: string) {

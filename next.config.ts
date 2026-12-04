@@ -2,8 +2,15 @@ import type { NextConfig } from "next";
 
 const imageKitEndpoint = process.env.IMAGEKIT_URL_ENDPOINT?.trim();
 const imageKitUrl = imageKitEndpoint ? new URL(imageKitEndpoint) : null;
+if (imageKitUrl && (imageKitUrl.protocol !== "https:" || imageKitUrl.username || imageKitUrl.password || imageKitUrl.search || imageKitUrl.hash)) {
+  throw new Error("IMAGEKIT_URL_ENDPOINT debe ser una URL HTTPS pública sin parámetros ni credenciales.");
+}
 
 const nextConfig: NextConfig = {
+  // Only the public delivery endpoint is needed in the browser; API keys stay server-only.
+  env: {
+    NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT: imageKitUrl?.href ?? "",
+  },
   async redirects() {
     return [{ source: "/eventos", destination: "/#calendario", permanent: true }];
   },
@@ -13,6 +20,8 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    loader: "custom",
+    loaderFile: "./lib/imagekit-loader.ts",
     remotePatterns: [
       ...(imageKitUrl ? [{
         protocol: "https" as const,

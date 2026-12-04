@@ -28,15 +28,15 @@ export function InstagramMessageButton({ message, label, accessibleLabel }: {
 
   return (
     <div className="grid gap-2">
-      <button type="button" className="pdh-button-primary w-fit" aria-label={accessibleLabel} onClick={consult}>
-        <Copy className="size-4" aria-hidden="true" /> {label}
+      <button type="button" className="pdh-button-primary pdh-consult-button" aria-label={accessibleLabel} onClick={consult}>
+        <Copy className="size-4 shrink-0" aria-hidden="true" /> {label}
       </button>
       <p role="status" className={status ? "text-sm" : "sr-only"}>{status}</p>
       {status && (
         <div className="grid gap-2">
           <textarea aria-label="Mensaje para Instagram" className="pdh-input min-h-24 w-full" readOnly value={message}
             onFocus={event => event.currentTarget.select()} />
-          <a href={instagram} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-teal">
+          <a href={instagram} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-link">
             Abrir Instagram <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
         </div>

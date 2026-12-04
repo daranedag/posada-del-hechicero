@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/site-image";
 import { useState, type ReactNode } from "react";
 import { browseImagesAction, imageUploadAuthAction, verifyImageAction } from "@/app/admin/sitio/imagekit-actions";
 import type { ImageKitAsset } from "@/lib/imagekit";

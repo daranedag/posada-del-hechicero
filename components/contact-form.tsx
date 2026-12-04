@@ -94,7 +94,7 @@ export function ContactForm() {
           <p className="text-xs text-muted-foreground">La consulta se enviará cuando pulses enviar en Instagram.</p>
         </div>
       )}
-      <a href={instagram} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-teal hover:underline">
+      <a href={instagram} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-link hover:underline">
         Abrir chat de Instagram <ArrowUpRight className="size-4" />
       </a>
     </form>

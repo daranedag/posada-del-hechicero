@@ -19,10 +19,10 @@ const initialFilters = { name: "", prices: null as PriceRange | null, sort: "nam
 const priceThumbClass = "size-5 rounded-full border-2 border-primary bg-background shadow-sm focus-within:z-10 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2";
 
 const availabilityClass = {
-  disponible: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-  agotado: "bg-secondary text-secondary-foreground",
-  por_encargo: "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200",
-  preventa: "bg-secondary text-secondary-foreground",
+  disponible: "bg-secondary text-success",
+  agotado: "bg-secondary text-destructive",
+  por_encargo: "bg-secondary text-link",
+  preventa: "bg-brand-plum text-white",
   consultar: "bg-secondary text-secondary-foreground",
 };
 
@@ -66,22 +66,22 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
   const isBoardGame = catalog === "juegos-de-mesa";
   const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
   return (
-    <article className="pdh-panel flex h-full flex-col overflow-hidden">
-      <BoardGameGallery name={game.name} images={game.images} />
-      <div className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
-        <span className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${availabilityClass[game.availability]}`}>
+    <article className="pdh-panel pdh-catalog-card">
+      <BoardGameGallery name={game.name} images={isBoardGame ? game.images.slice(0, 2) : game.images} />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 lg:p-6">
+        <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[game.availability]}`}>
           {boardGameAvailabilityLabels[game.availability]}
         </span>
-        <h2 className="break-words text-3xl leading-none">{game.name}</h2>
-        {isBoardGame && <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <h3 className="break-words text-lg">{game.name}</h3>
+        {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">
           {game.players && <div><dt className="text-muted-foreground">Jugadores</dt><dd className="font-bold">{game.players}</dd></div>}
           {game.duration && <div><dt className="text-muted-foreground">Duración</dt><dd className="font-bold">{game.duration}</dd></div>}
           {game.recommended_age !== null && <div><dt className="text-muted-foreground">Edad recomendada</dt><dd className="font-bold">{game.recommended_age}+ años</dd></div>}
         </dl>}
         <p className="break-words text-sm leading-6 text-muted-foreground">{game.description}</p>
         <div className="mt-auto grid gap-3 pt-1">
-          {game.price_clp !== null && <p className="text-lg font-extrabold">{price.format(game.price_clp)}</p>}
-          <InstagramMessageButton label="Consultar" accessibleLabel={`Consultar por ${game.name} en Instagram`}
+          {game.price_clp !== null && <p className="pdh-product-price">{price.format(game.price_clp)}</p>}
+          <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${game.name} en Instagram`}
             message={`Hola, quisiera consultar por el ${productLabel} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
         </div>
       </div>
@@ -194,7 +194,7 @@ export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catal
           <p role="status" className="text-sm text-muted-foreground">
             Mostrando {visibleCount} de {matching.length} {matching.length === 1 ? item : items}
           </p>
-          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="pdh-catalog-grid">
             {matching.slice(0, visibleCount).map(game => <li key={game.id} className="min-w-0"><GameCard game={game} catalog={catalog} /></li>)}
           </ul>
           {hasMore && (

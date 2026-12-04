@@ -8,7 +8,10 @@ export async function ProductCatalogPage({ catalog }: { catalog: ProductCatalogK
 
   return (
     <section className="pdh-container py-12 sm:py-16">
-      <h1 id="inicio-catalogo" tabIndex={-1} className="text-5xl sm:text-6xl">{title}</h1>
+      <div className="pdh-heading-rule">
+        <p className="pdh-kicker">Catálogo · Tienda WPN</p>
+        <h1 id="inicio-catalogo" tabIndex={-1} className="pdh-display-xl mt-3">{title}</h1>
+      </div>
       {error ? (
         <p role="alert" className="pdh-panel mt-7 p-6">No pudimos cargar el catálogo. Inténtalo nuevamente en un momento.</p>
       ) : games.length ? (

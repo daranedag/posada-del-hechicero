@@ -15,7 +15,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
       <section className="pdh-section pdh-container grid gap-10 lg:grid-cols-[0.72fr_1.28fr]">
         <aside>
           <div className="pdh-panel sticky top-28 p-6 sm:p-8">
-            <ClipboardCheck className="size-7 text-copper" />
+            <ClipboardCheck className="size-7 text-ornament" />
             <h2 className="mt-5 text-3xl">Tengo un código</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">Escríbelo tal como aparece en la invitación del organizador.</p>
             <form className="mt-5" action="/torneos/abrir">
@@ -37,7 +37,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
                   <h3 className="mt-3 text-2xl">{tournament.name}</h3>
                   <p className="mt-2 text-sm text-muted-foreground">{formatChileDate(tournament.starts_at)} · {tournament.location}</p>
                 </div>
-                <span className="inline-flex items-center gap-2 text-sm font-bold text-teal">{tournament.status === "open" ? "Inscribir mazo" : "Ver torneo"}<ArrowRight className="size-4 transition group-hover:translate-x-1" /></span>
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-link">{tournament.status === "open" ? "Inscribir mazo" : "Ver torneo"}<ArrowRight className="size-4 transition group-hover:translate-x-1" /></span>
               </Link>
             )) : (
               <div className="pdh-panel p-8"><h3 className="text-3xl">No hay torneos públicos todavía.</h3><p className="mt-3 text-sm leading-6 text-muted-foreground">Cuando el administrador abra un torneo, aparecerá aquí y su enlace podrá compartirse con los participantes.</p></div>

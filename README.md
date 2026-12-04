@@ -79,7 +79,7 @@ IMAGEKIT_UPLOAD_FOLDER=/posada-del-hechicero
 
 Obtén las claves en [ImageKit > Developer options > API keys](https://imagekit.io/docs/api-keys) y copia el URL endpoint de tu cuenta. La clave debe permitir listar, consultar y subir archivos. `IMAGEKIT_UPLOAD_FOLDER` es opcional y usa `/posada-del-hechicero` si no se define. La clave privada nunca se envía al navegador; el servidor autoriza cada subida con una firma temporal de diez minutos. No agregues el prefijo `NEXT_PUBLIC_` a la clave privada.
 
-Reinicia `pnpm dev` después de cambiar las variables: Next.js permite las imágenes del dominio y la ruta de `IMAGEKIT_URL_ENDPOINT`. También admite un dominio personalizado HTTPS configurado en ImageKit.
+Reinicia `pnpm dev` después de cambiar las variables. El loader de imágenes global toma el endpoint público de `IMAGEKIT_URL_ENDPOINT`; también admite un dominio personalizado HTTPS configurado en ImageKit. Usa `components/site-image.tsx` para todas las imágenes del sitio y los formularios: genera variantes responsive directamente en ImageKit (`tr=w-…,q-…,c-at_max,f-auto`) en lugar de `/_next/image`. Los recursos locales, externos, GIF y URLs ya transformadas o firmadas se entregan directamente, sin transformación de Vercel. No es necesario modificar las URLs ni los identificadores almacenados en la base de datos.
 
 Para probar:
 

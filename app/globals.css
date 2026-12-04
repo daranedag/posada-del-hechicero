@@ -1,140 +1,212 @@
+/* Manual de marca v1, diciembre de 2026 — páginas 17–24.
+   Tokens semánticos en canales HSL para Tailwind, con el HEX oficial al lado. */
+@import url("https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 278 38% 97%;
-    --foreground: 274 30% 13%;
-    --card: 285 36% 99%;
-    --card-foreground: 274 30% 13%;
-    --popover: 285 36% 99%;
-    --popover-foreground: 274 30% 13%;
-    --primary: 269 48% 37%;
-    --primary-foreground: 285 40% 98%;
-    --secondary: 276 32% 91%;
-    --secondary-foreground: 274 30% 18%;
-    --muted: 276 22% 92%;
-    --muted-foreground: 274 12% 41%;
-    --accent: 326 58% 50%;
-    --accent-foreground: 285 40% 98%;
-    --destructive: 2 62% 46%;
-    --destructive-foreground: 285 40% 98%;
-    --border: 276 22% 82%;
-    --input: 276 22% 79%;
-    --ring: 269 48% 48%;
-    --copper: 326 58% 50%;
-    --teal: 269 48% 42%;
-    --parchment: 278 35% 94%;
-    --radius: 0.65rem;
-    --font-manrope: "Manrope Variable";
-    --font-cormorant: "Cormorant Garamond";
+    --marca-morado: #5F397E;
+    --marca-morado-sombra: #4C2C57;
+    --marca-ciruela: #793F62;
+    --marca-noche: #140B2E;
+    --marca-tinta: #120211;
+    --marca-pergamino: #FDF5FE;
+    --marca-dorado: #E2B860;
+    --marca-amarillo: #EBC534;
+    --marca-lavanda: #C7A6F2;
+    --font-display: "Anantason Expanded", "Archivo Black", "Archivo", "Arial Black", system-ui, sans-serif;
+    --font-texto: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --esp-1: 4px;
+    --esp-2: 8px;
+    --esp-3: 12px;
+    --esp-4: 16px;
+    --esp-6: 24px;
+    --esp-8: 32px;
+    --esp-12: 48px;
+    --esp-16: 64px;
+    --radio-sm: 6px;
+    --radio-md: 10px;
+    --radio-lg: 16px;
+    --radio-pildora: 999px;
+    --sombra-texto-afiche: 0 4px 14px rgba(0, 0, 0, .85);
+    --brillo-magico: 0 0 32px rgba(176, 110, 255, .45);
   }
 
-  .dark {
-    --background: 276 32% 7%;
-    --foreground: 278 28% 94%;
-    --card: 276 26% 11%;
-    --card-foreground: 278 28% 94%;
-    --popover: 276 26% 11%;
-    --popover-foreground: 278 28% 94%;
-    --primary: 271 64% 67%;
-    --primary-foreground: 276 36% 9%;
-    --secondary: 277 22% 17%;
-    --secondary-foreground: 278 28% 94%;
-    --muted: 277 20% 16%;
-    --muted-foreground: 278 14% 68%;
-    --accent: 326 70% 65%;
-    --accent-foreground: 276 36% 9%;
-    --destructive: 2 62% 54%;
-    --destructive-foreground: 278 28% 96%;
-    --border: 276 16% 24%;
-    --input: 276 16% 24%;
-    --ring: 271 64% 67%;
-    --copper: 326 70% 65%;
-    --teal: 271 64% 70%;
-    --parchment: 277 21% 17%;
+  :root, [data-preview-mode="dark"] {
+    --fondo: 251.538462 56.521739% 9.019608%; /* #0F0A24 */
+    --superficie: 254.594595 49.333333% 14.705882%; /* #1C1338 */
+    --superficie-2: 255.6 46.296296% 21.176471%; /* #2A1D4F */
+    --borde: 257.586207 39.726027% 28.627451%; /* #3D2C66 */
+    --borde-fuerte: 258.181818 27.5% 52.941176%; /* #7A66A8 */
+    --texto: 276 50% 96.078431%; /* #F6F0FA */
+    --texto-suave: 261 31.25% 74.901961%; /* #B9ABD3 */
+    --primario: 268.2 40% 49.019608%; /* #7A4BAF */
+    --primario-hover: 268.2 44.247788% 55.686275%; /* #8B5CC0 */
+    --sobre-primario: 0 0% 100%; /* #FFFFFF */
+    --acento: 47.540984 82.06278% 56.27451%; /* #EBC534 */
+    --sobre-acento: 255.428571 61.403509% 11.176471%; /* #140B2E */
+    --enlace: 266.052632 74.509804% 80%; /* #C7A6F2 */
+    --ornamento: 40.615385 69.148936% 63.137255%; /* #E2B860 */
+    --exito: 159.692308 58.558559% 56.470588%; /* #4FD1A5 */
+    --alerta: 350.847458 79.72973% 70.980392%; /* #F07A8C */
+    --foco: 47.540984 82.06278% 56.27451%; /* #EBC534 */
+    --sombra-tarjeta: 0 8px 24px rgba(5, 2, 16, .55);
+    color-scheme: dark;
   }
 
-  * {
-    @apply border-border;
+  [data-theme="claro"], [data-preview-mode="light"] {
+    --fondo: 276 55.555556% 98.235294%; /* #FBF8FD */
+    --superficie: 0 0% 100%; /* #FFFFFF */
+    --superficie-2: 270 46.153846% 94.901961%; /* #F2ECF8 */
+    --borde: 267.272727 42.307692% 89.803922%; /* #E4DAF0 */
+    --borde-fuerte: 263.478261 20.909091% 56.862745%; /* #8C7AA8 */
+    --texto: 261.290323 50.819672% 11.960784%; /* #1A0F2E */
+    --texto-suave: 262.285714 18.134715% 37.843137%; /* #5C4F72 */
+    --primario: 273.043478 37.704918% 35.882353%; /* #5F397E */
+    --primario-hover: 284.651163 32.824427% 25.686275%; /* #4C2C57 */
+    --sobre-primario: 0 0% 100%; /* #FFFFFF */
+    --acento: 47.540984 82.06278% 56.27451%; /* #EBC534 */
+    --sobre-acento: 255.428571 61.403509% 11.176471%; /* #140B2E */
+    --enlace: 273.043478 37.704918% 35.882353%; /* #5F397E */
+    --ornamento: 39.836066 65.591398% 36.470588%; /* #9A7120 */
+    --exito: 155.604396 59.477124% 30%; /* #1F7A55 */
+    --alerta: 349.133858 54.978355% 45.294118%; /* #B3344B */
+    --foco: 273.043478 37.704918% 35.882353%; /* #5F397E */
+    --sombra-tarjeta: 0 6px 18px rgba(60, 30, 90, .12);
+    color-scheme: light;
   }
 
-  html {
-    scroll-behavior: smooth;
+  /* Compatibility aliases are scoped to previews as well as the actual theme.
+     The generic UI accent is a neutral hover state, NOT the promotional yellow. */
+  :root, [data-preview-mode] {
+    --background: var(--fondo);
+    --foreground: var(--texto);
+    --card: var(--superficie);
+    --card-foreground: var(--texto);
+    --popover: var(--superficie);
+    --popover-foreground: var(--texto);
+    --primary: var(--primario);
+    --primary-foreground: var(--sobre-primario);
+    --secondary: var(--superficie-2);
+    --secondary-foreground: var(--texto);
+    --muted: var(--superficie-2);
+    --muted-foreground: var(--texto-suave);
+    --accent: var(--superficie-2);
+    --accent-foreground: var(--texto);
+    --destructive: var(--alerta);
+    --destructive-foreground: var(--texto);
+    --border: var(--borde);
+    --input: var(--borde-fuerte);
+    --ring: var(--foco);
+    --copper: var(--ornamento);
+    --teal: var(--enlace);
+    --parchment: var(--superficie-2);
+    --radius: var(--radio-md);
+    --radius-md: var(--radio-md);
+    --template-radius: var(--radio-lg);
   }
 
+  * { @apply border-border; }
+  html { scroll-behavior: smooth; }
   body {
     @apply min-h-screen bg-background font-sans text-foreground antialiased;
-    background-image:
-      radial-gradient(circle at 12% -4%, hsl(var(--primary) / 0.14), transparent 31rem),
-      radial-gradient(circle at 92% 18%, hsl(var(--accent) / 0.08), transparent 24rem),
-      linear-gradient(hsl(var(--foreground) / 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--foreground) / 0.035) 1px, transparent 1px);
-    background-size: auto, auto, 32px 32px, 32px 32px;
+    font-size: 16px;
+    line-height: 1.5;
   }
 
-  h1,
-  h2,
-  h3,
-  h4 {
-    @apply font-display font-semibold tracking-[-0.025em];
-  }
-
-  a,
-  button,
-  input,
-  textarea,
-  select {
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  ::selection {
-    background: hsl(var(--copper) / 0.3);
-  }
+  h1, h2, h3, h4 { font-family: var(--font-texto); font-weight: 700; letter-spacing: 0; }
+  h1 { font-size: 2rem; line-height: 1.2; }
+  h2 { font-size: 1.5rem; line-height: 1.25; }
+  h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+  a { color: hsl(var(--enlace)); }
+  a, button, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+  ::selection { background: var(--marca-morado); color: var(--marca-pergamino); }
 }
 
 @layer components {
-  .pdh-container {
-    @apply mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10;
-  }
-
+  .pdh-container { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
   .pdh-kicker {
-    @apply flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-teal;
+    @apply flex items-center gap-2 text-link;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.35;
+    text-transform: uppercase;
+    letter-spacing: 0;
   }
-
-  .pdh-kicker::before {
+  [data-theme="claro"] .pdh-kicker { color: hsl(var(--enlace)); }
+  .pdh-kicker::before { color: hsl(var(--ornamento)); content: "◆"; font-size: 9px; flex-shrink: 0; }
+  .pdh-section { padding-block: var(--esp-12); }
+  @media (min-width: 640px) { .pdh-section { padding-block: var(--esp-16); } }
+  .pdh-display-xl, .pdh-display-lg {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .pdh-display-xl { font-size: clamp(2rem, 4.5vw, 3.5rem); }
+  .pdh-display-lg { font-size: clamp(1.65rem, 3.5vw, 2.5rem); }
+  .pdh-section-heading h2::after, .pdh-heading-rule :is(h1, h2)::after, .pdh-heading-rule:not(:has(h1, h2))::after, .pdh-with-rule::after {
     content: "";
-    @apply block h-px w-7 bg-current;
+    display: block;
+    width: min(100%, 9rem);
+    height: 1px;
+    margin-top: var(--esp-4);
+    background: linear-gradient(90deg, hsl(var(--ornamento)), transparent);
   }
-
-  .pdh-section {
-    @apply py-16 sm:py-24;
-  }
-
   .pdh-panel {
-    @apply rounded-[1.25rem] border border-foreground/10 bg-card/85 shadow-sm backdrop-blur;
+    @apply min-w-0 border border-border bg-card;
+    border-radius: var(--radio-lg);
+    box-shadow: var(--sombra-tarjeta);
   }
-
-  .pdh-button-primary {
-    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm transition hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
+  .pdh-button-primary, .pdh-button-secondary, .pdh-button-offer {
+    @apply inline-flex min-h-11 min-w-0 items-center justify-center gap-2 px-4 py-3 text-center text-sm font-bold transition-colors;
+    border-radius: var(--radio-md);
   }
-
-  .pdh-button-secondary {
-    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full border border-foreground/15 bg-background/80 px-6 text-sm font-bold text-foreground transition hover:-translate-y-0.5 hover:border-copper/60 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
+  .pdh-button-primary { @apply bg-primary text-primary-foreground hover:bg-primary-hover; }
+  .pdh-button-secondary { @apply border border-input bg-transparent text-foreground hover:bg-secondary; }
+  .pdh-button-offer { @apply bg-offer text-offer-foreground; }
+  .pdh-button-offer:hover { filter: brightness(1.07); }
+  .pdh-input { @apply h-11 w-full min-w-0 rounded-md border border-input bg-secondary px-3 text-sm transition-colors placeholder:text-muted-foreground focus:border-ring; }
+  .pdh-label { @apply text-sm font-bold text-foreground; }
+  .pdh-product-price { @apply text-xl font-bold tabular-nums text-foreground; }
+  .pdh-product-badge { @apply w-fit rounded-sm px-2 py-1 text-xs font-bold uppercase; overflow-wrap: anywhere; }
+  .pdh-art {
+    --foco: 47.540984 82.06278% 56.27451%;
+    background-color: var(--marca-noche);
+    color: var(--marca-pergamino);
   }
-
-  .pdh-input {
-    @apply h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20;
-  }
-
-  .pdh-label {
-    @apply text-sm font-bold text-foreground;
-  }
+  .pdh-hero-overlay { background: linear-gradient(90deg, rgb(20 11 46 / 95%) 0%, rgb(20 11 46 / 83%) 46%, rgb(20 11 46 / 40%) 100%); }
+  @media (max-width: 639px) { .pdh-hero-overlay { background: linear-gradient(180deg, rgb(20 11 46 / 40%), rgb(20 11 46 / 85%) 30%, rgb(20 11 46 / 90%) 72%, rgb(20 11 46 / 75%)); } }
+  .pdh-home-hero { background-image: radial-gradient(circle at 80% 20%, #5F397E 0%, transparent 44%), radial-gradient(circle at 75% 30%, #E2B860 0 1px, transparent 2px), radial-gradient(circle at 88% 58%, #FDF5FE 0 1px, transparent 2px); }
+  .pdh-art .pdh-display-xl { text-shadow: var(--sombra-texto-afiche); }
+  .pdh-art .pdh-kicker, [data-theme="claro"] .pdh-art .pdh-kicker { color: var(--marca-dorado); }
+  .pdh-art .pdh-with-rule::after { background: linear-gradient(90deg, var(--marca-dorado), transparent); }
+  .pdh-art .pdh-kicker::before { color: var(--marca-dorado); }
+  .pdh-art .pdh-button-secondary { background: rgb(20 11 46 / 70%); border-color: var(--marca-lavanda); color: var(--marca-pergamino); }
+  .pdh-art .pdh-button-secondary:hover { background: var(--marca-morado-sombra); }
+  .pdh-catalog-grid { @apply grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-6; }
+  .pdh-catalog-card { @apply flex h-full min-w-0 flex-col overflow-hidden; }
+  .pdh-catalog-card .pdh-product-price { font-size: clamp(1rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
+  .pdh-catalog-card .pdh-consult-button { @apply w-full px-2 text-xs sm:px-3 sm:text-sm; white-space: normal; overflow-wrap: anywhere; }
+  .pdh-catalog-card .pdh-consult-button svg { display: none; }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
+  .text-balance { text-wrap: balance; }
+}
+
+/* Last in cascade so keyboard focus remains visible even on custom controls. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid hsl(var(--foco)) !important;
+  outline-offset: 2px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }

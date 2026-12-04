@@ -1,9 +1,9 @@
 export const SITE_TEMPLATES = {
   classic: { name: "Original", description: "La portada actual de la Posada." },
-  gazette: { name: "Gaceta", description: "Portada editorial, fotografía amplia y titulares serif." },
-  table: { name: "Mesa de juego", description: "Una mesa verde, fotografía enmarcada y fichas de información." },
-  river: { name: "Bitácora", description: "Bloques azules, fotografía panorámica y una franja para orientarse." },
-  showcase: { name: "Vitrina", description: "Fotografía vertical, composición diagonal y acentos ciruela." },
+  gazette: { name: "Gaceta", description: "Portada editorial con fotografía amplia y titulares de marca." },
+  table: { name: "Mesa de juego", description: "Fotografía enmarcada y fichas de información." },
+  river: { name: "Bitácora", description: "Bloque morado, fotografía panorámica y una franja para orientarse." },
+  showcase: { name: "Vitrina", description: "Fotografía vertical, composición diagonal y detalles dorados." },
 } as const;
 
 export type SiteTemplate = keyof typeof SITE_TEMPLATES;

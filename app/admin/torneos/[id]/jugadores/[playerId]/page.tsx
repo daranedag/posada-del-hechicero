@@ -56,7 +56,7 @@ export default async function PlayerDecksPage({
   return (
     <section className="pdh-container py-10 sm:py-14">
       <AdminNav />
-      <Link href={`/admin/torneos/${id}`} className="inline-flex items-center gap-2 text-sm font-bold text-teal">
+      <Link href={`/admin/torneos/${id}`} className="inline-flex items-center gap-2 text-sm font-bold text-link">
         <ArrowLeft className="size-4" /> Volver al torneo
       </Link>
       <div className="mt-6 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -90,7 +90,7 @@ export default async function PlayerDecksPage({
               <div className="grid gap-7 p-5 sm:p-7 lg:grid-cols-[1fr_1fr_0.9fr]">
                 <DeckColumn title="Mazo principal" cards={main} />
                 <DeckColumn title="Sideboard" cards={sideboard} />
-                <div><p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.13em] text-teal"><Clock3 className="size-4" /> Texto recibido</p><pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-xl bg-[#281637] p-4 text-xs leading-5 text-[#faf3fc]">{submission.raw_list}</pre></div>
+                <div><p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.13em] text-link"><Clock3 className="size-4" /> Texto recibido</p><pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-xl bg-brand-night p-4 text-xs leading-5 text-brand-parchment">{submission.raw_list}</pre></div>
               </div>
             </article>
           );
@@ -104,7 +104,7 @@ export default async function PlayerDecksPage({
 function DeckColumn({ title, cards }: { title: string; cards: Card[] }) {
   return (
     <div>
-      <p className="mb-3 text-xs font-bold uppercase tracking-[0.13em] text-teal">{title}</p>
+      <p className="mb-3 text-xs font-bold uppercase tracking-[0.13em] text-link">{title}</p>
       <div className="grid gap-1.5">
         {cards.map((card) => <div key={`${card.submission_id}-${card.board}-${card.card_name}`} className="flex gap-3 rounded-md bg-secondary/50 px-3 py-2 text-sm"><span className="w-6 shrink-0 font-bold">{card.quantity}</span><span>{card.card_name}</span></div>)}
         {!cards.length && <p className="text-sm text-muted-foreground">Sin cartas.</p>}

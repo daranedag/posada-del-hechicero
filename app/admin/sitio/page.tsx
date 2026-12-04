@@ -1,6 +1,6 @@
 import { contactSectionBody } from "@/lib/contact";
 import { ImageKitPicker } from "@/components/imagekit-picker";
-import Image from "next/image";
+import Image from "@/components/site-image";
 import { Eye, EyeOff, ImagePlus, Plus, Type } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
 import { AdminNav } from "@/components/admin-nav";
@@ -94,11 +94,11 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
               hasSingles={!!appearance.singles}
             />
             <section className="pdh-panel p-5 sm:p-7" aria-labelledby="singles-settings-title">
-              <h2 id="singles-settings-title" className="text-3xl">Singles de Magic</h2>
+              <h2 id="singles-settings-title" className="text-3xl">Singles de Magic en portada</h2>
               <form action={saveSinglesAction} className="mt-4 grid max-w-2xl gap-4">
                 <label className="pdh-label" htmlFor="moxfield-url">Enlace de Moxfield</label>
                 <input key={appearance.singles?.deck} id="moxfield-url" className="pdh-input" name="moxfieldUrl" type="url" maxLength={500} defaultValue={appearance.singles?.deck ?? ""} placeholder="https://moxfield.com/decks/…" aria-describedby="moxfield-hint" />
-                <p id="moxfield-hint" className="text-sm text-muted-foreground">Pega el enlace público del mazo o su URL de inserción. Para ocultar Singles, borra el enlace y guarda.</p>
+                <p id="moxfield-hint" className="text-sm text-muted-foreground">Pega el enlace público del mazo o su URL de inserción. Para ocultar esta sección de la portada, borra el enlace y guarda. El menú Singles del header seguirá disponible.</p>
                 <div className="flex justify-end"><FormSubmitButton label="Guardar Singles" /></div>
               </form>
             </section>
@@ -128,7 +128,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
             <details key={section.key} className="pdh-panel overflow-hidden" open={section.key === "hero"}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 marker:hidden sm:p-6">
                 <span>
-                  <span className="flex items-center gap-2 text-xl font-bold"><Type className="size-5 text-copper" /> {section.admin_label}</span>
+                  <span className="flex items-center gap-2 text-xl font-bold"><Type className="size-5 text-ornament" /> {section.admin_label}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">{sectionHints[section.key]}</span>
                 </span>
                 <span className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${section.is_visible ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>
@@ -201,7 +201,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
 
                     <form action={createSiteItemAction} className="rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-4">
                       <input type="hidden" name="sectionKey" value={section.key} />
-                      <div className="mb-4 flex items-center gap-2 font-bold"><Plus className="size-4 text-copper" /> Agregar texto o enlace</div>
+                      <div className="mb-4 flex items-center gap-2 font-bold"><Plus className="size-4 text-ornament" /> Agregar texto o enlace</div>
                       <div className="grid gap-4 md:grid-cols-[0.65fr_1fr]">
                         <label className="pdh-label">Tipo<select className={inputClass} name="itemType" defaultValue={section.key === "social" ? "social" : section.key === "hours" ? "hours" : section.key === "address" ? "address" : "text"}>{Object.entries(itemTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                         <label className="pdh-label">Título<input className={inputClass} name="title" maxLength={160} required /></label>
@@ -258,7 +258,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
 
                     <form action={uploadSiteMediaAction} className="grid content-start gap-4 rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-5">
                       <input type="hidden" name="sectionKey" value={section.key} />
-                      <div className="flex items-center gap-2 font-bold"><ImagePlus className="size-4 text-copper" /> Agregar fotografía</div>
+                      <div className="flex items-center gap-2 font-bold"><ImagePlus className="size-4 text-ornament" /> Agregar fotografía</div>
                       <ImageKitPicker>
                         <label className="pdh-label">Texto alternativo<input className={inputClass} name="altText" maxLength={300} placeholder="Describe lo que aparece en la imagen" /></label>
                         <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">

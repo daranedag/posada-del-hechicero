@@ -1,3 +1,4 @@
+import { brand } from "@/lib/brand";
 import { contactDescription } from "@/lib/contact";
 import { publicDb } from "@/lib/db/public";
 
@@ -55,9 +56,9 @@ export const defaultHomeContent: HomeContent = {
     {
       key: "hero",
       admin_label: "Hero principal",
-      kicker: "Tu próxima aventura comienza aquí",
+      kicker: "Tienda WPN · Valdivia",
       title: "Una mesa. Mil historias.",
-      body: "Juegos de mesa, Magic y torneos para quienes saben que la mejor parte del juego es con quién lo compartes.",
+      body: "Encuentra juegos de mesa, Magic: The Gathering, Pokémon TCG, Mitos y Leyendas, singles y accesorios. Ven a jugar y compartir con nuestra comunidad.",
       sort_order: 0,
       is_visible: true,
     },
@@ -75,7 +76,7 @@ export const defaultHomeContent: HomeContent = {
       admin_label: "Dirección",
       kicker: "Ven a conocernos",
       title: "Tu próxima partida está en Valdivia.",
-      body: "Estamos en pleno centro de Valdivia. Acércate a descubrir juegos, conocer la comunidad y encontrar una nueva mesa.",
+      body: "Acércate a descubrir juegos, conocer la comunidad y encontrar una nueva mesa en Valdivia.",
       sort_order: 20,
       is_visible: true,
     },
@@ -114,21 +115,15 @@ export const defaultHomeContent: HomeContent = {
       section_key: "address",
       item_type: "address",
       title: "Dirección",
-      body: "Aníbal Pinto 1843, Local 3",
+      body: brand.address,
       href: "https://maps.google.com/?q=Anibal+Pinto+1843+Local+3+Valdivia",
       sort_order: 10,
       is_visible: true,
     },
-    {
-      id: "current-hours",
-      section_key: "hours",
-      item_type: "hours",
-      title: "Horario actualizado",
-      body: "Consulta el horario de hoy en nuestro Instagram.",
-      href: "https://www.instagram.com/posada.delhechicero/",
-      sort_order: 10,
-      is_visible: true,
-    },
+    ...brand.schedule.map((item, index): SiteItem => ({
+      ...item, id: "hours-" + index, section_key: "hours", item_type: "hours",
+      href: null, sort_order: 10 + index, is_visible: true,
+    })),
   ],
   media: [
     {
@@ -136,7 +131,7 @@ export const defaultHomeContent: HomeContent = {
       section_key: "hero",
       image_url: "/images/igexport-DMDetjAOfau.jpg",
       image_key: null,
-      alt_text: "Jugadores reunidos en el local de La Posada del Hechicero en Valdivia",
+      alt_text: "Jugadores reunidos en el local de Posada del Hechicero en Valdivia",
       caption: "",
       sort_order: 10,
       is_visible: true,
@@ -146,7 +141,7 @@ export const defaultHomeContent: HomeContent = {
       section_key: "social",
       image_url: "/images/igexport-DctcBb5keDr.jpg",
       image_key: null,
-      alt_text: "Afiche de una preventa de Magic: The Gathering en La Posada del Hechicero",
+      alt_text: "Afiche de una preventa de Magic: The Gathering en Posada del Hechicero",
       caption: "Prelanzamientos",
       sort_order: 10,
       is_visible: true,
@@ -156,7 +151,7 @@ export const defaultHomeContent: HomeContent = {
       section_key: "social",
       image_url: "/images/igexport-DT_pelyFKDm.jpg",
       image_key: null,
-      alt_text: "Afiche de un evento de Magic: The Gathering en La Posada del Hechicero",
+      alt_text: "Afiche de un evento de Magic: The Gathering en Posada del Hechicero",
       caption: "Nuevas colecciones",
       sort_order: 20,
       is_visible: true,

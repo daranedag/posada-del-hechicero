@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 import { AdminNav } from "@/components/admin-nav";
+import { AdminCatalogNav } from "@/components/admin-catalog-nav";
 import { BoardGameDelete } from "@/components/board-game-delete";
 import { BoardGameForm } from "@/components/board-game-form";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -32,16 +33,9 @@ export default async function AdminBoardGamesPage({ searchParams }: {
         <h1 className="text-5xl">{title}</h1>
         <Link href={href} className="pdh-button-secondary">Ver catálogo</Link>
       </div>
-      <nav aria-label="Catálogos del panel" className="mt-5 flex flex-wrap gap-2">
-        {productCatalogKeys.map(key => (
-          <Link key={key} href={adminCatalogHref(key)} aria-current={key === catalogKey ? "page" : undefined}
-            className={key === catalogKey ? "pdh-button-primary" : "pdh-button-secondary"}>
-            {productCatalogs[key].title}
-          </Link>
-        ))}
-      </nav>
-      {estado === "guardado" && <p role="status" className="mt-5 text-sm font-semibold text-teal">Se guardó el {item}.</p>}
-      {estado === "eliminado" && <p role="status" className="mt-5 text-sm font-semibold text-teal">Se eliminó el {item} del catálogo.</p>}
+      <AdminCatalogNav current={catalogKey} />
+      {estado === "guardado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se guardó el {item}.</p>}
+      {estado === "eliminado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se eliminó el {item} del catálogo.</p>}
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className="pdh-panel p-5 sm:p-7" aria-labelledby="catalog-list-title">
           <h2 id="catalog-list-title" className="text-3xl">Catálogo</h2>
@@ -52,7 +46,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
                   <li key={item.id}>
                     <Link href={`${catalogHref}&editar=${item.id}#editor-juego`}
                       aria-current={game?.id === item.id ? "true" : undefined}
-                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3 text-sm font-bold hover:text-primary">
+                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3 text-sm font-bold hover:text-link">
                       {item.name}
                       <span className="font-medium text-muted-foreground">{boardGameAvailabilityLabels[item.availability]}</span>
                     </Link>

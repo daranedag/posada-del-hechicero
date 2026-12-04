@@ -1,4 +1,5 @@
 import "server-only";
+import { brand } from "@/lib/brand";
 import { cache } from "react";
 import { publicDb } from "@/lib/db/public";
 import {
@@ -17,7 +18,7 @@ export const HERO_MODE_KEY = "home_hero_mode";
 export const FOOTER_DESCRIPTION_KEY = "footer_description";
 export const FOOTER_DESCRIPTION_MAX_LENGTH = 300;
 
-const DEFAULT_FOOTER_DESCRIPTION = "Juegos de mesa, TCG y juego organizado en el corazón de Valdivia.";
+const DEFAULT_FOOTER_DESCRIPTION = brand.description;
 
 export async function readSiteAppearance() {
   const { data, error } = await publicDb.from("pdh_site_settings")

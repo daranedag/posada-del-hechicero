@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/site-image";
 import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { FormSubmitButton } from "@/components/form-submit-button";
@@ -94,6 +94,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
         </label>
         <div className="grid gap-3" role="group" aria-labelledby="board-game-photos">
           <p className="pdh-label" id="board-game-photos">Imágenes del {item}</p>
+          {isBoardGame && <p className="text-sm text-muted-foreground">El catálogo muestra las dos primeras fotos. Usa imágenes distintas, en proporción 1:1 y sin fondo blanco. Las demás fotos guardadas se conservan.</p>}
           {images.length > 0 && (
             <ol className="grid gap-2">
               {images.map((image, index) => (

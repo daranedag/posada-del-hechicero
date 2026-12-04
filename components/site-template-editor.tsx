@@ -16,7 +16,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }
 }) {
   const [template, setTemplate] = useState(activeTemplate);
   const [orders, setOrders] = useState(initialOrders);
-  const [mode, setMode] = useState<"light" | "dark">("light");
+  const [mode, setMode] = useState<"light" | "dark">("dark");
   const [announcement, setAnnouncement] = useState("");
   const order = orders[template];
 
@@ -32,7 +32,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }
   return (
     <form action={saveSiteAppearanceAction} className="pdh-panel p-5 sm:p-7" aria-labelledby="appearance-title">
       <h2 id="appearance-title" className="text-3xl">Diseño de la portada</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Elige un template y ordena sus secciones. El tema claro u oscuro sigue siendo una preferencia de cada visitante.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Elige una distribución y ordena sus secciones. Todas usan la identidad oficial; el tema oscuro es el principal y cada visitante puede elegir el claro.</p>
 
       <fieldset className="mt-6">
         <legend className="pdh-label">Vista previa</legend>
@@ -56,7 +56,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }
               <span className="block px-3 pb-4 pt-3">
                 <span className="block text-sm font-bold">{SITE_TEMPLATES[id].name}</span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">{SITE_TEMPLATES[id].description}</span>
-                {id === activeTemplate && <span className="mt-2 block text-xs font-bold text-primary">Publicado</span>}
+                {id === activeTemplate && <span className="mt-2 block text-xs font-bold text-link">Publicado</span>}
               </span>
             </label>
           ))}
@@ -84,7 +84,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders, hasSingles }
           ))}
         </ol>
         <p role="status" className="sr-only">{announcement}</p>
-        <button type="button" onClick={() => { setOrders({ ...orders, [template]: DEFAULT_SECTION_ORDERS[template] }); setAnnouncement("Orden predeterminado restaurado."); }} className="mt-3 text-sm font-bold text-primary underline underline-offset-4">
+        <button type="button" onClick={() => { setOrders({ ...orders, [template]: DEFAULT_SECTION_ORDERS[template] }); setAnnouncement("Orden predeterminado restaurado."); }} className="mt-3 text-sm font-bold text-link underline underline-offset-4">
           Restablecer orden de este template
         </button>
       </fieldset>

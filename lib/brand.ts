@@ -1,0 +1,29 @@
+// Manual de marca v1 · datos oficiales (p. 5).
+export const brand = {
+  name: "Posada del Hechicero",
+  address: "Aníbal Pinto 1843, Local 3, Valdivia",
+  maps: "https://maps.google.com/?q=Anibal+Pinto+1843+Local+3+Valdivia",
+  hours: "Lunes a viernes 14:30 a 22:00 · Sábado 12:00 a 20:00 · Domingo cerrado",
+  schedule: [
+    { title: "Lunes a viernes", body: "14:30 a 22:00" },
+    { title: "Sábado", body: "12:00 a 20:00" },
+    { title: "Domingo", body: "Cerrado" },
+  ],
+  email: "posada.delhechicero@gmail.com",
+  website: "www.posadadelhechicero.cl",
+  instagram: "@posada.delhechicero",
+  instagramUrl: "https://www.instagram.com/posada.delhechicero/",
+  legalName: "Franher SpA",
+  seal: "Tienda WPN",
+  description: "Juegos de mesa, TCG y comunidad de jugadores en Valdivia.",
+} as const;
+
+// Correct legacy location claims in editable copy without rewriting stored data.
+export function brandCopy(value: string): string {
+  return value.replace(/en (?:el coraz[oó]n|pleno centro|el centro) de Valdivia/gi, "en Valdivia");
+}
+
+
+export function initialTheme(preference: string | null): "dark" | "light" {
+  return preference === "light" ? "light" : "dark";
+}

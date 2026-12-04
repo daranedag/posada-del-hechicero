@@ -17,7 +17,7 @@ export default async function OpenGraphImage() {
         height: "100%",
         alignItems: "center",
         justifyContent: "center",
-        background: "#1b1025",
+        background: "#140B2E",
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse embeds the PNG directly. */}
