@@ -5,7 +5,7 @@ import { queryDatabase } from "@/lib/db/server";
 import { addDays, expandEvents, monthRange, type CalendarEvent, type EventException } from "./calendar";
 
 const eventColumns = "id,slug,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,status,recurrence_days,recurrence_until,tournament_id,registration_url";
-const exceptionColumns = "event_id,occurrence_date,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,cancelled";
+const exceptionColumns = "event_id,occurrence_date,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,cancelled,deleted";
 
 export async function getCalendarMonth(month: string, admin = false) {
   const client = admin ? adminDb : publicDb;
@@ -50,4 +50,9 @@ export async function getEventException(id: string, date: string) {
   const { data, error } = await adminDb.from("pdh_event_exceptions").select(exceptionColumns).eq("event_id", id).eq("occurrence_date", date).maybeSingle();
   if (error) throw new Error("No se pudo cargar esta fecha.");
   return data as unknown as EventException | null;
+}
+
+export async function getDeletedEventDates(id: string) {
+  const { rows } = await queryDatabase("admin", "SELECT occurrence_date FROM public.pdh_event_exceptions WHERE event_id = $1 AND deleted", [id]);
+  return new Set(rows.map(row => String(row.occurrence_date)));
 }

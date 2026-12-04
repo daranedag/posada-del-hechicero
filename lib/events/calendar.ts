@@ -18,7 +18,7 @@ export interface EventException {
   event_id: string; occurrence_date: string; title: string; description: string;
   event_type: typeof EVENT_TYPES[number]; format_label: string | null;
   starts_at: string; ends_at: string; location: string;
-  image_url: string | null; image_key: string | null; cancelled: boolean;
+  image_url: string | null; image_key: string | null; cancelled: boolean; deleted?: boolean;
 }
 export interface EventOccurrence extends CalendarEvent {
   occurrence_date: string; occurrence_id: string; recurring: boolean; cancelled: boolean;
@@ -70,7 +70,7 @@ export function occursOn(event: CalendarEvent, date: string): boolean {
   return date >= startDate && (!event.recurrence_until || date <= event.recurrence_until) && event.recurrence_days.includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 }
 export function occurrenceOn(event: CalendarEvent, date: string, exception?: EventException): EventOccurrence | null {
-  if (!occursOn(event, date)) return null;
+  if (!occursOn(event, date) || exception?.deleted) return null;
   let starts_at = event.starts_at;
   let ends_at = event.ends_at;
   if (event.recurrence_days?.length) {

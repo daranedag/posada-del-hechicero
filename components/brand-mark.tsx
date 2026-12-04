@@ -5,8 +5,7 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <Image
       src="/images/logo.png"
-      alt=""
-      aria-hidden="true"
+      alt="Logo de Posada del Hechicero"
       width={236}
       height={210}
       className={cn(

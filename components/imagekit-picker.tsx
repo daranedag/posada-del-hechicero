@@ -5,10 +5,12 @@ import { useState, type ReactNode } from "react";
 import { browseImagesAction, imageUploadAuthAction, verifyImageAction } from "@/app/admin/sitio/imagekit-actions";
 import type { ImageKitAsset } from "@/lib/imagekit";
 
-export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", onSelect, children }: {
+export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", onSelect, multiple = false, maxFiles = 50, children }: {
   currentUrl?: string;
   saveLabel?: string;
   onSelect?: (file: ImageKitAsset) => void;
+  multiple?: boolean;
+  maxFiles?: number;
   children?: ReactNode;
 }) {
   const [selected, setSelected] = useState<ImageKitAsset | null>(null);
@@ -20,6 +22,7 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", on
   const [hasMore, setHasMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState("");
   const buttonClass = "rounded-lg border border-input px-3 py-2 text-sm font-semibold hover:bg-secondary disabled:opacity-50";
 
   function selectFile(file: ImageKitAsset) {
@@ -38,13 +41,10 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", on
     finally { setBusy(false); }
   }
 
-  async function upload(file: File) {
-    setError("");
+  async function uploadOne(file: File) {
     if (!file.size || file.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"].includes(file.type)) {
-      setError("Elige una imagen JPG, PNG, WebP, AVIF o GIF de hasta 5 MB."); return;
+      throw new Error("Elige una imagen JPG, PNG, WebP, AVIF o GIF de hasta 5 MB.");
     }
-    setBusy(true);
-    try {
       const auth = await imageUploadAuthAction();
       if (!auth.data) throw new Error(auth.error);
       const body = new FormData();
@@ -57,23 +57,39 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", on
       const verified = await verifyImageAction(uploaded.fileId);
       if (!verified.data) throw new Error(verified.error);
       selectFile(verified.data);
-    } catch (error) { setError(error instanceof Error ? error.message : "No se pudo subir la imagen. Inténtalo de nuevo."); }
-    finally { setBusy(false); }
+  }
+
+  async function upload(batch: File[]) {
+    if (multiple && batch.length > maxFiles) {
+      setError(`Puedes agregar hasta ${maxFiles} imágenes más a esta galería.`); return;
+    }
+    setBusy(true); setError("");
+    const failures: string[] = [];
+    let done = 0;
+    try {
+      for (const [index, file] of batch.entries()) {
+        setProgress(`Subiendo imagen ${index + 1} de ${batch.length}…`);
+        try { await uploadOne(file); done++; }
+        catch (error) { failures.push(`${file.name}: ${error instanceof Error ? error.message : "No se pudo subir la imagen."}`); }
+      }
+      setProgress(`${done} de ${batch.length} imágenes subidas.`);
+      setError(failures.join(" · "));
+    } finally { setBusy(false); }
   }
 
   return (
     <div className="grid gap-3" aria-busy={busy}>
       {!onSelect && <input type="hidden" name="imagekitFileId" value={selected?.fileId ?? ""} />}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={busy} onClick={() => open ? setOpen(false) : void browse()}>{open ? "Cerrar biblioteca" : "Explorar ImageKit"}</button>
+        <button type="button" className={buttonClass} disabled={busy || (multiple && maxFiles <= 0 && !open)} onClick={() => open ? setOpen(false) : void browse()}>{open ? "Cerrar biblioteca" : "Explorar ImageKit"}</button>
         <label className={`${buttonClass} cursor-pointer`}>
-          Subir imagen
-          <input className="sr-only" type="file" disabled={busy} accept="image/jpeg,image/png,image/webp,image/avif,image/gif" onChange={(event) => {
-            const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file);
+          {multiple && onSelect ? "Subir varias imágenes" : "Subir imagen"}
+          <input className="sr-only" type="file" disabled={busy || (multiple && maxFiles <= 0)} multiple={multiple && !!onSelect} accept="image/jpeg,image/png,image/webp,image/avif,image/gif" onChange={(event) => {
+            const batch = Array.from(event.target.files ?? []); event.target.value = ""; if (batch.length) void upload(batch);
           }} />
         </label>
       </div>
-      {busy && <p role="status" className="text-sm">Procesando imágenes…</p>}
+      {(busy || progress) && <p role="status" className="text-sm">{progress || "Procesando imágenes…"}</p>}
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
       {open && <div className="grid gap-3 rounded-lg border border-input p-3">
         <div className="flex gap-2">
@@ -82,7 +98,7 @@ export function ImageKitPicker({ currentUrl = "", saveLabel = "Guardar foto", on
         </div>
         {!busy && files.length === 0 && <p className="text-sm text-muted-foreground">No hay imágenes públicas compatibles en esta página. Puedes subir una o continuar a la siguiente.</p>}
         <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-          {files.map((file) => <button key={file.fileId} type="button" disabled={busy} aria-label={`Seleccionar ${file.name}`} aria-pressed={onSelect ? undefined : selected?.fileId === file.fileId} className="overflow-hidden rounded-lg border border-input text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary" onClick={() => selectFile(file)}>
+          {files.map((file) => <button key={file.fileId} type="button" disabled={busy || (multiple && maxFiles <= 0)} aria-label={`Seleccionar ${file.name}`} aria-pressed={onSelect ? undefined : selected?.fileId === file.fileId} className="overflow-hidden rounded-lg border border-input text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary" onClick={() => selectFile(file)}>
             <div className="relative aspect-square"><Image src={file.url} alt={file.name} fill sizes="160px" className="object-cover" /></div>
             <span className="block truncate p-2 text-xs" title={file.filePath}>{file.name}</span>
           </button>)}

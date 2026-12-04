@@ -133,7 +133,7 @@ export function createDatabase(access: DatabaseAccess) {
   return {
     from(table: string) { return new Query(access, table); },
     async rpc(name: string, args: Row): Promise<Result<unknown>> {
-      if (access !== "admin" || !["pdh_save_calendar_event_with_registration", "pdh_cancel_calendar_event"].includes(name)) {
+      if (access !== "admin" || !["pdh_save_calendar_event_with_registration", "pdh_cancel_calendar_event", "pdh_delete_calendar_occurrence"].includes(name)) {
         throw new Error("Función no permitida.");
       }
       try {

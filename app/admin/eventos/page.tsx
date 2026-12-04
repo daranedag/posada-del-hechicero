@@ -14,6 +14,7 @@ const outcomes = {
   guardado: "Evento guardado. Los cambios publicados ya están disponibles en el calendario.",
   cancelado: "La cancelación se aplicó al calendario.",
   eliminado: "El evento fue eliminado.",
+  "fecha-eliminada": "Se eliminó únicamente la fecha seleccionada. Las demás fechas se conservan.",
 };
 export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<{ mes?: string; pagina?: string; estado?: string }> }) {
   await requireAdmin();

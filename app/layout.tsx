@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: "%s | Posada del Hechicero",
   },
   description:
-    "Tienda WPN de juegos de mesa, TCG, singles y accesorios en Valdivia. Encuentra tu próxima partida.",
+    "Posada del Hechicero: tienda WPN de juegos de mesa, TCG, singles y accesorios en Valdivia, Chile. Encuentra tu próxima partida.",
   openGraph: {
     title: "Posada del Hechicero",
     description: "Tu mesa te está esperando en Valdivia.",

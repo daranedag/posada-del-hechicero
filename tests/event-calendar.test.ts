@@ -47,6 +47,14 @@ test("one cancelled date does not cancel other weeks or special events", () => {
   assert.equal(events.filter(event => event.cancelled).length, 1);
   assert.equal(events.find(event => event.id === "special")?.cancelled, false);
 });
+test("an omitted date disappears without affecting neighbouring dates or another event", () => {
+  const exception: EventException = { ...weekly, event_id: weekly.id, occurrence_date: "2026-09-11", starts_at: "2026-09-11T21:00:00Z", ends_at: "2026-09-12T01:00:00Z", cancelled: true, deleted: true };
+  const special = { ...weekly, id: "special", recurrence_days: null, starts_at: "2026-09-11T22:00:00Z", ends_at: "2026-09-12T00:00:00Z" };
+  const events = expandEvents([weekly, special], [exception], "2026-09-01", "2026-09-30");
+  assert.deepEqual(events.filter(event => event.id === weekly.id).map(event => event.occurrence_date), ["2026-09-04", "2026-09-18", "2026-09-25"]);
+  assert.equal(events.find(event => event.id === "special")?.occurrence_date, "2026-09-11");
+  assert.equal(occurrenceOn(weekly, "2026-09-11", exception), null);
+});
 test("exceptions replace details and hours only for their own date", () => {
   const exception: EventException = { ...weekly, event_id: weekly.id, occurrence_date: "2026-09-11", title: "Commander especial", starts_at: "2026-09-11T23:00:00Z", ends_at: "2026-09-12T01:00:00Z", cancelled: false };
   const events = expandEvents([weekly], [exception], "2026-09-01", "2026-09-30");

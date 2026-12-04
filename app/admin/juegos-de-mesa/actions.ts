@@ -5,10 +5,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, type BoardGameImage } from "@/lib/board-games";
+import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
 import { adminCatalogProducts, getAdminBoardGame } from "@/lib/data/board-games";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
+import { validateCatalogImport } from "@/lib/catalog-import";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
@@ -23,10 +24,10 @@ const inputSchema = z.object({
   name: z.string().trim().min(1, "Ingresa el nombre.").max(160),
   description: z.string().trim().min(1, "Escribe una descripción breve.").max(600),
   price_clp: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
+  stock: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
   availability: z.enum(Object.keys(boardGameAvailabilityLabels) as (keyof typeof boardGameAvailabilityLabels)[]),
   version: z.string().regex(/^\d{0,10}$/),
-  images: z.array(z.string().regex(/^(existing:\d+|imagekit:[a-zA-Z0-9_-]{1,100})$/))
-    .min(1, "Agrega al menos una imagen."),
+  images: z.array(z.string().regex(/^(existing:\d+|imagekit:[a-zA-Z0-9_-]{1,100})$/)).max(50),
 });
 const boardGameInputSchema = inputSchema.extend({
   players: z.string().trim().min(1, "Indica cuántas personas pueden jugar.").max(40),
@@ -42,8 +43,10 @@ export interface BoardGameFormState {
 export async function saveBoardGameAction(_previous: BoardGameFormState, form: FormData): Promise<BoardGameFormState> {
   await requireAdmin();
   const catalog = catalogSchema.safeParse(form.get("catalog"));
-  if (!catalog.success) return { message: "Abre un catálogo válido desde el panel e inténtalo nuevamente." };
-  const key = catalog.data;
+  const destination = catalogSchema.safeParse(form.get("destination_catalog"));
+  if (!catalog.success || !destination.success) return { message: "Selecciona un catálogo válido." };
+  const source = catalog.data;
+  const key = destination.data;
   const { category, gameSystem, item } = productCatalogs[key];
   const schema = category === "board-game" ? boardGameInputSchema : inputSchema;
   const result = schema.safeParse({ ...Object.fromEntries(form), images: form.getAll("images") });
@@ -52,10 +55,15 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   let currentImages: BoardGameImage[] = [];
   const conflict = `El ${item} cambió mientras lo editabas. Vuelve a abrirlo desde el catálogo del panel e inténtalo nuevamente.`;
   if (id) {
-    const { game, error } = await getAdminBoardGame(key, id);
+    const { game, error } = await getAdminBoardGame(source, id);
     if (error) return { message: `No pudimos cargar el ${item} para guardar los cambios.` };
     if (!game || game.version !== version) return { message: conflict };
     currentImages = game.images;
+  }
+  // Imported products may be completed later. Preserve the previous photo
+  // requirement for manual creation and products that already have photos.
+  if (!images.length && (!id || currentImages.length)) {
+    return { message: "Revisa los campos indicados.", errors: { images: ["Agrega al menos una imagen."] } };
   }
 
   let verifiedImages: BoardGameImage[];
@@ -80,20 +88,20 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   }
 
   const [cover, ...gallery] = verifiedImages;
-  const fields = { ...values, ...cover, gallery_images: JSON.stringify(gallery) };
+  const fields = { ...values, stock: values.stock ?? (values.availability === "agotado" ? 0 : null), availability: stockAvailability(values.availability, values.stock),
+    ...(cover ?? { image_url: null, image_key: null }), gallery_images: JSON.stringify(gallery), category, game_system: gameSystem };
   const saved = await (id
     // xmin identifies the row version so another save cannot change the gallery while we verify images.
-    ? adminCatalogProducts(key).update(fields).eq("id", id).eq("xmin", version)
-    : adminDb.from("pdh_products").insert([{
-      ...fields, category, game_system: gameSystem, status: "published", slug: `${item}-${randomUUID()}`,
-    }]))
+    ? adminCatalogProducts(source).update(fields).eq("id", id).eq("xmin", version)
+    : adminDb.from("pdh_products").insert([{ ...fields, status: "published", slug: `${item}-${randomUUID()}` }]))
     .select("id").maybeSingle();
   if (saved.error) return { message: `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
 
+  revalidatePath(productCatalogs[source].href);
   revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
-  const savedCatalog = `${adminCatalogHref(key)}&estado=guardado`;
+  const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : "guardado"}`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
 }
 
@@ -112,4 +120,30 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   revalidatePath(productCatalogs[catalog].href);
   revalidatePath(adminCatalogPath);
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
+}
+
+export async function importCatalogAction(_previous: BoardGameFormState, form: FormData): Promise<BoardGameFormState> {
+  await requireAdmin();
+  const catalog = catalogSchema.safeParse(form.get("catalog"));
+  const payload = form.get("rows");
+  if (!catalog.success || typeof payload !== "string" || payload.length > 2 * 1024 * 1024 || form.get("confirmation") !== "import") {
+    return { message: "Selecciona un archivo válido y confirma la importación." };
+  }
+  let rows: unknown;
+  try { rows = JSON.parse(payload); }
+  catch { return { message: "El archivo no es válido." }; }
+  // Never trust client-side preview or field values. Validate the entire batch
+  // again before inserting any products in a single atomic SQL statement.
+  const preview = validateCatalogImport(rows, catalog.data);
+  if (preview.errors.length) return { message: `No se importó ningún producto. ${preview.errors.slice(0, 5).join(" · ")}` };
+  const entries = preview.products.map(({ catalog: key, row: _row, ...product }) => {
+    void _row;
+    const { category, gameSystem, item } = productCatalogs[key];
+    return { ...product, category, game_system: gameSystem, slug: `${item}-${randomUUID()}`, status: "published" };
+  });
+  const { error } = await adminDb.from("pdh_products").insert(entries);
+  if (error) return { message: "No se importó ningún producto. Revisa los datos e inténtalo de nuevo." };
+  for (const key of new Set(preview.products.map(product => product.catalog))) revalidatePath(productCatalogs[key].href);
+  revalidatePath(adminCatalogPath);
+  redirect(`${adminCatalogHref(catalog.data)}&estado=importado&cantidad=${entries.length}`);
 }

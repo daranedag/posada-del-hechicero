@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import {
-  boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, type BoardGame, type BoardGameSort, type ProductCatalogKey,
+  boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, stockAvailability, type BoardGame, type BoardGameSort, type ProductCatalogKey,
 } from "@/lib/board-games";
 
 const desktopQuery = "(min-width: 640px)";
@@ -65,13 +65,15 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
   const { gameSystem, item, title } = productCatalogs[catalog];
   const isBoardGame = catalog === "juegos-de-mesa";
   const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
+  const availability = stockAvailability(game.availability, game.stock);
   return (
     <article className="pdh-panel pdh-catalog-card">
       <BoardGameGallery name={game.name} images={isBoardGame ? game.images.slice(0, 2) : game.images} />
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 lg:p-6">
-        <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[game.availability]}`}>
-          {boardGameAvailabilityLabels[game.availability]}
+        <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
+          {boardGameAvailabilityLabels[availability]}
         </span>
+        {game.stock !== null && <p className="text-xs text-muted-foreground">Stock: {game.stock} {game.stock === 1 ? "unidad" : "unidades"}</p>}
         <h3 className="break-words text-lg">{game.name}</h3>
         {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">
           {game.players && <div><dt className="text-muted-foreground">Jugadores</dt><dd className="font-bold">{game.players}</dd></div>}

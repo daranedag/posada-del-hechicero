@@ -46,7 +46,9 @@ export async function saveEventAction(_previous: EventFormState, form: FormData)
     if (input.deck_registration === "on" && mode.data !== "create") return { message: "La inscripción se activa al crear un evento nuevo." };
     if (previous?.tournament_id && (input.repetition !== "once" || input.event_type !== "magic")) return { message: "Un evento con inscripción de decks debe conservar la categoría Magic y una sola fecha." };
     if (previous && datedEdit && !occursOn(previous, occurrenceDate)) return { message: "La fecha ya no pertenece a esta programación. Recarga el calendario." };
-    const exception = previous && mode.data === "occurrence" ? await getEventException(previous.id, occurrenceDate) : null;
+    const datedException = previous && datedEdit ? await getEventException(previous.id, occurrenceDate) : null;
+    if (datedException?.deleted) return { message: "Esta fecha fue eliminada. Selecciona otra fecha de la programación." };
+    const exception = mode.data === "occurrence" ? datedException : null;
     // Existing image metadata comes from trusted rows, never hidden client URLs.
     const duplicateId = z.string().uuid().safeParse(form.get("duplicate_id"));
     const duplicate = mode.data === "create" && duplicateId.success ? await getAdminEvent(duplicateId.data) : null;
@@ -101,7 +103,7 @@ export async function manageEventAction(_previous: EventFormState, form: FormDat
     id: z.string().uuid(),
     updated_at: z.string().min(1).max(64),
     date: z.string().refine(isDate),
-    operation: z.enum(["occurrence", "future", "cancel", "delete"]),
+    operation: z.enum(["occurrence", "future", "cancel", "delete", "delete-occurrence"]),
   }).safeParse(Object.fromEntries(form));
   if (!result.success) return { message: "La operación no es válida. Recarga la página e inténtalo nuevamente." };
   const { id, date, updated_at, operation } = result.data;
@@ -120,14 +122,17 @@ export async function manageEventAction(_previous: EventFormState, form: FormDat
         return { message: "La fecha ya no pertenece a esta programación. Recarga el calendario." };
       }
       let error;
-      if (operation === "occurrence") {
+      if (operation === "occurrence" || operation === "delete-occurrence") {
         const exception = await getEventException(id, date);
         const occurrence = occurrenceOn(event, date, exception ?? undefined);
         if (!occurrence) return { message: "No se encontró la sesión seleccionada." };
         const { title, description, event_type, format_label, starts_at, ends_at, location, image_url, image_key } = occurrence;
-        const result = await adminDb.rpc("pdh_save_calendar_event_with_registration", {
+        const values = { title, description, event_type, format_label, starts_at, ends_at, location, image_url, image_key, status: "cancelled" };
+        const result = operation === "delete-occurrence" ? await adminDb.rpc("pdh_delete_calendar_occurrence", {
+          p_id: id, p_date: date, p_expected_updated_at: updated_at, p_values: values,
+        }) : await adminDb.rpc("pdh_save_calendar_event_with_registration", {
           p_id: id, p_mode: "occurrence", p_date: date, p_expected_updated_at: updated_at,
-          p_values: { title, description, event_type, format_label, starts_at, ends_at, location, image_url, image_key, status: "cancelled" },
+          p_values: values,
           p_owner_id: user.id, p_registration: null,
         });
         error = result.error;
@@ -137,12 +142,12 @@ export async function manageEventAction(_previous: EventFormState, form: FormDat
         });
         error = result.error;
       }
-      if (error) return { message: error.message === "EVENT_CONFLICT" ? conflictMessage : "No se pudo cancelar el evento." };
+      if (error) return { message: error.message === "EVENT_CONFLICT" ? conflictMessage : "No se pudo completar la operación sobre el evento." };
     }
   } catch {
     return { message: "No se pudo completar la operación. Inténtalo nuevamente." };
   }
   refreshEvents();
   revalidatePath(`/admin/eventos/${id}`);
-  redirect(`/admin/eventos?mes=${date.slice(0, 7)}&estado=${operation === "delete" ? "eliminado" : "cancelado"}`);
+  redirect(`/admin/eventos?mes=${date.slice(0, 7)}&estado=${operation === "delete-occurrence" ? "fecha-eliminada" : operation === "delete" ? "eliminado" : "cancelado"}`);
 }

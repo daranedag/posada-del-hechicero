@@ -15,6 +15,7 @@ export function EventManagement({ id, version, date, recurring, hasOccurrence, h
   const [state, action, pending] = useActionState(manageEventAction, { message: "" });
   const selectedDay = dayLabel(date);
   const operations = recurring ? [
+    { value: "delete-occurrence", label: "Eliminar solo esta fecha", confirmation: `¿Eliminar la sesión del ${selectedDay} del calendario? El resto de las fechas se conservará.` },
     { value: "occurrence", label: "Cancelar solo esta fecha", confirmation: `¿Cancelar únicamente la sesión del ${selectedDay}?` },
     { value: "future", label: "Cancelar desde esta fecha", confirmation: `¿Cancelar desde el ${selectedDay}, inclusive? Las fechas anteriores se conservarán.` },
   ] : [
@@ -28,7 +29,7 @@ export function EventManagement({ id, version, date, recurring, hasOccurrence, h
       <h2 id="event-management-title" className="text-2xl">Cancelar o eliminar</h2>
       {recurring && hasOccurrence && <p className="text-sm text-muted-foreground">Fecha seleccionada: {selectedDay}.</p>}
       <p className="text-sm text-muted-foreground">
-        {recurring ? "Al eliminar la programación se borran todas sus fechas, incluidas las anteriores." : "Al eliminar el evento se borra del calendario."}
+        {recurring ? "Eliminar solo esta fecha la oculta completamente del calendario. Cancelarla conserva la sesión marcada como cancelada. Eliminar la programación borra todas sus fechas." : "Al eliminar el evento se borra del calendario."}
         {hasTournament && " El torneo vinculado se conserva al eliminar el evento."}
       </p>
       <form action={action} className="grid gap-3">
@@ -38,7 +39,7 @@ export function EventManagement({ id, version, date, recurring, hasOccurrence, h
         <div className="flex flex-wrap gap-2">
           {hasOccurrence && operations.map(({ value, label, confirmation }) => (
             <button key={value} type="submit" name="operation" value={value} disabled={pending}
-              className="pdh-button-secondary disabled:opacity-50"
+              className={`pdh-button-secondary disabled:opacity-50 ${value === "delete-occurrence" ? "border-destructive/40 text-destructive" : ""}`}
               onClick={event => { if (!window.confirm(confirmation)) event.preventDefault(); }}>
               {label}
             </button>

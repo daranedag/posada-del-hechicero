@@ -3,7 +3,7 @@ import { productCatalogs, type AdminBoardGame, type BoardGame, type BoardGameIma
 import { adminDb } from "@/lib/db/admin";
 import { publicDb } from "@/lib/db/public";
 
-const columns = "id,name,players,duration,recommended_age,description,price_clp,availability,image_url,image_key,gallery_images";
+const columns = "id,name,players,duration,recommended_age,description,price_clp,stock,availability,image_url,image_key,gallery_images";
 
 type BoardGameRow = Omit<BoardGame, "images"> & {
   image_url: string | null;
@@ -38,8 +38,8 @@ export async function getBoardGames(catalog: ProductCatalogKey) {
 }
 
 export async function getAdminBoardGames(catalog: ProductCatalogKey) {
-  const { data, error } = await adminCatalogProducts(catalog).select("id,name,availability").order("name").order("id");
-  return { games: (data ?? []) as Pick<BoardGame, "id" | "name" | "availability">[], error: !!error };
+  const { data, error } = await adminCatalogProducts(catalog).select("id,name,availability,stock").order("name").order("id");
+  return { games: (data ?? []) as Pick<BoardGame, "id" | "name" | "availability" | "stock">[], error: !!error };
 }
 
 export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) {

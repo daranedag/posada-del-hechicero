@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { ImageKitPicker } from "@/components/imagekit-picker";
-import { boardGameAvailabilityLabels, productCatalogs, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
+import { boardGameAvailabilityLabels, productCatalogs, stockAvailability, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 import type { ImageKitAsset } from "@/lib/imagekit";
 
 const fields = [
@@ -15,7 +15,8 @@ const fields = [
 ] as const;
 
 export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalog: ProductCatalogKey }) {
-  const { item, category } = productCatalogs[catalog];
+  const [destination, setDestination] = useState(catalog);
+  const { item, category } = productCatalogs[destination];
   const isBoardGame = category === "board-game";
   const [state, action, pending] = useActionState(saveBoardGameAction, { message: "" });
   const [images, setImages] = useState(() => game?.images.map((image, index) => ({
@@ -30,6 +31,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     recommended_age: game?.recommended_age?.toString() ?? "",
     description: game?.description ?? "",
     price_clp: game?.price_clp?.toString() ?? "",
+    stock: game?.stock?.toString() ?? "",
     availability: game?.availability ?? "disponible",
   });
   const saveLabel = `${game ? "Guardar" : "Publicar"} ${item}`;
@@ -43,10 +45,12 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
   function addImage(file: ImageKitAsset) {
     const key = `imagekit:${file.fileId}`;
     if (images.some(image => image.image_url === file.url || image.image_key === key)) {
-      setGalleryMessage("Esta imagen ya está en la galería.");
-      return;
+      setGalleryMessage("Esta imagen ya está en la galería."); return;
     }
-    setImages([...images, { reference: key, image_url: file.url, image_key: key }]);
+    setImages(previous => {
+      if (previous.some(image => image.image_url === file.url || image.image_key === key) || previous.length >= 50) return previous;
+      return [...previous, { reference: key, image_url: file.url, image_key: key }];
+    });
     setGalleryMessage("");
   }
 
@@ -56,6 +60,13 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
       <input type="hidden" name="version" value={game?.version ?? ""} />
       <input type="hidden" name="catalog" value={catalog} />
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
+        <label className="grid gap-2">
+          <span className="pdh-label">Catálogo de destino</span>
+          <select className="pdh-input" name="destination_catalog" value={destination} onChange={event => setDestination(event.target.value as ProductCatalogKey)}>
+            {Object.entries(productCatalogs).map(([key, value]) => <option key={key} value={key}>{value.title}</option>)}
+          </select>
+          {game && destination !== catalog && <span className="text-sm text-muted-foreground">Al guardar se trasladará el producto, conservando sus datos y fotos.</span>}
+        </label>
         <div className="grid gap-4 sm:grid-cols-2">
           {(isBoardGame ? fields : fields.slice(0, 1)).map(({ name, label, maxLength, ...props }) => (
             <label key={name} className={`grid gap-2 ${name === "name" ? "sm:col-span-2" : ""}`}>
@@ -77,6 +88,13 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
               value={values.price_clp} onChange={event => setField("price_clp", event.target.value)} />
             {fieldError("price_clp")}
           </label>
+          <label className="grid gap-2">
+            <span className="pdh-label">Stock (unidades)</span>
+            <input className="pdh-input" name="stock" type="number" min={0} max={2147483647} step={1}
+              value={values.stock} onChange={event => setField("stock", event.target.value)} placeholder="Sin informar" />
+            <span className="text-xs text-muted-foreground">Vacío = sin informar (o 0 si el estado es Agotado). Se conservan los estados de preventa y por encargo.</span>
+            {fieldError("stock")}
+          </label>
         </div>
         <label className="grid gap-2">
           <span className="pdh-label">Descripción corta</span>
@@ -91,9 +109,11 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             {Object.entries(boardGameAvailabilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {fieldError("availability")}
+          {values.stock !== "" && stockAvailability(values.availability, Number(values.stock)) !== values.availability && <span className="text-sm text-muted-foreground">Al guardar, el estado pasará a {boardGameAvailabilityLabels[stockAvailability(values.availability, Number(values.stock))]} según el stock.</span>}
         </label>
         <div className="grid gap-3" role="group" aria-labelledby="board-game-photos">
           <p className="pdh-label" id="board-game-photos">Imágenes del {item}</p>
+          <p className="text-xs text-muted-foreground">{images.length}/50 fotos. Puedes seleccionar varios archivos a la vez o añadir fotos después.</p>
           {isBoardGame && <p className="text-sm text-muted-foreground">El catálogo muestra las dos primeras fotos. Usa imágenes distintas, en proporción 1:1 y sin fondo blanco. Las demás fotos guardadas se conservan.</p>}
           {images.length > 0 && (
             <ol className="grid gap-2">
@@ -127,8 +147,8 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
           )}
           {galleryMessage && <p role="status" className="text-sm text-muted-foreground">{galleryMessage}</p>}
           {fieldError("images")}
-          <ImageKitPicker onSelect={addImage} saveLabel={saveLabel}>
-            <fieldset disabled={images.length === 0} className="flex min-w-0 justify-end">
+          <ImageKitPicker onSelect={addImage} multiple maxFiles={Math.max(0, 50 - images.length)} saveLabel={saveLabel}>
+            <fieldset disabled={images.length === 0 && (!game || game.images.length > 0)} className="flex min-w-0 justify-end">
               <FormSubmitButton label={saveLabel} />
             </fieldset>
           </ImageKitPicker>

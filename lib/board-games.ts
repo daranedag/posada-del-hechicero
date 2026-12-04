@@ -27,6 +27,14 @@ export const boardGameAvailabilityLabels = {
   consultar: "Consultar disponibilidad",
 } as const;
 
+export function stockAvailability(availability: keyof typeof boardGameAvailabilityLabels, stock: number | null) {
+  // Preorders, special orders and consultation are distinct from on-hand stock.
+  if (stock !== null && (availability === "disponible" || availability === "agotado")) {
+    return stock === 0 ? "agotado" : "disponible";
+  }
+  return availability;
+}
+
 export interface BoardGame {
   id: string;
   name: string;
@@ -35,6 +43,7 @@ export interface BoardGame {
   recommended_age: number | null;
   description: string;
   price_clp: number | null;
+  stock: number | null;
   availability: keyof typeof boardGameAvailabilityLabels;
   images: string[];
 }
