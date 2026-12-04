@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { AtSign, ChevronDown, Menu, MapPin } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { productCatalogKeys, productCatalogs } from "@/lib/board-games";
+import { accessoryCatalogLinks, productCatalogKeys, productCatalogs } from "@/lib/board-games";
 import {
   Sheet,
   SheetContent,
@@ -24,13 +24,64 @@ const visitLinks = [
 ];
 
 const visitLabel = "Nosotros";
-const catalogs = productCatalogKeys.map(key => ({ href: `/${key}`, label: productCatalogs[key].title }));
+const catalogs = productCatalogKeys
+  .filter(key => key !== "accesorios" && key !== "imprimantes")
+  .map(key => ({ href: productCatalogs[key].href, label: productCatalogs[key].title }));
 const desktopLink = "whitespace-nowrap text-xs font-bold text-foreground/70 transition hover:text-primary xl:text-sm";
 const mobileLink = "rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary";
 
+type NavigationLink = { href: string; label: string };
+
+function DesktopDropdown({ label, links, prefetch }: { label: string; links: readonly NavigationLink[]; prefetch?: boolean }) {
+  const mousePress = useRef(false);
+
+  return (
+    <DropdownMenu.Root modal={false} onOpenChange={(_, details) => {
+      if (details.reason === "trigger-press" && mousePress.current
+        && details.event instanceof MouseEvent && details.event.detail > 0) {
+        details.cancel();
+      }
+    }}>
+      <DropdownMenu.Trigger openOnHover closeDelay={150}
+        onPointerDown={event => { mousePress.current = event.pointerType === "mouse"; }}
+        className={`group inline-flex items-center gap-1.5 rounded-md px-1 py-2 focus-visible:ring-2 focus-visible:ring-ring ${desktopLink}`}>
+        {label}
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-data-[popup-open]:rotate-180" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Positioner align="start" sideOffset={8} className="z-50">
+          <DropdownMenu.Popup className="min-w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
+            {links.map(({ href, label }) => (
+              <DropdownMenu.LinkItem key={href} render={<Link href={href} prefetch={prefetch} />} closeOnClick
+                className="block rounded-md px-3 py-2.5 text-sm font-bold outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
+                {label}
+              </DropdownMenu.LinkItem>
+            ))}
+          </DropdownMenu.Popup>
+        </DropdownMenu.Positioner>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+function MobileDropdown({ label, links, onNavigate, prefetch }: { label: string; links: readonly NavigationLink[]; onNavigate: () => void; prefetch?: boolean }) {
+  return (
+    <details className="group">
+      <summary className={`flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden ${mobileLink}`}>
+        {label}
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+      </summary>
+      <div className="ml-4 grid border-l border-border pl-2">
+        {links.map(({ href, label }) => (
+          <Link key={href} href={href} prefetch={prefetch} onClick={onNavigate} className={mobileLink}>{label}</Link>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function SiteHeader({ showSingles }: { showSingles: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const mousePress = useRef(false);
   const instagram =
     process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
     "https://www.instagram.com/posada.delhechicero/";
@@ -50,32 +101,9 @@ export function SiteHeader({ showSingles }: { showSingles: boolean }) {
         <nav className="hidden items-center gap-2.5 lg:flex xl:gap-5" aria-label="Navegación principal">
           <div role="group" aria-label="Catálogos" className="flex items-center gap-2.5 border-r border-foreground/20 pr-2.5 xl:gap-5 xl:pr-5">
             {catalogs.map(item => <Link key={item.href} href={item.href} className={desktopLink}>{item.label}</Link>)}
+            <DesktopDropdown label="Accesorios" links={accessoryCatalogLinks} prefetch={false} />
           </div>
-          <DropdownMenu.Root modal={false} onOpenChange={(_, details) => {
-            if (details.reason === "trigger-press" && mousePress.current
-              && details.event instanceof MouseEvent && details.event.detail > 0) {
-              details.cancel();
-            }
-          }}>
-            <DropdownMenu.Trigger openOnHover closeDelay={150}
-              onPointerDown={event => { mousePress.current = event.pointerType === "mouse"; }}
-              className={`group inline-flex items-center gap-1.5 rounded-md px-1 py-2 focus-visible:ring-2 focus-visible:ring-ring ${desktopLink}`}>
-              {visitLabel}
-              <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-data-[popup-open]:rotate-180" />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Positioner align="start" sideOffset={8} className="z-50">
-                <DropdownMenu.Popup className="min-w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
-                  {visitLinks.map(({ href, label }) => (
-                    <DropdownMenu.LinkItem key={href} render={<Link href={href} />} closeOnClick
-                      className="block rounded-md px-3 py-2.5 text-sm font-bold outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
-                      {label}
-                    </DropdownMenu.LinkItem>
-                  ))}
-                </DropdownMenu.Popup>
-              </DropdownMenu.Positioner>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          <DesktopDropdown label={visitLabel} links={visitLinks} />
           {showSingles && <Link href="/#singles" className={desktopLink}>Singles</Link>}
           <Link href="/torneos" className={desktopLink}>Inscribir mazo</Link>
         </nav>
@@ -113,18 +141,9 @@ export function SiteHeader({ showSingles }: { showSingles: boolean }) {
                   {catalogs.map(item => (
                     <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={mobileLink}>{item.label}</Link>
                   ))}
+                  <MobileDropdown label="Accesorios" links={accessoryCatalogLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
                 </div>
-                <details className="group">
-                  <summary className={`flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden ${mobileLink}`}>
-                    {visitLabel}
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
-                  </summary>
-                  <div className="ml-4 grid border-l border-border pl-2">
-                    {visitLinks.map(({ href, label }) => (
-                      <Link key={href} href={href} onClick={() => setMenuOpen(false)} className={mobileLink}>{label}</Link>
-                    ))}
-                  </div>
-                </details>
+                <MobileDropdown label={visitLabel} links={visitLinks} onNavigate={() => setMenuOpen(false)} />
                 {showSingles && <Link href="/#singles" onClick={() => setMenuOpen(false)} className={mobileLink}>Singles</Link>}
                 <Link href="/torneos" onClick={() => setMenuOpen(false)} className={mobileLink}>Inscribir mazo</Link>
                 <a href={instagram} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground">

@@ -91,7 +91,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   if (saved.error) return { message: `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
 
-  revalidatePath(`/${key}`);
+  revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
   const savedCatalog = `${adminCatalogHref(key)}&estado=guardado`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
@@ -109,7 +109,7 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   if (error) return { message: `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
   if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
 
-  revalidatePath(`/${catalog}`);
+  revalidatePath(productCatalogs[catalog].href);
   revalidatePath(adminCatalogPath);
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
 }

@@ -1,12 +1,17 @@
 export const productCatalogs = {
-  "juegos-de-mesa": { title: "Juegos de mesa", category: "board-game", gameSystem: null, item: "juego", items: "juegos" },
-  magic: { title: "Magic: The Gathering", category: "tcg", gameSystem: "magic", item: "producto", items: "productos" },
-  pokemon: { title: "Pokémon", category: "tcg", gameSystem: "pokemon", item: "producto", items: "productos" },
-  accesorios: { title: "Accesorios", category: "accessory", gameSystem: null, item: "accesorio", items: "accesorios" },
+  "juegos-de-mesa": { title: "Juegos de mesa", href: "/juegos-de-mesa", category: "board-game", gameSystem: null, item: "juego", items: "juegos" },
+  magic: { title: "Magic: The Gathering", href: "/magic", category: "tcg", gameSystem: "magic", item: "producto", items: "productos" },
+  pokemon: { title: "Pokémon", href: "/pokemon", category: "tcg", gameSystem: "pokemon", item: "producto", items: "productos" },
+  accesorios: { title: "Accesorios TCG", href: "/accesorios/tcg", category: "accessory", gameSystem: null, item: "accesorio", items: "accesorios" },
+  imprimantes: { title: "Accesorios de imprimantes", href: "/accesorios/imprimantes", category: "printer-accessory", gameSystem: null, item: "accesorio", items: "accesorios" },
 } as const;
 
 export type ProductCatalogKey = keyof typeof productCatalogs;
 export const productCatalogKeys = Object.keys(productCatalogs) as ProductCatalogKey[];
+export const accessoryCatalogLinks = [
+  { href: productCatalogs.imprimantes.href, label: "Imprimantes" },
+  { href: productCatalogs.accesorios.href, label: "TCG" },
+] as const;
 export const adminCatalogPath = "/admin/juegos-de-mesa";
 export const adminCatalogHref = (catalog: ProductCatalogKey) => `${adminCatalogPath}?catalogo=${catalog}`;
 

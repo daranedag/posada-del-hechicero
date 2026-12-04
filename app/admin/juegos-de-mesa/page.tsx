@@ -16,7 +16,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
   await requireAdmin();
   const { catalogo, editar, estado } = await searchParams;
   const catalogKey = z.enum(productCatalogKeys).catch("juegos-de-mesa").parse(catalogo);
-  const { title, item, items } = productCatalogs[catalogKey];
+  const { title, item, items, href } = productCatalogs[catalogKey];
   const catalogHref = adminCatalogHref(catalogKey);
   const id = z.string().uuid().safeParse(editar);
   const [catalog, selected] = await Promise.all([
@@ -30,7 +30,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
       <AdminNav />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-5xl">{title}</h1>
-        <Link href={`/${catalogKey}`} className="pdh-button-secondary">Ver catálogo</Link>
+        <Link href={href} className="pdh-button-secondary">Ver catálogo</Link>
       </div>
       <nav aria-label="Catálogos del panel" className="mt-5 flex flex-wrap gap-2">
         {productCatalogKeys.map(key => (
