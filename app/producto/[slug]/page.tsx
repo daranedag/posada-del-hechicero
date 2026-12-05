@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
-import { ChevronRight, MapPin, Store } from "lucide-react";
+import { ChevronRight, CreditCard, MapPin, Store, Truck } from "lucide-react";
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import { AddToConsultButton } from "@/components/consult-cart";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
@@ -87,7 +87,10 @@ export default async function ProductPage({ params }: Props) {
             <p className="pdh-kicker">{title}</p>
             <h1 className="mt-3 pdh-display-lg">{product.name}</h1>
           </div>
-          <span className={`pdh-product-badge ${availabilityClass[availability]}`}>{boardGameAvailabilityLabels[availability]}</span>
+          <div className="flex flex-wrap gap-2">
+            {product.recent && <span className="pdh-product-badge bg-brand-gold text-brand-night">Recién agregado</span>}
+            <span className={`pdh-product-badge ${availabilityClass[availability]}`}>{boardGameAvailabilityLabels[availability]}</span>
+          </div>
           <p className="text-3xl font-bold tabular-nums">{price ?? "Consultar precio"}</p>
           {product.stock !== null && product.stock > 0 && (
             <p className="text-sm text-muted-foreground">Stock: {product.stock} {product.stock === 1 ? "unidad" : "unidades"}</p>
@@ -118,6 +121,14 @@ export default async function ProductPage({ params }: Props) {
             <li className="flex items-start gap-3 rounded-lg border border-border p-4">
               <Store className="mt-0.5 size-5 shrink-0 text-ornament" strokeWidth={1.75} aria-hidden="true" />
               <span><span className="block font-bold">Retiro en tienda</span><span className="text-muted-foreground">{brand.address}</span></span>
+            </li>
+            <li className="flex items-start gap-3 rounded-lg border border-border p-4">
+              <Truck className="mt-0.5 size-5 shrink-0 text-ornament" strokeWidth={1.75} aria-hidden="true" />
+              <span><span className="block font-bold">Envíos a todo Chile</span><span className="text-muted-foreground">Por pagar, vía Starken o Chilexpress.</span></span>
+            </li>
+            <li className="flex items-start gap-3 rounded-lg border border-border p-4">
+              <CreditCard className="mt-0.5 size-5 shrink-0 text-ornament" strokeWidth={1.75} aria-hidden="true" />
+              <span><span className="block font-bold">Medios de pago</span><span className="text-muted-foreground">Pago electrónico, transferencia o efectivo (solo en tienda).</span></span>
             </li>
             <li className="flex items-start gap-3 rounded-lg border border-border p-4">
               <MapPin className="mt-0.5 size-5 shrink-0 text-ornament" strokeWidth={1.75} aria-hidden="true" />

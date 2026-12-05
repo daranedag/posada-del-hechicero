@@ -3,6 +3,24 @@ import { magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokem
 
 const uuidPattern = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
+/** Only products created from this moment on can be labelled «Recién agregado». */
+export const RECENT_SINCE = "2026-12-05T14:20:00Z";
+/** Products created this close to the newest one count as the same upload. */
+export const RECENT_BATCH_HOURS = 12;
+
+/**
+ * «Recién agregado» works by replacement: only the latest upload batch keeps the label.
+ * When a newer product arrives, everything older than the batch window loses it.
+ */
+export function recentBatch(rows: { id: string; created_at: string }[], since = RECENT_SINCE, windowHours = RECENT_BATCH_HOURS) {
+  const floor = Date.parse(since);
+  const eligible = rows.filter(row => Date.parse(row.created_at) >= floor);
+  if (eligible.length === 0) return new Set<string>();
+  const newest = Math.max(...eligible.map(row => Date.parse(row.created_at)));
+  const start = newest - windowHours * 3600000;
+  return new Set(eligible.filter(row => Date.parse(row.created_at) >= start).map(row => row.id));
+}
+
 /** Lowercase, accent-free text used for slugs and for search. */
 export function normalizeText(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -51,6 +69,7 @@ export interface ShelfItem {
   image: string | null;
   href: string;
   badge: ShelfBadge;
+  recent: boolean;
 }
 
 const badgeByAvailability = {
@@ -73,10 +92,12 @@ function toShelfItem(catalog: ProductCatalogKey, game: BoardGame): ShelfItem {
     image: game.images[0] ?? null,
     href: productHref(game),
     badge: badgeByAvailability[stockAvailability(game.availability, game.stock)],
+    recent: !!game.recent,
   };
 }
 
-const byBadge = (a: ShelfItem, b: ShelfItem) => badgeRank[a.badge] - badgeRank[b.badge];
+// Newly added first, then by availability.
+const byBadge = (a: ShelfItem, b: ShelfItem) => Number(b.recent) - Number(a.recent) || badgeRank[a.badge] - badgeRank[b.badge];
 
 export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, limit = 12): ShelfItem[] {
   const perCatalog = (Object.keys(catalogs) as ProductCatalogKey[]).map(catalog => (catalogs[catalog] ?? [])
@@ -124,6 +145,7 @@ export function singleShelfItems(cards: PokemonSingle[], limit = 12): ShelfItem[
     image: card.image_url,
     href: `${pokemonSinglesPath}?q=${encodeURIComponent(card.name)}`,
     badge: "Disponible",
+    recent: false,
   }));
 }
 

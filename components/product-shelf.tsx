@@ -24,7 +24,10 @@ export function ShelfCard({ item, sizes }: { item: ShelfItem; sizes: string }) {
           <Image src={item.image} alt={item.name} fill sizes={sizes}
             className="object-contain p-4 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
         ) : <Dice5 aria-hidden="true" className="absolute inset-0 m-auto size-10 text-muted-foreground" />}
-        <span className={`pdh-product-badge absolute left-2 top-2 ${badgeClass[item.badge]}`}>{item.badge}</span>
+        <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+          {item.recent && <span className="pdh-product-badge bg-brand-gold text-brand-night">Recién agregado</span>}
+          <span className={`pdh-product-badge ${badgeClass[item.badge]}`}>{item.badge}</span>
+        </span>
       </div>
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-4">
         <p className="line-clamp-1 text-xs text-muted-foreground">{item.detail}</p>

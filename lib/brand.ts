@@ -16,6 +16,9 @@ export const brand = {
   legalName: "Franher SpA",
   seal: "Tienda WPN",
   description: "Juegos de mesa, TCG y comunidad de jugadores en Valdivia.",
+  // Informado por la tienda (diciembre 2026).
+  payments: "Pago electrónico, transferencia o efectivo (efectivo solo en la tienda)",
+  shipping: "Envíos por pagar a todo Chile vía Starken o Chilexpress",
 } as const;
 
 // Correct legacy location claims in editable copy without rewriting stored data.

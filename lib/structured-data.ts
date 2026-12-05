@@ -29,6 +29,8 @@ export function storeJsonLd() {
       { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "14:30", closes: "22:00" },
       { "@type": "OpeningHoursSpecification", dayOfWeek: "Saturday", opens: "12:00", closes: "20:00" },
     ],
+    paymentAccepted: "Pago electrónico, transferencia, efectivo",
+    currenciesAccepted: "CLP",
     sameAs: [brand.instagramUrl, "https://www.facebook.com/profile.php?id=61582779470656"],
   };
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Clock3, MessageCircle, Store, Swords, Trophy } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Clock3, MessageCircle, Swords, Trophy, Truck } from "lucide-react";
 import Image from "@/components/site-image";
 import { ProductShelf } from "@/components/product-shelf";
 import { JsonLd } from "@/components/json-ld";
@@ -12,7 +12,7 @@ import type { CategoryTile } from "@/lib/store-showcase";
 const trust = [
   { icon: BadgeCheck, title: "Tienda WPN", body: "Eventos oficiales de Magic: The Gathering en Valdivia." },
   { icon: Trophy, title: "Torneos cada semana", body: "Magic, Pokémon y ligas para todos los niveles." },
-  { icon: Store, title: "Retira en Valdivia", body: "Aníbal Pinto 1843, Local 3." },
+  { icon: Truck, title: "Envíos a todo Chile", body: "Por pagar vía Starken o Chilexpress, o retira en Valdivia." },
   { icon: MessageCircle, title: "Te asesoramos", body: "Escríbenos por Instagram y te ayudamos a elegir." },
 ] as const;
 

@@ -73,9 +73,12 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
     <article className="pdh-panel pdh-catalog-card">
       <BoardGameGallery name={game.name} images={isBoardGame ? game.images.slice(0, 2) : game.images} />
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 lg:p-6">
-        <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
-          {boardGameAvailabilityLabels[availability]}
-        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {game.recent && <span className="pdh-product-badge max-w-full break-words bg-brand-gold text-brand-night">Recién agregado</span>}
+          <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
+            {boardGameAvailabilityLabels[availability]}
+          </span>
+        </div>
         {game.stock !== null && <p className="text-xs text-muted-foreground">Stock: {game.stock} {game.stock === 1 ? "unidad" : "unidades"}</p>}
         <h3 className="break-words text-lg"><Link href={productHref(game)} prefetch={false} className="text-foreground hover:text-link hover:underline">{game.name}</Link></h3>
         {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">

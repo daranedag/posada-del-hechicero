@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BoardGame } from "../lib/board-games";
 import type { PokemonSingle } from "../lib/pokemon-singles";
+import { filterBoardGames } from "../lib/board-games";
 import { addConsultItem, consultMessage, parseConsultItems } from "../lib/consult-cart";
-import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
+import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, recentBatch, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
 
 const game = (id: string, overrides: Partial<BoardGame> = {}): BoardGame => ({
   id, name: `Juego ${id}`, players: null, duration: null, recommended_age: null, description: "",
@@ -96,4 +97,27 @@ test("las preventas se agrupan por catálogo y excluyen otros estados", () => {
   });
   assert.deepEqual(groups.map(group => [group.catalog, group.items.map(item => item.name)]), [["magic", ["Juego m"]], ["pokemon", ["Juego p"]]]);
   assert.equal(groups[0].items[0].badge, "Preventa");
+});
+
+test("«Recién agregado» marca solo la última tanda y reemplaza a la anterior", () => {
+  const since = "2026-12-05T14:20:00Z";
+  assert.equal(recentBatch([{ id: "viejo", created_at: "2026-12-01T10:00:00Z" }], since).size, 0);
+  const first = recentBatch([
+    { id: "a", created_at: "2026-12-06T15:00:00Z" },
+    { id: "b", created_at: "2026-12-06T18:30:00Z" },
+  ], since);
+  assert.deepEqual([...first].sort(), ["a", "b"]);
+  const next = recentBatch([
+    { id: "a", created_at: "2026-12-06T15:00:00Z" },
+    { id: "b", created_at: "2026-12-06T18:30:00Z" },
+    { id: "c", created_at: "2026-12-10T12:00:00Z" },
+  ], since);
+  assert.deepEqual([...next], ["c"]);
+});
+
+test("los recién agregados encabezan el orden por defecto y las vitrinas", () => {
+  const sorted = filterBoardGames([game("a", { name: "Azul" }), game("z", { name: "Zombicide", recent: true })], { name: "", min: null, max: null, sort: "name" });
+  assert.deepEqual(sorted.map(item => item.name), ["Zombicide", "Azul"]);
+  const shelf = productShelfItems({ magic: [game("x", { availability: "preventa" }), game("y", { recent: true })] });
+  assert.deepEqual(shelf.map(item => [item.id, item.recent]), [["magic-y", true], ["magic-x", false]]);
 });

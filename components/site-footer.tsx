@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, AtSign, Clock3, Globe2, Mail, MapPin } from "lucide-react";
+import { ArrowRight, AtSign, Clock3, Globe2, Mail, MapPin, Truck } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { brand, brandCopy } from "@/lib/brand";
 import { productCatalogs } from "@/lib/board-games";
@@ -77,6 +77,10 @@ export function SiteFooter({ description }: { description: string }) {
             <p className="flex items-start gap-3 leading-6 text-muted-foreground">
               <Clock3 className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
               <span>{brand.hours}</span>
+            </p>
+            <p className="flex items-start gap-3 leading-6 text-muted-foreground">
+              <Truck className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
+              <span>{brand.shipping}</span>
             </p>
             <a href={`mailto:${brand.email}`} className="flex items-start gap-3 break-all hover:underline"><Mail className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.email}</a>
             <a href={brand.instagramUrl} target="_blank" rel="noreferrer" className="flex items-start gap-3 break-all hover:underline"><AtSign className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.instagram}</a>

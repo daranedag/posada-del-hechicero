@@ -1,4 +1,7 @@
 import "server-only";
+import { cache } from "react";
+import { queryDatabase } from "@/lib/db/server";
+import { recentBatch, RECENT_SINCE } from "@/lib/store-showcase";
 import { productCatalogs, type AdminBoardGame, type BoardGame, type BoardGameImage, type ProductCatalogKey } from "@/lib/board-games";
 import { adminDb } from "@/lib/db/admin";
 import { publicDb } from "@/lib/db/public";
@@ -26,13 +29,26 @@ export function adminCatalogProducts(catalog: ProductCatalogKey) {
   return catalogProducts(adminDb, catalog);
 }
 
+/** IDs of the latest published upload batch, shared by every catalog in one request. */
+export const getRecentProductIds = cache(async (): Promise<Set<string>> => {
+  try {
+    const { rows } = await queryDatabase("public",
+      "SELECT id, created_at FROM public.pdh_products WHERE status = 'published' AND created_at >= $1::timestamptz ORDER BY created_at DESC LIMIT 500",
+      [RECENT_SINCE]);
+    return recentBatch(rows.map(row => ({ id: String(row.id), created_at: new Date(row.created_at as string | Date).toISOString() })));
+  } catch {
+    return new Set();
+  }
+});
+
 export async function getBoardGames(catalog: ProductCatalogKey) {
   const { data, error } = await catalogProducts(publicDb, catalog).select(columns)
     .eq("status", "published")
     .order("sort_order").order("name").order("id");
+  const recent = await getRecentProductIds();
   const games = ((data ?? []) as unknown as BoardGameRow[]).map(row => {
     const { images, ...game } = withImages(row);
-    return { ...game, images: images.map(image => image.image_url) };
+    return { ...game, images: images.map(image => image.image_url), recent: recent.has(game.id) };
   });
   return { games, error: !!error };
 }
@@ -60,5 +76,6 @@ export async function getPublicProduct(id: string): Promise<PublicProduct | null
   if (error) throw new Error("No se pudo cargar el producto.");
   if (!data) return null;
   const { images, ...product } = withImages(data as unknown as BoardGameRow & { category: string; game_system: string | null });
-  return { ...(product as Omit<PublicProduct, "images">), images: images.map(image => image.image_url) };
+  const recent = await getRecentProductIds();
+  return { ...(product as Omit<PublicProduct, "images">), images: images.map(image => image.image_url), recent: recent.has(product.id) };
 }

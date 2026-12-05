@@ -9,11 +9,11 @@ import { faqJsonLd } from "@/lib/structured-data";
 
 export const metadata: Metadata = {
   title: "Preguntas frecuentes",
-  description: "Dirección, horarios, preventas, torneos, singles y cómo consultar productos en la Posada del Hechicero, Valdivia.",
+  description: "Dirección, horarios, medios de pago, envíos a todo Chile, preventas, torneos, singles y cómo consultar productos en la Posada del Hechicero, Valdivia.",
   alternates: { canonical: "/preguntas-frecuentes" },
 };
 
-// Solo respuestas respaldadas por el manual de marca o por el funcionamiento actual del sitio.
+// Solo respuestas respaldadas por el manual de marca, la tienda o el funcionamiento actual del sitio.
 const faqs = [
   {
     question: "¿Dónde están y cuál es su horario?",
@@ -22,6 +22,14 @@ const faqs = [
   {
     question: "¿Cómo consulto por un producto?",
     answer: "Cada producto tiene el botón «Consultar por Instagram»: copia un mensaje listo y abre nuestro chat. Si te interesan varios, agrégalos a «Mi consulta» y envíanos una sola consulta con toda la lista.",
+  },
+  {
+    question: "¿Qué medios de pago aceptan?",
+    answer: "Aceptamos pago electrónico, transferencia y efectivo. El efectivo es solo para compras presenciales en la tienda.",
+  },
+  {
+    question: "¿Hacen envíos?",
+    answer: "Sí, enviamos a todo Chile por pagar, vía Starken o Chilexpress: el costo del envío lo pagas al recibir o retirar en la sucursal. También puedes retirar tu compra en la tienda, en Aníbal Pinto 1843, Local 3, Valdivia.",
   },
   {
     question: "¿Puedo reservar una preventa?",
