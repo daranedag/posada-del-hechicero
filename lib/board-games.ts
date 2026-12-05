@@ -46,6 +46,8 @@ export interface BoardGame {
   stock: number | null;
   availability: keyof typeof boardGameAvailabilityLabels;
   images: string[];
+  /** Part of the latest upload batch («Recién agregado»). */
+  recent?: boolean;
 }
 
 export interface BoardGameImage {
@@ -84,7 +86,9 @@ export function filterBoardGames(games: BoardGame[], { name, min, max, sort }: {
     return game.price_clp !== null && (min === null || game.price_clp >= min) && (max === null || game.price_clp <= max);
   }).sort((a, b) => {
     const byName = nameOrder.compare(a.name, b.name);
-    if (sort === "name" || a.price_clp === b.price_clp) return byName;
+    // The latest upload leads the default listing.
+    if (sort === "name") return Number(!!b.recent) - Number(!!a.recent) || byName;
+    if (a.price_clp === b.price_clp) return byName;
     if (a.price_clp === null) return 1;
     if (b.price_clp === null) return -1;
     return sort === "price-asc" ? a.price_clp - b.price_clp : b.price_clp - a.price_clp;

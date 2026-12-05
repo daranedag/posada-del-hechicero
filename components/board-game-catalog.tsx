@@ -4,7 +4,10 @@ import { Slider } from "@base-ui/react/slider";
 import { ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BoardGameGallery } from "@/components/board-game-gallery";
+import Link from "next/link";
+import { AddToConsultButton } from "@/components/consult-cart";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
+import { formatClp, productHref } from "@/lib/store-showcase";
 import {
   boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, stockAvailability, type BoardGame, type BoardGameSort, type ProductCatalogKey,
 } from "@/lib/board-games";
@@ -70,11 +73,14 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
     <article className="pdh-panel pdh-catalog-card">
       <BoardGameGallery name={game.name} images={isBoardGame ? game.images.slice(0, 2) : game.images} />
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 lg:p-6">
-        <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
-          {boardGameAvailabilityLabels[availability]}
-        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {game.recent && <span className="pdh-product-badge max-w-full break-words bg-brand-gold text-brand-night">Recién agregado</span>}
+          <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
+            {boardGameAvailabilityLabels[availability]}
+          </span>
+        </div>
         {game.stock !== null && <p className="text-xs text-muted-foreground">Stock: {game.stock} {game.stock === 1 ? "unidad" : "unidades"}</p>}
-        <h3 className="break-words text-lg">{game.name}</h3>
+        <h3 className="break-words text-lg"><Link href={productHref(game)} prefetch={false} className="text-foreground hover:text-link hover:underline">{game.name}</Link></h3>
         {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">
           {game.players && <div><dt className="text-muted-foreground">Jugadores</dt><dd className="font-bold">{game.players}</dd></div>}
           {game.duration && <div><dt className="text-muted-foreground">Duración</dt><dd className="font-bold">{game.duration}</dd></div>}
@@ -85,6 +91,7 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
           {game.price_clp !== null && <p className="pdh-product-price">{price.format(game.price_clp)}</p>}
           <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${game.name} en Instagram`}
             message={`Hola, quisiera consultar por el ${productLabel} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
+          <AddToConsultButton className="pdh-consult-button w-full px-2 text-xs sm:text-sm" item={{ id: game.id, name: game.name, kind: title, price: formatClp(game.price_clp) }} />
         </div>
       </div>
     </article>

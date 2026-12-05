@@ -4,6 +4,7 @@ import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { getInstagramPosts } from "@/lib/data/instagram";
 import { InstagramFeed } from "@/components/instagram-feed";
 import { HeroCarousel } from "@/components/hero-carousel";
+import { HomeStorefront } from "@/components/home-storefront";
 import Image from "@/components/site-image";
 import Link from "next/link";
 import {
@@ -66,9 +67,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   const storeAddress = address && addressItems.find((item) => item.item_type === "address");
 
   const layout: Record<HomeSection, ReactNode> = {
-    hero: activeTemplate === "classic"
-      ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
-      : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />,
+    // The storefront blocks travel with the hero so the admin section order keeps working.
+    hero: <>
+      {activeTemplate === "classic"
+        ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
+        : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />}
+      <HomeStorefront />
+    </>,
     calendar: <CalendarSection month={month} now={now} />,
     social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
     address: <AddressSection section={address} items={addressItems} />,
@@ -111,8 +116,8 @@ function ClassicHero({ hero, photos, storeAddress }: { hero: SiteSection; photos
               <Image
                 src="/images/logo.png"
                 alt={brand.name}
-                width={236}
-                height={210}
+                width={720}
+                height={647}
                 className="h-32 w-auto object-contain drop-shadow-[0_0_18px_rgba(176,110,255,.4)] sm:h-40"
               />
               <div className="hidden w-fit items-center gap-2 rounded-full border border-white/15 bg-brand-night/80 px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white backdrop-blur sm:inline-flex">
