@@ -92,6 +92,19 @@ export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, Bo
   return items.sort(byBadge);
 }
 
+/** Every product currently in preorder, grouped by catalog in the catalog order. */
+export function preorderGroups(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>) {
+  return (Object.keys(productCatalogs) as ProductCatalogKey[])
+    .map(catalog => ({
+      catalog,
+      title: productCatalogs[catalog].title,
+      items: (catalogs[catalog] ?? [])
+        .filter(game => stockAvailability(game.availability, game.stock) === "preventa")
+        .map(game => toShelfItem(catalog, game)),
+    }))
+    .filter(group => group.items.length > 0);
+}
+
 /** Products whose name or catalog matches every word of the query; sold-out items last. */
 export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, query: string, limit = 60): ShelfItem[] {
   return (Object.keys(catalogs) as ProductCatalogKey[])

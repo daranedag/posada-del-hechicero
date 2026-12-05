@@ -7,7 +7,7 @@ import { brand } from "@/lib/brand";
 
 const messages = [
   { text: "Torneos de Magic y Pokémon todas las semanas", cta: "Ver calendario", href: "/#calendario" },
-  { text: "Preventas y novedades: reserva la tuya en la Posada", cta: "Escríbenos", href: brand.instagramUrl, external: true },
+  { text: "Preventas y novedades: reserva la tuya en la Posada", cta: "Ver preventas", href: "/preventas" },
   { text: `Visítanos en ${brand.address}`, cta: "Cómo llegar", href: brand.maps, external: true },
 ] as const;
 

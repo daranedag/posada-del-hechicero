@@ -79,6 +79,7 @@ const shopColumns: { title: string; links: MegaLink[] }[] = [
       { href: productCatalogs["juegos-de-mesa"].href, label: "Juegos de mesa", description: "Familiares, party y estrategia", icon: Dice5 },
       { href: productCatalogs.magic.href, label: "Magic: The Gathering", description: "Sobres, cajas y preventas", icon: Swords },
       { href: productCatalogs.pokemon.href, label: "Pokémon TCG", description: "Sobres y colecciones", icon: Sparkles },
+      { href: "/preventas", label: "Preventas", description: "Reserva los próximos lanzamientos", icon: CalendarDays },
     ],
   },
   {
@@ -178,6 +179,7 @@ export function SiteHeader() {
         <nav className="hidden items-center gap-2.5 xl:flex xl:gap-5" aria-label="Navegación principal">
           <div role="group" aria-label="Catálogos" className="flex items-center gap-2.5 border-r border-foreground/20 pr-2.5 xl:gap-5 xl:pr-5">
             <DesktopMegaMenu />
+            <Link href="/preventas" className={desktopLink}>Preventas</Link>
             {catalogs.map(item => <Link key={item.href} href={item.href} className={`hidden 2xl:inline ${desktopLink}`}>{item.label}</Link>)}
           </div>
           <DesktopDropdown label={visitLabel} links={visitLinks} />
@@ -223,6 +225,7 @@ export function SiteHeader() {
                   {catalogs.map(item => (
                     <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={mobileLink}>{item.label}</Link>
                   ))}
+                  <Link href="/preventas" onClick={() => setMenuOpen(false)} className={mobileLink}>Preventas</Link>
                   <MobileDropdown label="Accesorios" links={accessoryCatalogLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
                 </div>
                 <MobileDropdown label={visitLabel} links={visitLinks} onNavigate={() => setMenuOpen(false)} />

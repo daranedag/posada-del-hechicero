@@ -12,6 +12,7 @@ const footerColumns = [
       { href: productCatalogs["juegos-de-mesa"].href, label: "Juegos de mesa" },
       { href: productCatalogs.magic.href, label: "Magic: The Gathering" },
       { href: productCatalogs.pokemon.href, label: "Pokémon TCG" },
+      { href: "/preventas", label: "Preventas" },
       { href: pokemonSinglesPath, label: "Singles Pokémon" },
       { href: magicSinglesUrl, label: "Singles Magic (Scry)", external: true },
       { href: productCatalogs.accesorios.href, label: "Accesorios TCG" },

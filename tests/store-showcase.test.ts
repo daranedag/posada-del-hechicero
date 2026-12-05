@@ -3,7 +3,7 @@ import test from "node:test";
 import type { BoardGame } from "../lib/board-games";
 import type { PokemonSingle } from "../lib/pokemon-singles";
 import { addConsultItem, consultMessage, parseConsultItems } from "../lib/consult-cart";
-import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, productSearchItems, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
+import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
 
 const game = (id: string, overrides: Partial<BoardGame> = {}): BoardGame => ({
   id, name: `Juego ${id}`, players: null, duration: null, recommended_age: null, description: "",
@@ -86,4 +86,14 @@ test("la lista de consulta no duplica productos y arma el mensaje", () => {
   assert.match(consultMessage(items), /• Catan \(Juegos de mesa, \$36\.000\)/);
   assert.deepEqual(parseConsultItems("no es json"), []);
   assert.deepEqual(parseConsultItems(JSON.stringify([{ id: 1 }, item])), [item]);
+});
+
+test("las preventas se agrupan por catálogo y excluyen otros estados", () => {
+  const groups = preorderGroups({
+    pokemon: [game("p", { availability: "preventa" }), game("q")],
+    magic: [game("m", { availability: "preventa", stock: 0 })],
+    "juegos-de-mesa": [game("j")],
+  });
+  assert.deepEqual(groups.map(group => [group.catalog, group.items.map(item => item.name)]), [["magic", ["Juego m"]], ["pokemon", ["Juego p"]]]);
+  assert.equal(groups[0].items[0].badge, "Preventa");
 });
