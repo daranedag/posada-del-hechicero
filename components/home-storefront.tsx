@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Clock3, MessageCircle, Swords, Trophy, Truck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Quote, Star, CalendarDays, Clock3, MessageCircle, Swords, Trophy, Truck } from "lucide-react";
 import Image from "@/components/site-image";
 import { ProductShelf } from "@/components/product-shelf";
 import { JsonLd } from "@/components/json-ld";
 import { getStoreShowcase, getUpcomingEvents } from "@/lib/data/store-showcase";
 import { eventTime, eventTypeLabels, type EventOccurrence } from "@/lib/events/calendar";
 import { eventsJsonLd } from "@/lib/structured-data";
+import { formatRating, googleReviews } from "@/lib/reviews";
 import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
 import type { CategoryTile } from "@/lib/store-showcase";
 
@@ -151,6 +152,59 @@ export function UpcomingEvents({ events }: { events: EventOccurrence[] }) {
   );
 }
 
+function Stars({ rating, className = "size-5" }: { rating: number; className?: string }) {
+  return (
+    <span className="flex items-center gap-0.5 text-brand-gold" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map(index => (
+        <span key={index} className={`relative ${className}`}>
+          <Star className={`absolute inset-0 ${className} text-brand-gold/35`} strokeWidth={1.5} />
+          <span className="absolute inset-0 overflow-hidden" style={{ width: `${Math.max(0, Math.min(1, rating - index + 1)) * 100}%` }}>
+            <Star className={`${className} fill-current`} strokeWidth={1.5} />
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function GoogleReviews() {
+  const { rating, count, url, reviews, checkedAt } = googleReviews;
+  return (
+    <section className="pdh-container py-10 sm:py-12" aria-labelledby="reviews-title">
+      <div className="grid gap-6 lg:grid-cols-[0.8fr_2fr] lg:items-stretch">
+        <div className="pdh-art pdh-starfield flex flex-col justify-between gap-6 rounded-xl border border-white/10 p-6 sm:p-8">
+          <div>
+            <p className="pdh-kicker">Lo que dicen los jugadores</p>
+            <h2 id="reviews-title" className="mt-3 font-display text-2xl uppercase leading-tight [text-shadow:var(--sombra-texto-afiche)] sm:text-3xl">Opiniones en Google</h2>
+          </div>
+          <div>
+            <p className="flex items-end gap-3">
+              <span className="font-display text-6xl leading-none">{formatRating(rating)}</span>
+              <span className="pb-1 text-sm text-brand-parchment/90">de 5</span>
+            </p>
+            <div className="mt-3"><Stars rating={rating} /></div>
+            <p className="mt-2 text-sm text-brand-parchment/90">
+              <span className="sr-only">{formatRating(rating)} de 5 estrellas, </span>{count} opiniones en Google · {checkedAt}
+            </p>
+          </div>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-lavender hover:underline">
+            Ver todas las opiniones <ArrowUpRight className="size-4" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span>
+          </a>
+        </div>
+        <ul className="grid gap-4 md:grid-cols-3">
+          {reviews.map(review => (
+            <li key={review.author} className="pdh-panel flex flex-col gap-4 p-5 sm:p-6">
+              <Quote className="size-7 text-ornament" strokeWidth={1.5} aria-hidden="true" />
+              <blockquote className="flex-1 text-sm leading-7 text-foreground">«{review.text}»</blockquote>
+              <p className="border-t border-border pt-4 text-sm font-bold">{review.author} <span className="font-normal text-muted-foreground">· Google</span></p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /** Storefront blocks shown right after the home hero, inspired by leading game stores. */
 export async function HomeStorefront() {
   const [showcase, events] = await Promise.all([
@@ -167,6 +221,7 @@ export async function HomeStorefront() {
         description="Preventas, sellado y juegos de mesa disponibles en la Posada."
         items={showcase.products} viewAll={{ href: "/#tienda", label: "Ver categorías" }} />}
       <PromoBanners />
+      <GoogleReviews />
       {showcase && <ProductShelf id="singles" kicker="Singles Pokémon" title="Cartas destacadas"
         description="Cartas sueltas en stock, revisadas y listas para tu carpeta o tu mazo."
         items={showcase.singles} viewAll={{ href: pokemonSinglesPath, label: "Ver todas las cartas" }} />}
