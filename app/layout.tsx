@@ -6,6 +6,9 @@ import "./site-templates.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { AnnouncementBar } from "@/components/announcement-bar";
+import { JsonLd } from "@/components/json-ld";
+import { FloatingContact } from "@/components/floating-contact";
+import { storeJsonLd } from "@/lib/structured-data";
 import { ThemeInitializer } from "@/components/theme-initializer";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
 
@@ -39,6 +42,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter description={footerDescription} />
+        <FloatingContact />
+        <JsonLd data={storeJsonLd()} />
       </body>
     </html>
   );

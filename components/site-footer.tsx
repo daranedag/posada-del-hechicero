@@ -21,6 +21,9 @@ const footerColumns = [
   {
     title: "Comunidad",
     links: [
+      { href: "/nosotros", label: "La Posada" },
+      { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
+      { href: "/buscar", label: "Buscar en la tienda" },
       { href: "/#calendario", label: "Calendario de actividades" },
       { href: "/torneos", label: "Inscribir mazo" },
       { href: "/#redes", label: "Redes sociales" },

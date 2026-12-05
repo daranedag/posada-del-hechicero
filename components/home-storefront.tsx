@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, MessageCircle, Store, Swords, Trophy } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Clock3, MessageCircle, Store, Swords, Trophy } from "lucide-react";
 import Image from "@/components/site-image";
 import { ProductShelf } from "@/components/product-shelf";
-import { getStoreShowcase } from "@/lib/data/store-showcase";
+import { JsonLd } from "@/components/json-ld";
+import { getStoreShowcase, getUpcomingEvents } from "@/lib/data/store-showcase";
+import { eventTime, eventTypeLabels, type EventOccurrence } from "@/lib/events/calendar";
+import { eventsJsonLd } from "@/lib/structured-data";
 import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
 import type { CategoryTile } from "@/lib/store-showcase";
 
@@ -98,14 +101,67 @@ export function PromoBanners() {
   );
 }
 
+const weekdayFormat = new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "long" });
+const dateFormat = new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long" });
+
+export function UpcomingEvents({ events }: { events: EventOccurrence[] }) {
+  if (events.length === 0) return null;
+  return (
+    <section id="proximos-torneos" className="pdh-container scroll-mt-28 py-10 sm:py-12" aria-labelledby="upcoming-title">
+      <JsonLd data={eventsJsonLd(events)} />
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="pdh-heading-rule max-w-2xl">
+          <p className="pdh-kicker">Agenda de la Posada</p>
+          <h2 id="upcoming-title" className="mt-3 pdh-display-lg">Próximos torneos</h2>
+        </div>
+        <Link href="/#calendario" className="inline-flex items-center gap-1.5 text-sm font-bold text-link hover:underline">
+          Ver calendario completo <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </div>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+        {events.map(event => {
+          const day = new Date(`${event.occurrence_date}T12:00:00Z`);
+          const registration = event.tournament_id ? event.registration_url : null;
+          return (
+            <li key={event.occurrence_id} className="pdh-panel flex flex-col overflow-hidden">
+              <div className="pdh-art pdh-starfield px-5 py-4">
+                <p className="font-display text-2xl uppercase leading-none [text-shadow:var(--sombra-texto-afiche)]">{weekdayFormat.format(day)}</p>
+                <p className="mt-1 text-sm font-bold text-brand-gold">{dateFormat.format(day)}</p>
+              </div>
+              <div className="flex flex-1 flex-col gap-2 p-5">
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="pdh-product-badge bg-secondary text-link">{eventTypeLabels[event.event_type] ?? "Evento"}</span>
+                  {event.format_label && <span className="pdh-product-badge bg-brand-plum text-white">{event.format_label}</span>}
+                </div>
+                <h3 className="break-words text-base">{event.title}</h3>
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Clock3 className="size-4 text-ornament" aria-hidden="true" /> {eventTime(event.starts_at)}{event.ends_at ? ` a ${eventTime(event.ends_at)}` : ""}
+                </p>
+                <div className="mt-auto pt-3">
+                  {registration
+                    ? <Link href={registration} className="pdh-button-primary w-full">Inscribirme <ArrowRight className="size-4" aria-hidden="true" /></Link>
+                    : <Link href={`/?mes=${event.occurrence_date.slice(0, 7)}#calendario`} className="pdh-button-secondary w-full">Ver detalles</Link>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** Storefront blocks shown right after the home hero, inspired by leading game stores. */
 export async function HomeStorefront() {
-  let showcase: Awaited<ReturnType<typeof getStoreShowcase>> | null = null;
-  try { showcase = await getStoreShowcase(); } catch { showcase = null; }
+  const [showcase, events] = await Promise.all([
+    getStoreShowcase().catch(() => null),
+    getUpcomingEvents().catch(() => [] as EventOccurrence[]),
+  ]);
 
   return (
     <div className="pdh-storefront">
       <TrustStrip />
+      <UpcomingEvents events={events} />
       {showcase && <CategoryTiles tiles={showcase.categories} />}
       {showcase && <ProductShelf id="destacados" kicker="Recién llegados y preventas" title="Destacados de la tienda"
         description="Preventas, sellado y juegos de mesa disponibles en la Posada."

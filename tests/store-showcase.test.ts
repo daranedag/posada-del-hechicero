@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BoardGame } from "../lib/board-games";
 import type { PokemonSingle } from "../lib/pokemon-singles";
-import { categoryTiles, formatClp, productShelfItems, singleShelfItems } from "../lib/store-showcase";
+import { addConsultItem, consultMessage, parseConsultItems } from "../lib/consult-cart";
+import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, productSearchItems, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
 
 const game = (id: string, overrides: Partial<BoardGame> = {}): BoardGame => ({
   id, name: `Juego ${id}`, players: null, duration: null, recommended_age: null, description: "",
@@ -29,7 +30,7 @@ test("la vitrina omite productos sin foto, prioriza preventas y deja los agotado
   assert.deepEqual(items.map(item => item.id), ["magic-b", "pokemon-d", "magic-a"]);
   assert.equal(items[0].badge, "Preventa");
   assert.equal(items.at(-1)?.badge, "Agotado");
-  assert.equal(items[1].href, "/pokemon");
+  assert.equal(items[1].href, productHref({ id: "d", name: "Juego d" }));
 });
 
 test("la vitrina alterna catálogos y respeta el límite", () => {
@@ -49,4 +50,40 @@ test("las categorías usan la primera foto disponible de cada catálogo", () => 
   assert.equal(tiles[0].image, "https://ik.imagekit.io/y.jpg");
   assert.equal(tiles[0].count, 2);
   assert.ok(tiles.find(tile => tile.key === "singles-magic")?.external);
+});
+
+const uuid = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
+
+test("las URL de producto son legibles y se resuelven por el UUID", () => {
+  assert.equal(slugify("Catán: Ampliación 5-6 Jugadores!"), "catan-ampliacion-5-6-jugadores");
+  const href = productHref({ id: uuid, name: "Pokémon Combina y Combate" });
+  assert.equal(href, `/producto/pokemon-combina-y-combate-${uuid}`);
+  assert.equal(productIdFromParam(href.replace("/producto/", "")), uuid);
+  assert.equal(productIdFromParam("sin-id"), null);
+  assert.equal(productHref({ id: uuid, name: "¡¡!!" }), `/producto/${uuid}`);
+});
+
+test("cada producto se asocia a su catálogo", () => {
+  assert.equal(catalogForProduct("tcg", "magic"), "magic");
+  assert.equal(catalogForProduct("board-game", null), "juegos-de-mesa");
+  assert.equal(catalogForProduct("printer-accessory", null), "imprimantes");
+  assert.equal(catalogForProduct("tcg", "mitos-y-leyendas"), null);
+});
+
+test("la búsqueda ignora tildes y mayúsculas y exige todas las palabras", () => {
+  assert.ok(matchesQuery("Pokémon Combina y Combate", "pokemon combate"));
+  assert.ok(!matchesQuery("Pokémon Combina y Combate", "pokemon catan"));
+  assert.ok(!matchesQuery("Catan", "   "));
+  const results = productSearchItems({ "juegos-de-mesa": [game("a", { name: "Catán", images: [] }), game("b", { name: "Carcassonne" })] }, "catan");
+  assert.deepEqual(results.map(item => item.name), ["Catán"]);
+  assert.equal(results[0].image, null);
+});
+
+test("la lista de consulta no duplica productos y arma el mensaje", () => {
+  const item = { id: "1", name: "Catan", kind: "Juegos de mesa", price: "$36.000" };
+  const items = addConsultItem(addConsultItem([], item), item);
+  assert.equal(items.length, 1);
+  assert.match(consultMessage(items), /• Catan \(Juegos de mesa, \$36\.000\)/);
+  assert.deepEqual(parseConsultItems("no es json"), []);
+  assert.deepEqual(parseConsultItems(JSON.stringify([{ id: 1 }, item])), [item]);
 });

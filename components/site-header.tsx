@@ -3,10 +3,11 @@
 import { Menu as DropdownMenu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ArrowRight, AtSign, CalendarDays, ChevronDown, Dice5, ExternalLink, Layers, Menu, MapPin, Shield, Sparkles, Swords, type LucideIcon } from "lucide-react";
+import { ArrowRight, AtSign, CalendarDays, ChevronDown, Dice5, ExternalLink, Layers, Menu, MapPin, Search, Shield, Sparkles, Swords, type LucideIcon } from "lucide-react";
 import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ConsultCartButton } from "@/components/consult-cart";
 import { accessoryCatalogLinks, productCatalogKeys, productCatalogs } from "@/lib/board-games";
 import { magicSinglesUrl, pokemonSinglesPath, singlesLinks } from "@/lib/pokemon-singles";
 import {
@@ -19,6 +20,8 @@ import {
 } from "@/components/ui/sheet";
 
 const visitLinks = [
+  { href: "/nosotros", label: "La Posada" },
+  { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
   { href: "/#calendario", label: "Calendario" },
   { href: "/#redes", label: "Redes" },
   { href: "/#direccion", label: "Dirección" },
@@ -29,6 +32,7 @@ const visitLabel = "Nosotros";
 const catalogs = productCatalogKeys
   .filter(key => key !== "accesorios" && key !== "imprimantes")
   .map(key => ({ href: productCatalogs[key].href, label: productCatalogs[key].title }));
+const iconButton = "grid size-10 place-items-center rounded-md border border-input bg-card text-foreground hover:bg-secondary";
 const desktopLink = "whitespace-nowrap text-xs font-bold text-muted-foreground transition hover:text-link xl:text-sm";
 const mobileLink = "rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary";
 
@@ -187,16 +191,20 @@ export function SiteHeader() {
             href={brand.maps}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 text-xs font-bold text-muted-foreground transition hover:text-foreground"
+            className="hidden items-center gap-2 text-xs font-bold text-muted-foreground transition hover:text-foreground 2xl:inline-flex"
           >
             <MapPin className="size-4 text-ornament" />
             Valdivia
           </a>
+          <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
+          <ConsultCartButton />
           <ThemeToggle />
           <Link href="/#contacto" className="pdh-button-secondary px-4"><AtSign className="size-4" /> Contacto</Link>
         </div>
 
         <div className="flex items-center gap-2 xl:hidden">
+          <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
+          <ConsultCartButton />
           <ThemeToggle />
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger

@@ -50,3 +50,15 @@ export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) 
   const game: AdminBoardGame = { ...withImages(row), version: String(xmin) };
   return { game, error: false };
 }
+
+export type PublicProduct = BoardGame & { category: string; game_system: string | null };
+
+/** One published product for its public page; null when missing or unpublished. */
+export async function getPublicProduct(id: string): Promise<PublicProduct | null> {
+  const { data, error } = await publicDb.from("pdh_products").select(`${columns},category,game_system`)
+    .eq("id", id).eq("status", "published").maybeSingle();
+  if (error) throw new Error("No se pudo cargar el producto.");
+  if (!data) return null;
+  const { images, ...product } = withImages(data as unknown as BoardGameRow & { category: string; game_system: string | null });
+  return { ...(product as Omit<PublicProduct, "images">), images: images.map(image => image.image_url) };
+}

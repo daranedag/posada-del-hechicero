@@ -1,6 +1,40 @@
 import { productCatalogs, stockAvailability, type BoardGame, type ProductCatalogKey } from "./board-games";
 import { magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokemon-singles";
 
+const uuidPattern = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** Lowercase, accent-free text used for slugs and for search. */
+export function normalizeText(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+export function slugify(value: string) {
+  return normalizeText(value).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
+}
+
+/** Readable product URL that still resolves by the stable product UUID. */
+export function productHref(product: { id: string; name: string }) {
+  const slug = slugify(product.name);
+  return `/producto/${slug ? `${slug}-` : ""}${product.id}`;
+}
+
+export function productIdFromParam(param: string) {
+  return uuidPattern.exec(param)?.[1]?.toLowerCase() ?? null;
+}
+
+export function catalogForProduct(category: string, gameSystem: string | null): ProductCatalogKey | null {
+  const match = (Object.keys(productCatalogs) as ProductCatalogKey[]).find(key =>
+    productCatalogs[key].category === category && (productCatalogs[key].gameSystem ?? null) === (gameSystem ?? null));
+  return match ?? null;
+}
+
+/** Every word of the query must appear in the text, ignoring case and accents. */
+export function matchesQuery(text: string, query: string) {
+  const haystack = normalizeText(text);
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every(word => haystack.includes(word));
+}
+
 /** Pesos chilenos con punto de miles y sin decimales (manual de marca, p. 5). */
 export function formatClp(value: number | null) {
   if (value === null || !Number.isFinite(value)) return null;
@@ -30,29 +64,42 @@ const badgeByAvailability = {
 // Preorders lead because they are time-sensitive; sold-out items go last.
 const badgeRank: Record<ShelfBadge, number> = { Preventa: 0, Disponible: 1, "Por encargo": 2, Consultar: 3, Agotado: 4 };
 
+function toShelfItem(catalog: ProductCatalogKey, game: BoardGame): ShelfItem {
+  return {
+    id: `${catalog}-${game.id}`,
+    name: game.name,
+    detail: productCatalogs[catalog].title,
+    price: formatClp(game.price_clp),
+    image: game.images[0] ?? null,
+    href: productHref(game),
+    badge: badgeByAvailability[stockAvailability(game.availability, game.stock)],
+  };
+}
+
+const byBadge = (a: ShelfItem, b: ShelfItem) => badgeRank[a.badge] - badgeRank[b.badge];
+
 export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, limit = 12): ShelfItem[] {
   const perCatalog = (Object.keys(catalogs) as ProductCatalogKey[]).map(catalog => (catalogs[catalog] ?? [])
     .filter(game => game.images.length > 0)
-    .map(game => {
-      const badge = badgeByAvailability[stockAvailability(game.availability, game.stock)];
-      return {
-        id: `${catalog}-${game.id}`,
-        name: game.name,
-        detail: productCatalogs[catalog].title,
-        price: formatClp(game.price_clp),
-        image: game.images[0],
-        href: productCatalogs[catalog].href,
-        badge,
-      } satisfies ShelfItem;
-    })
-    .sort((a, b) => badgeRank[a.badge] - badgeRank[b.badge]));
+    .map(game => toShelfItem(catalog, game))
+    .sort(byBadge));
 
   // Interleave catalogs so one large catalog does not fill the whole shelf.
   const items: ShelfItem[] = [];
   for (let index = 0; items.length < limit && perCatalog.some(list => index < list.length); index++) {
     for (const list of perCatalog) if (index < list.length && items.length < limit) items.push(list[index]);
   }
-  return items.sort((a, b) => badgeRank[a.badge] - badgeRank[b.badge]);
+  return items.sort(byBadge);
+}
+
+/** Products whose name or catalog matches every word of the query; sold-out items last. */
+export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, query: string, limit = 60): ShelfItem[] {
+  return (Object.keys(catalogs) as ProductCatalogKey[])
+    .flatMap(catalog => (catalogs[catalog] ?? [])
+      .filter(game => matchesQuery(`${game.name} ${productCatalogs[catalog].title}`, query))
+      .map(game => toShelfItem(catalog, game)))
+    .sort(byBadge)
+    .slice(0, limit);
 }
 
 export function singleShelfItems(cards: PokemonSingle[], limit = 12): ShelfItem[] {
