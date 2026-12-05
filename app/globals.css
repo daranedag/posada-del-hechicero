@@ -213,6 +213,7 @@
   }
   .pdh-shelf-track { scrollbar-width: thin; scrollbar-color: hsl(var(--borde)) transparent; overscroll-behavior-x: contain; }
   .pdh-announcement-message { display: inline; animation: pdh-fade-in .45s ease-out; }
+  .pdh-mega-menu:focus-visible { outline: none !important; }
   .pdh-mega-menu { transform-origin: var(--transform-origin); transition: opacity .15s, transform .15s; }
   .pdh-mega-menu[data-starting-style], .pdh-mega-menu[data-ending-style] { opacity: 0; transform: translateY(-4px); }
   @keyframes pdh-fade-in { from { opacity: 0; } to { opacity: 1; } }

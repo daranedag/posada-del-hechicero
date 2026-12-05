@@ -178,6 +178,7 @@ export function SiteHeader() {
           </div>
           <DesktopDropdown label={visitLabel} links={visitLinks} />
           <DesktopDropdown label="Singles" links={singlesLinks} prefetch={false} />
+          <Link href="/#calendario" className={desktopLink}>Torneos</Link>
           <Link href="/torneos" className={desktopLink}>Inscribir mazo</Link>
         </nav>
 

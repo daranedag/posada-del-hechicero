@@ -18,13 +18,13 @@ export function TrustStrip() {
     <section aria-label="Por qué comprar en la Posada" className="pdh-container pt-8 sm:pt-10">
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {trust.map(({ icon: Icon, title, body }) => (
-          <li key={title} className="pdh-panel flex items-start gap-3 p-4 sm:p-5">
-            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-ornament">
+          <li key={title} className="pdh-panel flex flex-col items-start gap-2 p-3.5 sm:flex-row sm:gap-3 sm:p-5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-ornament sm:size-10">
               <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold sm:text-base">{title}</span>
-              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground sm:text-sm">{body}</span>
+              <span className="mt-0.5 hidden text-xs leading-5 text-muted-foreground sm:block sm:text-sm">{body}</span>
             </span>
           </li>
         ))}
@@ -38,7 +38,7 @@ function CategoryCard({ tile, featured }: { tile: CategoryTile; featured: boolea
     <>
       {tile.image ? (
         <Image src={tile.image} alt="" fill sizes={featured ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"}
-          className="object-contain p-6 pb-24 opacity-90 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+          className="object-contain p-4 pb-20 opacity-95 sm:pb-24 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
       ) : <span aria-hidden="true" className="pdh-starfield absolute inset-0" />}
       <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand-night via-brand-night/70 to-transparent" />
       <span className="relative z-10 mt-auto flex items-end justify-between gap-3">
@@ -109,7 +109,7 @@ export async function HomeStorefront() {
       {showcase && <CategoryTiles tiles={showcase.categories} />}
       {showcase && <ProductShelf id="destacados" kicker="Recién llegados y preventas" title="Destacados de la tienda"
         description="Preventas, sellado y juegos de mesa disponibles en la Posada."
-        items={showcase.products} viewAll={{ href: "/magic", label: "Ver catálogo" }} />}
+        items={showcase.products} viewAll={{ href: "/#tienda", label: "Ver categorías" }} />}
       <PromoBanners />
       {showcase && <ProductShelf id="singles" kicker="Singles Pokémon" title="Cartas destacadas"
         description="Cartas sueltas en stock, revisadas y listas para tu carpeta o tu mazo."

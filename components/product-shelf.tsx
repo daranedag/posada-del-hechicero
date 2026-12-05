@@ -76,7 +76,7 @@ export function ProductShelf({ id, kicker, title, description, items, viewAll }:
         className="pdh-shelf-track -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-4 sm:mx-0 sm:scroll-px-0 sm:px-0 lg:gap-6">
         {items.map(item => (
           <li key={item.id} className="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23%] xl:w-[18.6%]">
-            <Link href={item.href} className="pdh-panel group flex h-full flex-col overflow-hidden transition hover:-translate-y-1 hover:border-input motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+            <Link href={item.href} className="pdh-panel group flex h-full flex-col overflow-hidden text-foreground transition hover:-translate-y-1 hover:border-input motion-reduce:transition-none motion-reduce:hover:translate-y-0">
               <div className="relative aspect-square bg-secondary">
                 {item.image ? (
                   <Image src={item.image} alt={item.name} fill sizes="(min-width: 1280px) 18vw, (min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw"
