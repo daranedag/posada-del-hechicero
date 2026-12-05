@@ -2,13 +2,40 @@ import Link from "next/link";
 import { ArrowRight, AtSign, Clock3, Globe2, Mail, MapPin } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { brand, brandCopy } from "@/lib/brand";
+import { productCatalogs } from "@/lib/board-games";
+import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
+
+const footerColumns = [
+  {
+    title: "Tienda",
+    links: [
+      { href: productCatalogs["juegos-de-mesa"].href, label: "Juegos de mesa" },
+      { href: productCatalogs.magic.href, label: "Magic: The Gathering" },
+      { href: productCatalogs.pokemon.href, label: "Pokémon TCG" },
+      { href: pokemonSinglesPath, label: "Singles Pokémon" },
+      { href: magicSinglesUrl, label: "Singles Magic (Scry)", external: true },
+      { href: productCatalogs.accesorios.href, label: "Accesorios TCG" },
+      { href: productCatalogs.imprimantes.href, label: "Imprimantes" },
+    ],
+  },
+  {
+    title: "Comunidad",
+    links: [
+      { href: "/#calendario", label: "Calendario de actividades" },
+      { href: "/torneos", label: "Inscribir mazo" },
+      { href: "/#redes", label: "Redes sociales" },
+      { href: "/#horarios", label: "Horarios" },
+      { href: "/#contacto", label: "Contacto" },
+    ],
+  },
+] as const;
 
 export function SiteFooter({ description }: { description: string }) {
   const year = new Intl.DateTimeFormat("es-CL", { year: "numeric", timeZone: "America/Santiago" }).format(new Date());
 
   return (
     <footer className="pdh-site-footer border-t border-border bg-card">
-      <div className="pdh-container grid gap-8 py-12 md:grid-cols-[1fr_1.15fr] md:gap-12">
+      <div className="pdh-container grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_0.8fr_1.1fr] lg:gap-10">
         <div className="min-w-0 max-w-md">
           <Link href="/" className="inline-flex items-center gap-6 text-foreground">
             <BrandMark className="h-24 shrink-0" />
@@ -22,7 +49,21 @@ export function SiteFooter({ description }: { description: string }) {
             Portal de torneos <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
-        <div className="min-w-0 border-t border-border pt-8 md:border-l md:border-t-0 md:pl-10 md:pt-0">
+        {footerColumns.map(column => (
+          <nav key={column.title} aria-label={column.title} className="min-w-0">
+            <div className="pdh-heading-rule"><p className="pdh-kicker">{column.title}</p></div>
+            <ul className="mt-5 grid gap-2.5 text-sm">
+              {column.links.map(link => (
+                <li key={link.href}>
+                  {"external" in link
+                    ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="text-muted-foreground transition hover:text-foreground hover:underline">{link.label}<span className="sr-only"> (abre en otra pestaña)</span></a>
+                    : <Link href={link.href} className="text-muted-foreground transition hover:text-foreground hover:underline">{link.label}</Link>}
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+        <div className="min-w-0">
           <div className="pdh-heading-rule"><p className="pdh-kicker">Encuéntranos</p></div>
           <address className="mt-5 grid gap-4 text-sm not-italic">
             <a href={brand.maps} target="_blank" rel="noreferrer" className="flex items-start gap-3 leading-6 hover:underline">

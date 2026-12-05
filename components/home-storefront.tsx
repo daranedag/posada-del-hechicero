@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, MessageCircle, Store, Swords, Trophy } from "lucide-react";
+import Image from "@/components/site-image";
+import { ProductShelf } from "@/components/product-shelf";
+import { getStoreShowcase } from "@/lib/data/store-showcase";
+import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
+import type { CategoryTile } from "@/lib/store-showcase";
+
+const trust = [
+  { icon: BadgeCheck, title: "Tienda WPN", body: "Eventos oficiales de Magic: The Gathering en Valdivia." },
+  { icon: Trophy, title: "Torneos cada semana", body: "Magic, Pokémon y ligas para todos los niveles." },
+  { icon: Store, title: "Retira en Valdivia", body: "Aníbal Pinto 1843, Local 3." },
+  { icon: MessageCircle, title: "Te asesoramos", body: "Escríbenos por Instagram y te ayudamos a elegir." },
+] as const;
+
+export function TrustStrip() {
+  return (
+    <section aria-label="Por qué comprar en la Posada" className="pdh-container pt-8 sm:pt-10">
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {trust.map(({ icon: Icon, title, body }) => (
+          <li key={title} className="pdh-panel flex items-start gap-3 p-4 sm:p-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-ornament">
+              <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold sm:text-base">{title}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground sm:text-sm">{body}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CategoryCard({ tile, featured }: { tile: CategoryTile; featured: boolean }) {
+  const content = (
+    <>
+      {tile.image ? (
+        <Image src={tile.image} alt="" fill sizes={featured ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"}
+          className="object-contain p-6 pb-24 opacity-90 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+      ) : <span aria-hidden="true" className="pdh-starfield absolute inset-0" />}
+      <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand-night via-brand-night/70 to-transparent" />
+      <span className="relative z-10 mt-auto flex items-end justify-between gap-3">
+        <span className="min-w-0">
+          <span className={`block font-display uppercase leading-tight text-brand-parchment [text-shadow:var(--sombra-texto-afiche)] ${featured ? "text-2xl sm:text-3xl" : "text-base sm:text-lg"}`}>{tile.title}</span>
+          <span className="mt-1 block text-xs leading-5 text-brand-parchment/90 sm:text-sm">{tile.description}</span>
+          {tile.count ? <span className="mt-2 block text-xs font-bold text-brand-gold">{tile.count} productos</span> : null}
+        </span>
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full border border-brand-lavender/70 bg-brand-night/70 text-brand-parchment transition group-hover:bg-brand-purple">
+          {tile.external ? <ArrowUpRight className="size-4" /> : <ArrowRight className="size-4" />}
+        </span>
+      </span>
+    </>
+  );
+  const className = `pdh-art group relative flex min-h-48 flex-col overflow-hidden rounded-xl border border-white/10 p-4 shadow-[var(--sombra-tarjeta)] transition hover:border-brand-lavender/60 sm:p-5 ${featured ? "col-span-2 min-h-56 sm:min-h-64" : ""}`;
+  return tile.external
+    ? <a href={tile.href} target="_blank" rel="noopener noreferrer" className={className}>{content}<span className="sr-only"> (abre en otra pestaña)</span></a>
+    : <Link href={tile.href} className={className}>{content}</Link>;
+}
+
+export function CategoryTiles({ tiles }: { tiles: CategoryTile[] }) {
+  return (
+    <section id="tienda" className="pdh-container scroll-mt-28 py-10 sm:py-14" aria-labelledby="categories-title">
+      <div className="pdh-heading-rule mb-6 max-w-2xl">
+        <p className="pdh-kicker">Tienda de la Posada</p>
+        <h2 id="categories-title" className="mt-3 pdh-display-lg">Explora por categoría</h2>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {tiles.map((tile, index) => <CategoryCard key={tile.key} tile={tile} featured={index === 0 || index === tiles.length - 1} />)}
+      </div>
+    </section>
+  );
+}
+
+export function PromoBanners() {
+  return (
+    <section aria-label="Destacados de la Posada" className="pdh-container grid gap-4 py-6 md:grid-cols-2">
+      <Link href="/#calendario" className="pdh-art pdh-starfield group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-xl border border-white/10 p-6 sm:p-8">
+        <span aria-hidden="true" className="absolute -right-10 -top-10 size-56 rounded-full bg-brand-purple/60 blur-3xl" />
+        <Swords aria-hidden="true" className="absolute right-6 top-6 size-14 text-brand-gold/80" strokeWidth={1.25} />
+        <span className="relative pdh-kicker"><CalendarDays className="size-4" aria-hidden="true" /> Comunidad</span>
+        <span className="relative mt-3 font-display text-2xl uppercase leading-tight [text-shadow:var(--sombra-texto-afiche)] sm:text-3xl">Torneos y ligas cada semana</span>
+        <span className="relative mt-2 max-w-md text-sm leading-6 text-brand-parchment/90">Revisa el calendario, inscribe tu mazo y ven a jugar a la Posada.</span>
+        <span className="relative mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand-lavender group-hover:underline">Ver calendario <ArrowRight className="size-4" aria-hidden="true" /></span>
+      </Link>
+      <a href={magicSinglesUrl} target="_blank" rel="noopener noreferrer" className="pdh-art group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-xl border border-white/10 bg-[var(--marca-morado-sombra)] p-6 sm:p-8">
+        <span aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(226,184,96,.28),transparent_45%),radial-gradient(circle_at_10%_100%,rgba(20,11,46,.9),transparent_60%)]" />
+        <span className="relative pdh-kicker">Singles</span>
+        <span className="relative mt-3 font-display text-2xl uppercase leading-tight [text-shadow:var(--sombra-texto-afiche)] sm:text-3xl">¿Buscas esa carta?</span>
+        <span className="relative mt-2 max-w-md text-sm leading-6 text-brand-parchment/90">Singles de Magic en nuestra tienda de Scry y de Pokémon aquí en la web.</span>
+        <span className="relative mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-brand-lavender">
+          <span className="inline-flex items-center gap-1.5 group-hover:underline">Singles Magic en Scry <ArrowUpRight className="size-4" aria-hidden="true" /></span>
+        </span>
+        <span className="sr-only"> (abre en otra pestaña)</span>
+      </a>
+    </section>
+  );
+}
+
+/** Storefront blocks shown right after the home hero, inspired by leading game stores. */
+export async function HomeStorefront() {
+  let showcase: Awaited<ReturnType<typeof getStoreShowcase>> | null = null;
+  try { showcase = await getStoreShowcase(); } catch { showcase = null; }
+
+  return (
+    <div className="pdh-storefront">
+      <TrustStrip />
+      {showcase && <CategoryTiles tiles={showcase.categories} />}
+      {showcase && <ProductShelf id="destacados" kicker="Recién llegados y preventas" title="Destacados de la tienda"
+        description="Preventas, sellado y juegos de mesa disponibles en la Posada."
+        items={showcase.products} viewAll={{ href: "/magic", label: "Ver catálogo" }} />}
+      <PromoBanners />
+      {showcase && <ProductShelf id="singles" kicker="Singles Pokémon" title="Cartas destacadas"
+        description="Cartas sueltas en stock, revisadas y listas para tu carpeta o tu mazo."
+        items={showcase.singles} viewAll={{ href: pokemonSinglesPath, label: "Ver todas las cartas" }} />}
+    </div>
+  );
+}

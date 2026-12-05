@@ -4,6 +4,7 @@ import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { getInstagramPosts } from "@/lib/data/instagram";
 import { InstagramFeed } from "@/components/instagram-feed";
 import { HeroCarousel } from "@/components/hero-carousel";
+import { HomeStorefront } from "@/components/home-storefront";
 import Image from "@/components/site-image";
 import Link from "next/link";
 import {
@@ -66,9 +67,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   const storeAddress = address && addressItems.find((item) => item.item_type === "address");
 
   const layout: Record<HomeSection, ReactNode> = {
-    hero: activeTemplate === "classic"
-      ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
-      : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />,
+    // The storefront blocks travel with the hero so the admin section order keeps working.
+    hero: <>
+      {activeTemplate === "classic"
+        ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
+        : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />}
+      <HomeStorefront />
+    </>,
     calendar: <CalendarSection month={month} now={now} />,
     social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
     address: <AddressSection section={address} items={addressItems} />,

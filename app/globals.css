@@ -198,6 +198,30 @@
   .pdh-catalog-card .pdh-consult-button svg { display: none; }
 }
 
+@layer components {
+  /* Fondos propios (manual p. 9): cielo noche con estrellas doradas y luz morada. */
+  .pdh-starfield {
+    background-color: var(--marca-noche);
+    background-image:
+      radial-gradient(circle at 78% 18%, rgb(95 57 126 / 85%) 0%, transparent 46%),
+      radial-gradient(circle at 12% 22%, var(--marca-dorado) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 34% 64%, var(--marca-pergamino) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 62% 38%, var(--marca-dorado) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 86% 72%, var(--marca-pergamino) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 48% 12%, var(--marca-pergamino) 0 .8px, transparent 1.4px),
+      radial-gradient(circle at 22% 86%, var(--marca-dorado) 0 .8px, transparent 1.4px);
+  }
+  .pdh-shelf-track { scrollbar-width: thin; scrollbar-color: hsl(var(--borde)) transparent; overscroll-behavior-x: contain; }
+  .pdh-announcement-message { display: inline; animation: pdh-fade-in .45s ease-out; }
+  .pdh-mega-menu { transform-origin: var(--transform-origin); transition: opacity .15s, transform .15s; }
+  .pdh-mega-menu[data-starting-style], .pdh-mega-menu[data-ending-style] { opacity: 0; transform: translateY(-4px); }
+  @keyframes pdh-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .pdh-announcement-message { animation: none; }
+    .pdh-mega-menu { transition: none; }
+  }
+}
+
 @layer utilities {
   .text-balance { text-wrap: balance; }
 }
