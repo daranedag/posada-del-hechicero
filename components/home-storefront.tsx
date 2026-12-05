@@ -191,12 +191,15 @@ export function GoogleReviews() {
             Ver todas las opiniones <ArrowUpRight className="size-4" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span>
           </a>
         </div>
-        <ul className="grid gap-4 md:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {reviews.map(review => (
             <li key={review.author} className="pdh-panel flex flex-col gap-4 p-5 sm:p-6">
               <Quote className="size-7 text-ornament" strokeWidth={1.5} aria-hidden="true" />
               <blockquote className="flex-1 text-sm leading-7 text-foreground">«{review.text}»</blockquote>
-              <p className="border-t border-border pt-4 text-sm font-bold">{review.author} <span className="font-normal text-muted-foreground">· Google</span></p>
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+                <p className="text-sm font-bold">{review.author} <span className="font-normal text-muted-foreground">· Google</span></p>
+                <span className="flex items-center"><Stars rating={5} className="size-3.5" /><span className="sr-only">5 de 5 estrellas</span></span>
+              </div>
             </li>
           ))}
         </ul>
