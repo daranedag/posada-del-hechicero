@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ConsultCartButton } from "@/components/consult-cart";
+import { preorderLinks } from "@/lib/preorders";
 import { accessoryCatalogLinks, productCatalogKeys, productCatalogs } from "@/lib/board-games";
 import { magicSinglesUrl, pokemonSinglesPath, singlesLinks } from "@/lib/pokemon-singles";
 import {
@@ -179,7 +180,7 @@ export function SiteHeader() {
         <nav className="hidden items-center gap-2.5 xl:flex xl:gap-5" aria-label="Navegación principal">
           <div role="group" aria-label="Catálogos" className="flex items-center gap-2.5 border-r border-foreground/20 pr-2.5 xl:gap-5 xl:pr-5">
             <DesktopMegaMenu />
-            <Link href="/preventas" className={desktopLink}>Preventas</Link>
+            <DesktopDropdown label="Preventas" links={preorderLinks} prefetch={false} />
             {catalogs.map(item => <Link key={item.href} href={item.href} className={`hidden 2xl:inline ${desktopLink}`}>{item.label}</Link>)}
           </div>
           <DesktopDropdown label={visitLabel} links={visitLinks} />
@@ -225,7 +226,7 @@ export function SiteHeader() {
                   {catalogs.map(item => (
                     <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={mobileLink}>{item.label}</Link>
                   ))}
-                  <Link href="/preventas" onClick={() => setMenuOpen(false)} className={mobileLink}>Preventas</Link>
+                  <MobileDropdown label="Preventas" links={preorderLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
                   <MobileDropdown label="Accesorios" links={accessoryCatalogLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
                 </div>
                 <MobileDropdown label={visitLabel} links={visitLinks} onNavigate={() => setMenuOpen(false)} />
