@@ -117,6 +117,12 @@
     line-height: 1.5;
   }
 
+  /* Keep the document at the mobile viewport width. Horizontal scrolling belongs
+     to each carousel/table; clip (rather than hidden) preserves sticky elements. */
+  @media (max-width: 639px) {
+    html, body { width: 100%; min-width: 0; max-width: 100%; overflow-x: clip; }
+  }
+
   h1, h2, h3, h4 { font-family: var(--font-texto); font-weight: 700; letter-spacing: 0; }
   h1 { font-size: 2rem; line-height: 1.2; }
   h2 { font-size: 1.5rem; line-height: 1.25; }
@@ -211,7 +217,7 @@
       radial-gradient(circle at 48% 12%, var(--marca-pergamino) 0 .8px, transparent 1.4px),
       radial-gradient(circle at 22% 86%, var(--marca-dorado) 0 .8px, transparent 1.4px);
   }
-  .pdh-shelf-track { scrollbar-width: thin; scrollbar-color: hsl(var(--borde)) transparent; overscroll-behavior-x: contain; }
+  .pdh-shelf-track { position: relative; scrollbar-width: thin; scrollbar-color: hsl(var(--borde)) transparent; overscroll-behavior-x: contain; }
   .pdh-announcement-message { display: inline; animation: pdh-fade-in .45s ease-out; }
   .pdh-mega-menu:focus-visible { outline: none !important; }
   .pdh-mega-menu { transform-origin: var(--transform-origin); transition: opacity .15s, transform .15s; }

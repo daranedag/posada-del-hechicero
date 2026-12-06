@@ -2,7 +2,7 @@ import "server-only";
 import { publicDb } from "@/lib/db/public";
 import { adminDb } from "@/lib/db/admin";
 import { queryDatabase } from "@/lib/db/server";
-import { addDays, expandEvents, monthRange, type CalendarEvent, type EventException } from "./calendar";
+import { addDays, expandEvents, monthRange, occurrenceOn, type CalendarEvent, type EventException } from "./calendar";
 
 const eventColumns = "id,slug,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,status,recurrence_days,recurrence_until,tournament_id,registration_url";
 const exceptionColumns = "event_id,occurrence_date,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,cancelled,deleted";
@@ -33,6 +33,17 @@ export async function getCalendarMonth(month: string, admin = false) {
     if (!data || data.length < 200) break;
   }
   return expandEvents(events, exceptions, from, last);
+}
+
+export async function getPublicEventOccurrence(id: string, date: string) {
+  const { data, error } = await publicDb.from("pdh_events").select(`${eventColumns},updated_at`)
+    .eq("id", id).eq("status", "published").maybeSingle();
+  if (error) throw new Error("No se pudo cargar el evento.");
+  if (!data) return null;
+  const exception = await publicDb.from("pdh_event_exceptions").select(exceptionColumns)
+    .eq("event_id", id).eq("occurrence_date", date).maybeSingle();
+  if (exception.error) throw new Error("No se pudo cargar esta fecha.");
+  return occurrenceOn(data as unknown as CalendarEvent, date, (exception.data as unknown as EventException | null) ?? undefined);
 }
 
 export async function getAdminEvent(id: string) {

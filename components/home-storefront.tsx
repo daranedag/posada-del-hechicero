@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Quote, Star, CalendarDays, Clock3, MessageCircle, Swords, Trophy, Truck } from "lucide-react";
 import Image from "@/components/site-image";
 import { ProductShelf } from "@/components/product-shelf";
+import { ReviewCarousel } from "@/components/review-carousel";
 import { JsonLd } from "@/components/json-ld";
 import { getStoreShowcase, getUpcomingEvents } from "@/lib/data/store-showcase";
 import { eventTime, eventTypeLabels, type EventOccurrence } from "@/lib/events/calendar";
@@ -171,7 +172,7 @@ export function GoogleReviews() {
   const { rating, count, url, reviews, checkedAt } = googleReviews;
   return (
     <section className="pdh-container py-10 sm:py-12" aria-labelledby="reviews-title">
-      <div className="grid gap-6 lg:grid-cols-[0.8fr_2fr] lg:items-stretch">
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:items-stretch">
         <div className="pdh-art pdh-starfield flex flex-col justify-between gap-6 rounded-xl border border-white/10 p-6 sm:p-8">
           <div>
             <p className="pdh-kicker">Lo que dicen los jugadores</p>
@@ -191,18 +192,18 @@ export function GoogleReviews() {
             Ver todas las opiniones <ArrowUpRight className="size-4" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span>
           </a>
         </div>
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ReviewCarousel count={reviews.length}>
           {reviews.map(review => (
-            <li key={review.author} className="pdh-panel flex flex-col gap-4 p-5 sm:p-6">
+            <li key={review.author} className="pdh-panel relative flex w-full min-w-0 shrink-0 snap-start flex-col gap-4 p-5 sm:w-auto sm:p-6">
               <Quote className="size-7 text-ornament" strokeWidth={1.5} aria-hidden="true" />
               <blockquote className="flex-1 text-sm leading-7 text-foreground">«{review.text}»</blockquote>
               <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
                 <p className="text-sm font-bold">{review.author} <span className="font-normal text-muted-foreground">· Google</span></p>
-                <span className="flex items-center"><Stars rating={5} className="size-3.5" /><span className="sr-only">5 de 5 estrellas</span></span>
+                <span role="img" aria-label="5 de 5 estrellas" className="flex shrink-0 items-center"><Stars rating={5} className="size-3.5" /></span>
               </div>
             </li>
           ))}
-        </ul>
+        </ReviewCarousel>
       </div>
     </section>
   );
