@@ -26,6 +26,42 @@ export function addConsultItem(items: ConsultItem[], item: ConsultItem) {
   return items.some(existing => existing.id === item.id) ? items : [...items, item].slice(-consultCartLimit);
 }
 
+export function createConsultCartStorage(load: () => string | null, save: (raw: string) => void) {
+  let cachedRaw: string | null | undefined;
+  let items: ConsultItem[] = [];
+  let memoryOnly = false;
+
+  function read() {
+    if (!memoryOnly) {
+      try {
+        const raw = load();
+        if (raw !== cachedRaw) {
+          cachedRaw = raw;
+          items = parseConsultItems(raw);
+        }
+      } catch {
+        memoryOnly = true;
+      }
+    }
+    return items;
+  }
+
+  function update(change: (current: ConsultItem[]) => ConsultItem[]) {
+    items = change(read());
+    if (!memoryOnly) {
+      try {
+        const raw = JSON.stringify(items);
+        save(raw);
+        cachedRaw = raw;
+      } catch {
+        memoryOnly = true;
+      }
+    }
+  }
+
+  return { read, update };
+}
+
 export function consultMessage(items: ConsultItem[]) {
   if (items.length === 0) return "";
   const lines = items.map(item => `• ${item.name} (${item.kind}${item.price ? `, ${item.price}` : ""})`);

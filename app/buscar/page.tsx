@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { ShelfCard } from "@/components/product-shelf";
-import type { BoardGame, ProductCatalogKey } from "@/lib/board-games";
 import { productCatalogKeys } from "@/lib/board-games";
 import { getBoardGames } from "@/lib/data/board-games";
-import { getPokemonSingles } from "@/lib/data/pokemon-singles";
-import { magicSinglesUrl, parseCardFilters, pokemonSinglesPath } from "@/lib/pokemon-singles";
-import { productSearchItems, singleShelfItems } from "@/lib/store-showcase";
+import { searchPokemonSingles } from "@/lib/data/pokemon-singles";
+import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
+import { productSearchItems, searchWords, singleShelfItem } from "@/lib/store-showcase";
 
 export const metadata: Metadata = {
   title: "Buscar",
@@ -17,29 +16,64 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const gridSizes = "(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw";
+const pageSize = 24;
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
-  const { q } = await searchParams;
-  const query = (typeof q === "string" ? q : "").trim().slice(0, 80);
+type ResultGroup = "productos" | "cartas";
+type SearchParams = Partial<Record<"q" | ResultGroup, string | string[]>>;
 
-  let products: ReturnType<typeof productSearchItems> = [];
-  let singles: ReturnType<typeof singleShelfItems> = [];
-  let failed = false;
-  if (query.length >= 2) {
-    const [catalogResults, singlesResult] = await Promise.all([
-      Promise.all(productCatalogKeys.map(async catalog => {
-        const result = await getBoardGames(catalog);
-        if (result.error) failed = true;
-        return [catalog, result.games] as const;
-      })),
-      getPokemonSingles(parseCardFilters({ q: query, stock: "1" })),
-    ]);
-    if (singlesResult.error) failed = true;
-    const catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>> = Object.fromEntries(catalogResults);
-    products = productSearchItems(catalogs, query);
-    singles = singleShelfItems(singlesResult.cards, 24);
+function pageNumber(value: string | string[] | undefined) {
+  const page = typeof value === "string" ? Number(value) : 1;
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+function ResultPagination({ query, pages, group, total }: {
+  query: string;
+  pages: Record<ResultGroup, number>;
+  group: ResultGroup;
+  total: number;
+}) {
+  const page = pages[group];
+  const lastPage = Math.ceil(total / pageSize);
+  if (lastPage <= 1) return null;
+
+  function href(target: number) {
+    const next = { ...pages, [group]: target };
+    const params = new URLSearchParams({ q: query });
+    if (next.productos > 1) params.set("productos", String(next.productos));
+    if (next.cartas > 1) params.set("cartas", String(next.cartas));
+    return `/buscar?${params}#resultados-${group}`;
   }
-  const total = products.length + singles.length;
+
+  return (
+    <nav aria-label={`Páginas de ${group}`} className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      {page > 1 && <Link href={href(page - 1)} prefetch={false} className="pdh-button-secondary"><ChevronLeft className="size-4" aria-hidden="true" /> Anterior</Link>}
+      <span className="text-sm font-semibold">Página {page} de {lastPage}</span>
+      {page < lastPage && <Link href={href(page + 1)} prefetch={false} className="pdh-button-secondary">Siguiente <ChevronRight className="size-4" aria-hidden="true" /></Link>}
+    </nav>
+  );
+}
+
+export default async function SearchPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const { q, productos, cartas } = await searchParams;
+  const query = (typeof q === "string" ? q : "").trim().slice(0, 80);
+  const words = searchWords(query);
+  const shouldSearch = query.length >= 2 && words.length > 0;
+
+  const [catalogResults, singlesResult] = shouldSearch ? await Promise.all([
+    Promise.all(productCatalogKeys.map(async catalog => [catalog, await getBoardGames(catalog)] as const)),
+    searchPokemonSingles(words, pageNumber(cartas), pageSize),
+  ]) : [[], null] as const;
+  const catalogs = Object.fromEntries(catalogResults.map(([catalog, result]) => [catalog, result.games]));
+  const products = productSearchItems(catalogs, words);
+  const pages = {
+    productos: Math.min(pageNumber(productos), Math.max(1, Math.ceil(products.length / pageSize))),
+    cartas: singlesResult?.page ?? 1,
+  };
+  const productOffset = (pages.productos - 1) * pageSize;
+  const visibleProducts = products.slice(productOffset, productOffset + pageSize);
+  const singles = singlesResult?.cards.map(singleShelfItem) ?? [];
+  const total = products.length + (singlesResult?.total ?? 0);
+  const failed = catalogResults.some(([, result]) => result.error) || singlesResult?.error;
 
   return (
     <section className="pdh-container py-10 sm:py-14" aria-labelledby="search-title">
@@ -56,32 +90,35 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <button type="submit" className="pdh-button-primary">Buscar</button>
       </form>
 
-      {query.length >= 2 && (
+      {shouldSearch && (
         <p role="status" className="mt-6 text-sm text-muted-foreground">
-          {total === 0 ? `No encontramos resultados para «${query}».` : `${total} ${total === 1 ? "resultado" : "resultados"} para «${query}».`}
-          {failed && " Parte del catálogo no se pudo cargar; inténtalo nuevamente en un momento."}
+          {failed && total === 0 ? "No pudimos completar la búsqueda. Inténtalo nuevamente en un momento."
+            : total === 0 ? `No encontramos resultados para «${query}».`
+              : `${total} ${total === 1 ? "resultado" : "resultados"} para «${query}».${failed ? " Parte del catálogo no se pudo cargar." : ""}`}
         </p>
       )}
 
-      {products.length > 0 && (
-        <section aria-labelledby="resultados-productos" className="mt-8">
-          <h2 id="resultados-productos" className="text-xl">Productos</h2>
+      {visibleProducts.length > 0 && (
+        <section id="resultados-productos" aria-labelledby="productos-titulo" className="mt-8 scroll-mt-28">
+          <h2 id="productos-titulo" className="text-xl">Productos ({products.length})</h2>
           <ul className="pdh-catalog-grid mt-4">
-            {products.map(item => <li key={item.id} className="min-w-0"><ShelfCard item={item} sizes={gridSizes} /></li>)}
+            {visibleProducts.map(item => <li key={item.id} className="min-w-0"><ShelfCard item={item} sizes={gridSizes} /></li>)}
           </ul>
+          <ResultPagination query={query} pages={pages} group="productos" total={products.length} />
         </section>
       )}
 
-      {singles.length > 0 && (
-        <section aria-labelledby="resultados-singles" className="mt-10">
-          <h2 id="resultados-singles" className="text-xl">Singles Pokémon</h2>
+      {singlesResult && singles.length > 0 && (
+        <section id="resultados-cartas" aria-labelledby="cartas-titulo" className="mt-10 scroll-mt-28">
+          <h2 id="cartas-titulo" className="text-xl">Singles Pokémon ({singlesResult.total})</h2>
           <ul className="pdh-catalog-grid mt-4">
             {singles.map(item => <li key={item.id} className="min-w-0"><ShelfCard item={item} sizes={gridSizes} /></li>)}
           </ul>
+          <ResultPagination query={query} pages={pages} group="cartas" total={singlesResult.total} />
         </section>
       )}
 
-      {query.length >= 2 && (
+      {shouldSearch && (
         <div className="pdh-panel mt-10 grid gap-3 p-5 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
           <p className="text-muted-foreground">¿Buscas una carta de Magic? Nuestro inventario de singles está en Scry. ¿No encuentras algo? Escríbenos y lo buscamos.</p>
           <div className="flex flex-wrap gap-2">

@@ -26,6 +26,10 @@ export function normalizeText(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+export function searchWords(query: string) {
+  return normalizeText(query).split(/\s+/).filter(Boolean);
+}
+
 export function slugify(value: string) {
   return normalizeText(value).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
 }
@@ -47,9 +51,8 @@ export function catalogForProduct(category: string, gameSystem: string | null): 
 }
 
 /** Every word of the query must appear in the text, ignoring case and accents. */
-export function matchesQuery(text: string, query: string) {
+export function matchesQuery(text: string, words: string[]) {
   const haystack = normalizeText(text);
-  const words = normalizeText(query).split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every(word => haystack.includes(word));
 }
 
@@ -127,17 +130,16 @@ export function preorderGroups(catalogs: Partial<Record<ProductCatalogKey, Board
 }
 
 /** Products whose name or catalog matches every word of the query; sold-out items last. */
-export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, query: string, limit = 60): ShelfItem[] {
+export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, words: string[]): ShelfItem[] {
   return (Object.keys(catalogs) as ProductCatalogKey[])
     .flatMap(catalog => (catalogs[catalog] ?? [])
-      .filter(game => matchesQuery(`${game.name} ${productCatalogs[catalog].title}`, query))
+      .filter(game => matchesQuery(`${game.name} ${productCatalogs[catalog].title}`, words))
       .map(game => toShelfItem(catalog, game)))
-    .sort(byBadge)
-    .slice(0, limit);
+    .sort(byBadge);
 }
 
-export function singleShelfItems(cards: PokemonSingle[], limit = 12): ShelfItem[] {
-  return cards.filter(card => card.image_url && card.stock > 0).slice(0, limit).map(card => ({
+export function singleShelfItem(card: PokemonSingle): ShelfItem {
+  return {
     id: `pokemon-single-${card.id}`,
     name: card.name,
     detail: [card.set_name, card.collector_number && `#${card.collector_number}`].filter(Boolean).join(" · "),
@@ -146,7 +148,11 @@ export function singleShelfItems(cards: PokemonSingle[], limit = 12): ShelfItem[
     href: `${pokemonSinglesPath}?q=${encodeURIComponent(card.name)}`,
     badge: "Disponible",
     recent: false,
-  }));
+  };
+}
+
+export function singleShelfItems(cards: PokemonSingle[], limit = 12): ShelfItem[] {
+  return cards.filter(card => card.image_url && card.stock > 0).slice(0, limit).map(singleShelfItem);
 }
 
 export interface CategoryTile {

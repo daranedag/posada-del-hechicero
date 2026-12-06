@@ -4,44 +4,44 @@ import { Check, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { addConsultItem, consultMessage, parseConsultItems, type ConsultItem } from "@/lib/consult-cart";
+import { addConsultItem, consultMessage, createConsultCartStorage, type ConsultItem } from "@/lib/consult-cart";
 
 const storageKey = "pdh-consulta";
 const listeners = new Set<() => void>();
-let cachedRaw: string | null | undefined;
-let cachedItems: ConsultItem[] = [];
 const emptyItems: ConsultItem[] = [];
+const storage = createConsultCartStorage(
+  () => window.localStorage.getItem(storageKey),
+  raw => window.localStorage.setItem(storageKey, raw),
+);
 
-function read(): ConsultItem[] {
-  let raw: string | null = null;
-  try { raw = window.localStorage.getItem(storageKey); } catch { raw = null; }
-  if (raw !== cachedRaw) { cachedRaw = raw; cachedItems = parseConsultItems(raw); }
-  return cachedItems;
-}
-
-function write(items: ConsultItem[]) {
-  try { window.localStorage.setItem(storageKey, JSON.stringify(items)); } catch { /* Private mode: keep working in memory. */ }
-  cachedRaw = JSON.stringify(items);
-  cachedItems = items;
+function updateItems(change: (current: ConsultItem[]) => ConsultItem[]) {
+  storage.update(change);
   listeners.forEach(listener => listener());
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => { if (event.key === storageKey) listener(); };
+  const onStorage = (event: StorageEvent) => { if (event.key === storageKey || event.key === null) listener(); };
   window.addEventListener("storage", onStorage);
   return () => { listeners.delete(listener); window.removeEventListener("storage", onStorage); };
 }
 
 function useConsultItems() {
-  return useSyncExternalStore(subscribe, read, () => emptyItems);
+  return useSyncExternalStore(subscribe, storage.read, () => emptyItems);
 }
 
 export function AddToConsultButton({ item, className = "" }: { item: ConsultItem; className?: string }) {
   const items = useConsultItems();
   const added = items.some(existing => existing.id === item.id);
+
+  function toggleItem() {
+    updateItems(current => current.some(existing => existing.id === item.id)
+      ? current.filter(existing => existing.id !== item.id)
+      : addConsultItem(current, item));
+  }
+
   return (
-    <button type="button" aria-pressed={added} onClick={() => write(added ? items.filter(existing => existing.id !== item.id) : addConsultItem(items, item))}
+    <button type="button" aria-pressed={added} onClick={toggleItem}
       className={`pdh-button-secondary ${className}`}>
       {added ? <Check className="size-4 shrink-0" aria-hidden="true" /> : <Plus className="size-4 shrink-0" aria-hidden="true" />}
       {added ? "En tu lista de consulta" : "Agregar a mi consulta"}
@@ -53,6 +53,7 @@ export function ConsultCartButton() {
   const items = useConsultItems();
   const [open, setOpen] = useState(false);
   const count = items.length;
+  const message = consultMessage(items);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -77,15 +78,15 @@ export function ConsultCartButton() {
                     <span className="block break-words text-sm font-bold">{item.name}</span>
                     <span className="block text-xs text-muted-foreground">{item.kind}{item.price ? ` · ${item.price}` : ""}</span>
                   </span>
-                  <button type="button" aria-label={`Quitar ${item.name} de la consulta`} onClick={() => write(items.filter(existing => existing.id !== item.id))}
+                  <button type="button" aria-label={`Quitar ${item.name} de la consulta`} onClick={() => updateItems(current => current.filter(existing => existing.id !== item.id))}
                     className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground">
                     <Trash2 className="size-4" aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
-            <InstagramMessageButton label="Enviar consulta por Instagram" message={consultMessage(items)} />
-            <button type="button" className="text-sm font-bold text-link hover:underline" onClick={() => write([])}>Vaciar lista</button>
+            <InstagramMessageButton key={message} label="Enviar consulta por Instagram" message={message} />
+            <button type="button" className="text-sm font-bold text-link hover:underline" onClick={() => updateItems(() => [])}>Vaciar lista</button>
           </div>
         )}
       </SheetContent>

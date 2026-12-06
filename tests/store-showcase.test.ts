@@ -3,8 +3,8 @@ import test from "node:test";
 import type { BoardGame } from "../lib/board-games";
 import type { PokemonSingle } from "../lib/pokemon-singles";
 import { filterBoardGames } from "../lib/board-games";
-import { addConsultItem, consultMessage, parseConsultItems } from "../lib/consult-cart";
-import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, recentBatch, productShelfItems, singleShelfItems, slugify } from "../lib/store-showcase";
+import { addConsultItem, consultMessage, createConsultCartStorage, parseConsultItems } from "../lib/consult-cart";
+import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, recentBatch, productShelfItems, searchWords, singleShelfItem, singleShelfItems, slugify } from "../lib/store-showcase";
 
 const game = (id: string, overrides: Partial<BoardGame> = {}): BoardGame => ({
   id, name: `Juego ${id}`, players: null, duration: null, recommended_age: null, description: "",
@@ -72,12 +72,22 @@ test("cada producto se asocia a su catálogo", () => {
 });
 
 test("la búsqueda ignora tildes y mayúsculas y exige todas las palabras", () => {
-  assert.ok(matchesQuery("Pokémon Combina y Combate", "pokemon combate"));
-  assert.ok(!matchesQuery("Pokémon Combina y Combate", "pokemon catan"));
-  assert.ok(!matchesQuery("Catan", "   "));
-  const results = productSearchItems({ "juegos-de-mesa": [game("a", { name: "Catán", images: [] }), game("b", { name: "Carcassonne" })] }, "catan");
+  assert.ok(matchesQuery("Pokémon Combina y Combate", searchWords("combate POKEMON")));
+  assert.ok(!matchesQuery("Pokémon Combina y Combate", searchWords("pokemon catan")));
+  assert.ok(!matchesQuery("Catan", searchWords("   ")));
+  const results = productSearchItems({ "juegos-de-mesa": [game("a", { name: "Catán", images: [] }), game("b", { name: "Carcassonne" })] }, searchWords("catan"));
   assert.deepEqual(results.map(item => item.name), ["Catán"]);
   assert.equal(results[0].image, null);
+});
+
+test("la búsqueda devuelve todas las coincidencias para paginar y admite cartas sin foto", () => {
+  const games = Array.from({ length: 65 }, (_, index) => game(String(index + 1)));
+  const results = productSearchItems({ "juegos-de-mesa": games }, searchWords("juegos de mesa"));
+  assert.equal(results.length, 65);
+  assert.equal(results.at(-1)?.id, "juegos-de-mesa-65");
+  const result = singleShelfItem(card("1", { name: "Energía Agua Básica", image_url: null }));
+  assert.equal(result.name, "Energía Agua Básica");
+  assert.equal(result.image, null);
 });
 
 test("la lista de consulta no duplica productos y arma el mensaje", () => {
@@ -87,6 +97,20 @@ test("la lista de consulta no duplica productos y arma el mensaje", () => {
   assert.match(consultMessage(items), /• Catan \(Juegos de mesa, \$36\.000\)/);
   assert.deepEqual(parseConsultItems("no es json"), []);
   assert.deepEqual(parseConsultItems(JSON.stringify([{ id: 1 }, item])), [item]);
+});
+
+test("la lista de consulta mantiene y permite editar selecciones cuando localStorage falla", () => {
+  const item = { id: "1", name: "Catan", kind: "Juegos de mesa", price: null };
+  const blocked = () => { throw new Error("Storage unavailable"); };
+
+  for (const load of [blocked, () => "[]"]) {
+    const storage = createConsultCartStorage(load, blocked);
+    storage.update(items => addConsultItem(items, item));
+    assert.deepEqual(storage.read(), [item]);
+    assert.strictEqual(storage.read(), storage.read());
+    storage.update(() => []);
+    assert.deepEqual(storage.read(), []);
+  }
 });
 
 test("las preventas se agrupan por catálogo y excluyen otros estados", () => {
