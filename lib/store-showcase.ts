@@ -86,7 +86,23 @@ const badgeByAvailability = {
 // Preorders lead because they are time-sensitive; sold-out items go last.
 const badgeRank: Record<ShelfBadge, number> = { Preventa: 0, Disponible: 1, "Por encargo": 2, Consultar: 3, Agotado: 4 };
 
-function toShelfItem(catalog: ProductCatalogKey, game: BoardGame): ShelfItem {
+export type ShowcaseProduct = Pick<BoardGame, "id" | "name" | "price_clp" | "stock" | "availability" | "images" | "recent">;
+export type ShowcaseRow = Omit<ShowcaseProduct, "images" | "recent"> & { category: string; game_system: string | null; image_url: string | null };
+
+/** Keep the catalog ordering and the first available image from the narrow storefront query. */
+export function groupShowcaseProducts(rows: ShowcaseRow[], recent: ReadonlySet<string>) {
+  const keys = Object.keys(productCatalogs) as ProductCatalogKey[];
+  const catalogs: Record<ProductCatalogKey, ShowcaseProduct[]> = { "juegos-de-mesa": [], magic: [], pokemon: [], accesorios: [], imprimantes: [] };
+  for (const row of rows) {
+    const key = keys.find(catalog => productCatalogs[catalog].category === row.category && (!productCatalogs[catalog].gameSystem || productCatalogs[catalog].gameSystem === row.game_system));
+    if (!key) continue;
+    const { id, name, price_clp, stock, availability, image_url } = row;
+    catalogs[key].push({ id, name, price_clp, stock, availability, images: image_url ? [image_url] : [], recent: recent.has(id) });
+  }
+  return catalogs;
+}
+
+function toShelfItem(catalog: ProductCatalogKey, game: ShowcaseProduct): ShelfItem {
   return {
     id: `${catalog}-${game.id}`,
     name: game.name,
@@ -102,7 +118,7 @@ function toShelfItem(catalog: ProductCatalogKey, game: BoardGame): ShelfItem {
 // Newly added first, then by availability.
 const byBadge = (a: ShelfItem, b: ShelfItem) => Number(b.recent) - Number(a.recent) || badgeRank[a.badge] - badgeRank[b.badge];
 
-export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, limit = 12): ShelfItem[] {
+export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, ShowcaseProduct[]>>, limit = 12): ShelfItem[] {
   const perCatalog = (Object.keys(catalogs) as ProductCatalogKey[]).map(catalog => (catalogs[catalog] ?? [])
     .filter(game => game.images.length > 0)
     .map(game => toShelfItem(catalog, game))
@@ -165,7 +181,7 @@ export interface CategoryTile {
   count: number | null;
 }
 
-export function categoryTiles(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>, singles: PokemonSingle[]): CategoryTile[] {
+export function categoryTiles(catalogs: Partial<Record<ProductCatalogKey, ShowcaseProduct[]>>, singles: PokemonSingle[]): CategoryTile[] {
   const cover = (catalog: ProductCatalogKey) => catalogs[catalog]?.find(game => game.images.length)?.images[0] ?? null;
   const count = (catalog: ProductCatalogKey) => catalogs[catalog]?.length ?? null;
   return [

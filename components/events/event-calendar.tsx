@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Repeat2 } from "lucide-react";
 import { addDays, chileDate, dayLabel, eventTime, eventTypeLabels, monthRange, occurrenceStatus, shiftMonth, validMonth, type EventOccurrence } from "@/lib/events/calendar";
 import { InstagramConsult } from "./instagram-consult";
+import { AddToCalendar } from "./add-to-calendar";
+import { canAddToCalendar } from "@/lib/events/calendar-export";
 
 export function EventCalendar({ month, events, initialNow, admin = false }: { month: string; events: EventOccurrence[]; initialNow: number; admin?: boolean }) {
   const [now, setNow] = useState(initialNow);
@@ -68,7 +70,7 @@ export function EventCalendar({ month, events, initialNow, admin = false }: { mo
           <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-muted-foreground">{event.description}</p>
           <div className="my-5 grid gap-2 text-sm"><p className="flex items-center gap-2"><Clock3 className="size-4 shrink-0 text-ornament" />{eventTime(event.starts_at)}{event.ends_at ? `–${eventTime(event.ends_at)}${chileDate(event.ends_at) !== event.occurrence_date ? " (día siguiente)" : ""}` : " · Término por confirmar"}</p><p className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-ornament" />{event.location}</p></div>
           {event.tournament_id && event.registration_url && !event.cancelled && event.status !== "draft" && <Link href={event.registration_url} className="pdh-button-primary mb-3">Inscribirme</Link>}
-          {admin ? <div className="flex flex-wrap gap-2"><Link href={`/admin/eventos/${event.id}?fecha=${event.occurrence_date}`} className="pdh-button-primary">Editar / cancelar</Link><Link href={`/admin/eventos/nuevo?duplicar=${event.id}&fecha=${event.occurrence_date}`} className="pdh-button-secondary">Duplicar</Link>{event.tournament_id && <Link href={`/admin/torneos/${event.tournament_id}`} className="pdh-button-secondary">Administrar torneo</Link>}</div> : !event.cancelled && <InstagramConsult title={event.title} date={event.occurrence_date} startsAt={event.starts_at} />}
+          {admin ? <div className="flex flex-wrap gap-2"><Link href={`/admin/eventos/${event.id}?fecha=${event.occurrence_date}`} className="pdh-button-primary">Editar / cancelar</Link><Link href={`/admin/eventos/nuevo?duplicar=${event.id}&fecha=${event.occurrence_date}`} className="pdh-button-secondary">Duplicar</Link>{event.tournament_id && <Link href={`/admin/torneos/${event.tournament_id}`} className="pdh-button-secondary">Administrar torneo</Link>}</div> : !event.cancelled && <div className="grid gap-3"><InstagramConsult title={event.title} date={event.occurrence_date} startsAt={event.starts_at} />{canAddToCalendar(event, now) && <AddToCalendar event={event} />}</div>}
         </div>
         {event.image_url && <div className="relative order-first min-h-52 md:order-last md:w-72"><Image src={event.image_url} alt={event.title} fill sizes="(max-width: 768px) 100vw, 288px" className="object-cover" /></div>}
       </article>)}

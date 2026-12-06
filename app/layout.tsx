@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ThemeInitializer />
         <AnnouncementBar />
         <SiteHeader />
-        <main className="flex-1">{children}</main>
+        <main className="w-full min-w-0 max-w-full flex-1">{children}</main>
         <SiteFooter description={footerDescription} />
         <FloatingContact />
         <JsonLd data={storeJsonLd()} />

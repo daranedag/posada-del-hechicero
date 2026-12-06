@@ -7,7 +7,7 @@ import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { SiteTemplateEditor } from "@/components/site-template-editor";
 import { requireAdmin } from "@/lib/auth/admin";
-import { FOOTER_DESCRIPTION_MAX_LENGTH, getSiteAppearance } from "@/lib/data/site-appearance";
+import { FOOTER_DESCRIPTION_MAX_LENGTH, readSiteAppearance } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS, type SiteItem, type SiteMedia, type SiteSection } from "@/lib/data/site-content";
 import { adminDb } from "@/lib/db/admin";
 import { HERO_MODES } from "@/lib/site-appearance";
@@ -54,7 +54,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
       .in("section_key", [...SITE_SECTION_KEYS]).order("sort_order", { ascending: true }),
     adminDb.from("pdh_site_media").select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible")
       .in("section_key", [...SITE_SECTION_KEYS]).order("sort_order").order("created_at").order("id"),
-    getSiteAppearance(),
+    readSiteAppearance(),
   ]);
   const sections = (sectionsData ?? []) as unknown as SiteSection[];
   const items = (itemsData ?? []) as unknown as SiteItem[];

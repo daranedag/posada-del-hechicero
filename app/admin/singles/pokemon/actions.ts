@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/admin";
 import { getAdminPokemonSingle } from "@/lib/data/pokemon-singles";
+import { publicCacheTags } from "@/lib/data/public-cache";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { adminPokemonSinglesPath, pokemonCardDeleteSchema, pokemonCardSchema, pokemonSinglesPath } from "@/lib/pokemon-singles";
@@ -40,6 +41,8 @@ export async function savePokemonCardAction(_previous: PokemonCardFormState, for
   const { data, error } = await (id ? table.update(values).eq("id", id).eq("xmin", version) : table.insert([values])).select("id").maybeSingle();
   if (error) return { message: "No pudimos guardar la carta. Inténtalo nuevamente." };
   if (!data) return { message: conflict };
+  updateTag(publicCacheTags.singles);
+  revalidatePath("/");
   revalidatePath(pokemonSinglesPath);
   revalidatePath(adminPokemonSinglesPath);
   redirect(`${adminPokemonSinglesPath}?resultado=guardado&editar=${data.id}`);
@@ -53,6 +56,8 @@ export async function deletePokemonCardAction(_previous: PokemonCardFormState, f
   const { data, error } = await adminDb.from("pdh_pokemon_singles").delete().eq("id", id).eq("xmin", version).select("id").maybeSingle();
   if (error) return { message: "No pudimos eliminar la carta. Inténtalo nuevamente." };
   if (!data) return { message: conflict };
+  updateTag(publicCacheTags.singles);
+  revalidatePath("/");
   revalidatePath(pokemonSinglesPath);
   revalidatePath(adminPokemonSinglesPath);
   redirect(`${adminPokemonSinglesPath}?resultado=eliminado`);
