@@ -1,6 +1,8 @@
 import { brand } from "@/lib/brand";
 import { contactDescription } from "@/lib/contact";
 import { publicDb } from "@/lib/db/public";
+import { unstable_cache } from "next/cache";
+import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
 
 export const SITE_SECTION_KEYS = [
   "hero",
@@ -169,7 +171,7 @@ export const defaultHomeContent: HomeContent = {
   ],
 };
 
-export async function getHomeContent(): Promise<HomeContent> {
+async function readHomeContent(): Promise<HomeContent> {
   const [sectionsResult, itemsResult, mediaResult] = await Promise.all([
     publicDb
       .from("pdh_site_sections")
@@ -194,7 +196,7 @@ export async function getHomeContent(): Promise<HomeContent> {
       items: itemsResult.error?.message,
       media: mediaResult.error?.message,
     });
-    return defaultHomeContent;
+    throw new Error("Contenido de portada no disponible.");
   }
 
   return {
@@ -202,4 +204,11 @@ export async function getHomeContent(): Promise<HomeContent> {
     items: (itemsResult.data ?? []) as unknown as SiteItem[],
     media: (mediaResult.data ?? []) as unknown as SiteMedia[],
   };
+}
+
+const cachedHomeContent = unstable_cache(readHomeContent, publicCacheKey("home"), { tags: [publicCacheTags.home], revalidate: 300 });
+
+export async function getHomeContent(): Promise<HomeContent> {
+  try { return await cachedHomeContent(); }
+  catch { return defaultHomeContent; }
 }

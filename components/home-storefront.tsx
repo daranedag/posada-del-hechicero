@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Quote, Star, CalendarDays, Clock3, MessageCircle, Swords, Trophy, Truck } from "lucide-react";
 import Image from "@/components/site-image";
 import { ProductShelf } from "@/components/product-shelf";
 import { ReviewCarousel } from "@/components/review-carousel";
+import { SectionLoadingSkeleton } from "@/components/loading-skeletons";
 import { JsonLd } from "@/components/json-ld";
 import { getStoreShowcase, getUpcomingEvents } from "@/lib/data/store-showcase";
 import { eventTime, eventTypeLabels, type EventOccurrence } from "@/lib/events/calendar";
@@ -210,25 +212,44 @@ export function GoogleReviews() {
 }
 
 /** Storefront blocks shown right after the home hero, inspired by leading game stores. */
-export async function HomeStorefront() {
-  const [showcase, events] = await Promise.all([
-    getStoreShowcase().catch(() => null),
-    getUpcomingEvents().catch(() => [] as EventOccurrence[]),
-  ]);
+type ShowcasePromise = Promise<Awaited<ReturnType<typeof getStoreShowcase>> | null>;
+
+async function UpcomingEventsBlock({ events }: { events: Promise<EventOccurrence[]> }) {
+  return <UpcomingEvents events={await events} />;
+}
+
+async function CatalogBlocks({ snapshot }: { snapshot: ShowcasePromise }) {
+  const showcase = await snapshot;
+  if (!showcase) return null;
+  return <>
+    <CategoryTiles tiles={showcase.categories} />
+    <ProductShelf id="destacados" kicker="Recién llegados y preventas" title="Destacados de la tienda"
+      description="Preventas, sellado y juegos de mesa disponibles en la Posada."
+      items={showcase.products} viewAll={{ href: "/#tienda", label: "Ver categorías" }} />
+  </>;
+}
+
+async function SinglesBlock({ snapshot }: { snapshot: ShowcasePromise }) {
+  const showcase = await snapshot;
+  if (!showcase) return null;
+  return <ProductShelf id="singles" kicker="Singles Pokémon" title="Cartas destacadas"
+    description="Cartas sueltas en stock, revisadas y listas para tu carpeta o tu mazo."
+    items={showcase.singles} viewAll={{ href: pokemonSinglesPath, label: "Ver todas las cartas" }} />;
+}
+
+export function HomeStorefront() {
+  // The two independent requests start together; slow catalog data never blocks the other sections.
+  const showcase = getStoreShowcase().catch(() => null);
+  const events = getUpcomingEvents().catch(() => [] as EventOccurrence[]);
 
   return (
     <div className="pdh-storefront">
       <TrustStrip />
-      <UpcomingEvents events={events} />
-      {showcase && <CategoryTiles tiles={showcase.categories} />}
-      {showcase && <ProductShelf id="destacados" kicker="Recién llegados y preventas" title="Destacados de la tienda"
-        description="Preventas, sellado y juegos de mesa disponibles en la Posada."
-        items={showcase.products} viewAll={{ href: "/#tienda", label: "Ver categorías" }} />}
+      <Suspense fallback={<SectionLoadingSkeleton kind="events" id="proximos-torneos" />}><UpcomingEventsBlock events={events} /></Suspense>
+      <Suspense fallback={<SectionLoadingSkeleton kind="catalog" id="tienda" />}><CatalogBlocks snapshot={showcase} /></Suspense>
       <PromoBanners />
       <GoogleReviews />
-      {showcase && <ProductShelf id="singles" kicker="Singles Pokémon" title="Cartas destacadas"
-        description="Cartas sueltas en stock, revisadas y listas para tu carpeta o tu mazo."
-        items={showcase.singles} viewAll={{ href: pokemonSinglesPath, label: "Ver todas las cartas" }} />}
+      <Suspense fallback={<SectionLoadingSkeleton kind="singles" id="singles" />}><SinglesBlock snapshot={showcase} /></Suspense>
     </div>
   );
 }

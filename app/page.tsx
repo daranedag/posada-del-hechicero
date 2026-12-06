@@ -18,7 +18,8 @@ import {
   MessageCircle,
   Sparkles,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, Suspense, type ReactNode } from "react";
+import { PageLoadingSkeleton, SectionLoadingSkeleton } from "@/components/loading-skeletons";
 import { ContactForm } from "@/components/contact-form";
 import { EventCalendar } from "@/components/events/event-calendar";
 import { chileDate, validMonth, type EventOccurrence } from "@/lib/events/calendar";
@@ -33,8 +34,6 @@ import {
   type SiteSectionKey,
 } from "@/lib/data/site-content";
 
-export const dynamic = "force-dynamic";
-
 function externalProps(href: string | null) {
   return href ? { href, target: "_blank" as const, rel: "noreferrer" } : { href: "#contacto" };
 }
@@ -46,7 +45,11 @@ function iconForSocial(item: Pick<SiteItem, "title" | "href">) {
   return Globe2;
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ mes?: string | string[] }> }) {
+export default function Home({ searchParams }: { searchParams: Promise<{ mes?: string | string[] }> }) {
+  return <Suspense fallback={<PageLoadingSkeleton />}><HomeContentPage searchParams={searchParams} /></Suspense>;
+}
+
+async function HomeContentPage({ searchParams }: { searchParams: Promise<{ mes?: string | string[] }> }) {
   const { mes } = await searchParams;
   // One request-time snapshot keeps the current day consistent during hydration.
   // eslint-disable-next-line react-hooks/purity
@@ -74,8 +77,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
         : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />}
       <HomeStorefront />
     </>,
-    calendar: <CalendarSection month={month} now={now} />,
-    social: <SocialSection section={section("social")} items={items("social")} media={media("social")} />,
+    calendar: <Suspense key={month} fallback={<SectionLoadingSkeleton kind="calendar" id="calendario" />}><CalendarSection month={month} now={now} /></Suspense>,
+    social: <Suspense fallback={<SectionLoadingSkeleton kind="social" id="redes" />}><SocialSection section={section("social")} items={items("social")} media={media("social")} /></Suspense>,
     address: <AddressSection section={address} items={addressItems} />,
     hours: <HoursSection section={section("hours")} items={items("hours")} />,
     contact: <ContactSection section={section("contact")} />,

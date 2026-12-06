@@ -1,7 +1,9 @@
 import "server-only";
 import { brand } from "@/lib/brand";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { publicDb } from "@/lib/db/public";
+import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
 import {
   isSiteTemplate,
   normalizeHeroMode,
@@ -18,13 +20,8 @@ export const FOOTER_DESCRIPTION_MAX_LENGTH = 300;
 
 const DEFAULT_FOOTER_DESCRIPTION = brand.description;
 
-export async function readSiteAppearance() {
-  const { data, error } = await publicDb.from("pdh_site_settings")
-    .select("key,value_text")
-    .in("key", [ACTIVE_TEMPLATE_KEY, HERO_MODE_KEY, FOOTER_DESCRIPTION_KEY, ...SITE_TEMPLATE_IDS.map(templateOrderKey)]);
-  if (error) console.error("No se pudo cargar el diseño del sitio", error.code);
-
-  const settings = new Map(data?.map((row) => [row.key, row.value_text]));
+function resolveSiteAppearance(rows: { key: unknown; value_text: unknown }[], unavailable: boolean) {
+  const settings = new Map(rows.map(row => [row.key, row.value_text]));
   const active = settings.get(ACTIVE_TEMPLATE_KEY);
   const footerDescription = settings.get(FOOTER_DESCRIPTION_KEY);
   const activeTemplate = isSiteTemplate(active) ? active : "classic";
@@ -37,8 +34,25 @@ export async function readSiteAppearance() {
     footerDescription: typeof footerDescription === "string" ? footerDescription : DEFAULT_FOOTER_DESCRIPTION,
     heroMode: normalizeHeroMode(settings.get(HERO_MODE_KEY)),
     orders,
-    unavailable: !!error,
+    unavailable,
   };
 }
 
-export const getSiteAppearance = cache(readSiteAppearance);
+export async function readSiteAppearance() {
+  const { data, error } = await publicDb.from("pdh_site_settings")
+    .select("key,value_text")
+    .in("key", [ACTIVE_TEMPLATE_KEY, HERO_MODE_KEY, FOOTER_DESCRIPTION_KEY, ...SITE_TEMPLATE_IDS.map(templateOrderKey)]);
+  if (error) console.error("No se pudo cargar el diseño del sitio", error.code);
+  return resolveSiteAppearance((data ?? []) as { key: unknown; value_text: unknown }[], !!error);
+}
+
+const cachedSiteAppearance = unstable_cache(async () => {
+  const appearance = await readSiteAppearance();
+  if (appearance.unavailable) throw new Error("Diseño del sitio no disponible.");
+  return appearance;
+}, publicCacheKey("appearance"), { tags: [publicCacheTags.appearance], revalidate: 300 });
+
+export const getSiteAppearance = cache(async () => {
+  try { return await cachedSiteAppearance(); }
+  catch { return resolveSiteAppearance([], true); }
+});

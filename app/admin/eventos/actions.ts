@@ -1,10 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminDb } from "@/lib/db/admin";
+import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { chileInstant, isDate, occurrenceOn, occursOn } from "@/lib/events/calendar";
 import { getAdminEvent, getEventException } from "@/lib/events/data";
@@ -15,6 +16,7 @@ export interface EventFormState { message: string; errors?: Record<string, strin
 const conflictMessage = "Otra edición cambió este evento. Recarga la página antes de guardar para no sobrescribirla.";
 
 function refreshEvents() {
+  updateTag(publicCacheTags.calendar);
   revalidatePath("/");
   revalidatePath("/admin/eventos");
   revalidatePath("/admin");

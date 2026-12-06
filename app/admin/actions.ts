@@ -1,7 +1,8 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { publicCacheTags } from "@/lib/data/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -135,6 +136,9 @@ export async function deleteTournamentAction(formData: FormData) {
   const deletedTournament = data as { id: string; code: string } | null;
   if (error || !deletedTournament) redirect(`/admin/torneos/${id.data}?estado=error-eliminar`);
 
+  // Deleting a linked tournament can clear its event registration URL via the database trigger.
+  updateTag(publicCacheTags.calendar);
+  revalidatePath("/");
   revalidatePath("/admin");
   revalidatePath("/torneos");
   revalidatePath(`/torneos/${deletedTournament.code}`);

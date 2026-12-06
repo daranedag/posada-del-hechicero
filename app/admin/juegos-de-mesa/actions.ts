@@ -1,13 +1,14 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
 import { adminCatalogProducts, getAdminBoardGame } from "@/lib/data/board-games";
 import { adminDb } from "@/lib/db/admin";
+import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
 
@@ -98,6 +99,8 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   if (saved.error) return { message: `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
 
+  updateTag(publicCacheTags.products);
+  revalidatePath("/");
   revalidatePath(productCatalogs[source].href);
   revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
@@ -117,6 +120,8 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   if (error) return { message: `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
   if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
 
+  updateTag(publicCacheTags.products);
+  revalidatePath("/");
   revalidatePath(productCatalogs[catalog].href);
   revalidatePath(adminCatalogPath);
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
@@ -143,6 +148,8 @@ export async function importCatalogAction(_previous: BoardGameFormState, form: F
   });
   const { error } = await adminDb.from("pdh_products").insert(entries);
   if (error) return { message: "No se importó ningún producto. Revisa los datos e inténtalo de nuevo." };
+  updateTag(publicCacheTags.products);
+  revalidatePath("/");
   for (const key of new Set(preview.products.map(product => product.catalog))) revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
   redirect(`${adminCatalogHref(catalog.data)}&estado=importado&cantidad=${entries.length}`);

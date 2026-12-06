@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { ACTIVE_TEMPLATE_KEY, FOOTER_DESCRIPTION_KEY, FOOTER_DESCRIPTION_MAX_LENGTH, HERO_MODE_KEY } from "@/lib/data/site-appearance";
 import { SITE_SECTION_KEYS } from "@/lib/data/site-content";
+import { publicCacheTags } from "@/lib/data/public-cache";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { isCompleteSectionOrder, isHeroMode, isSiteTemplate, readSectionOrder, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey } from "@/lib/site-appearance";
@@ -36,6 +37,8 @@ const itemSchema = z.object({
 });
 
 function refreshSiteAdmin() {
+  updateTag(publicCacheTags.home);
+  updateTag(publicCacheTags.appearance);
   revalidatePath("/");
   revalidatePath("/admin");
   revalidatePath("/admin/sitio");
@@ -63,6 +66,7 @@ export async function saveSiteAppearanceAction(formData: FormData) {
 
   const { error } = await adminDb.from("pdh_site_settings").upsert(settings, { onConflict: "key" });
   if (error) siteRedirect("error");
+  updateTag(publicCacheTags.appearance);
   revalidatePath("/", "layout");
   siteRedirect("guardado");
 }
@@ -80,6 +84,7 @@ export async function saveFooterDescriptionAction(formData: FormData) {
   }], { onConflict: "key" });
   if (error) siteRedirect("error");
 
+  updateTag(publicCacheTags.appearance);
   revalidatePath("/", "layout");
   siteRedirect("guardado");
 }

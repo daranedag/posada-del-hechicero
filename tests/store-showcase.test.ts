@@ -4,7 +4,7 @@ import type { BoardGame } from "../lib/board-games";
 import type { PokemonSingle } from "../lib/pokemon-singles";
 import { filterBoardGames } from "../lib/board-games";
 import { addConsultItem, consultMessage, createConsultCartStorage, parseConsultItems } from "../lib/consult-cart";
-import { catalogForProduct, categoryTiles, formatClp, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, recentBatch, productShelfItems, searchWords, singleShelfItem, singleShelfItems, slugify } from "../lib/store-showcase";
+import { catalogForProduct, categoryTiles, formatClp, groupShowcaseProducts, matchesQuery, productHref, productIdFromParam, preorderGroups, productSearchItems, recentBatch, productShelfItems, searchWords, singleShelfItem, singleShelfItems, slugify, type ShowcaseRow } from "../lib/store-showcase";
 
 const game = (id: string, overrides: Partial<BoardGame> = {}): BoardGame => ({
   id, name: `Juego ${id}`, players: null, duration: null, recommended_age: null, description: "",
@@ -37,6 +37,26 @@ test("la vitrina omite productos sin foto, prioriza preventas y deja los agotado
 test("la vitrina alterna catálogos y respeta el límite", () => {
   const items = productShelfItems({ magic: [game("a"), game("b"), game("c")], pokemon: [game("d")] }, 3);
   assert.deepEqual(items.map(item => item.id), ["magic-a", "pokemon-d", "magic-b"]);
+});
+
+test("la consulta agrupada conserva el orden, la portada, los catálogos y los productos recién agregados", () => {
+  const row = (id: string, category: string, game_system: string | null, image_url: string | null): ShowcaseRow => ({
+    id, name: `Producto ${id}`, category, game_system, image_url, price_clp: 9000, stock: 1, availability: "disponible",
+  });
+  const catalogs = groupShowcaseProducts([
+    row("a", "tcg", "magic", null), row("b", "board-game", null, "https://example.com/b.jpg"),
+    row("c", "tcg", "pokemon", "https://example.com/c.jpg"), row("d", "tcg", "magic", "https://example.com/d.jpg"),
+    row("e", "printer-accessory", null, "https://example.com/e.jpg"), row("other", "tcg", "other", null),
+  ], new Set(["d"]));
+  assert.deepEqual(catalogs.magic.map(product => product.id), ["a", "d"]);
+  assert.deepEqual(catalogs.magic[0].images, []);
+  assert.equal(catalogs.magic[1].recent, true);
+  assert.deepEqual(catalogs.accesorios, []);
+  assert.equal(catalogs.imprimantes[0].id, "e");
+  const tile = categoryTiles(catalogs, []).find(item => item.key === "magic");
+  assert.equal(tile?.count, 2);
+  assert.equal(tile?.image, "https://example.com/d.jpg");
+  assert.equal(productShelfItems(catalogs)[0].id, "magic-d");
 });
 
 test("los singles destacados solo incluyen cartas con stock y foto", () => {
