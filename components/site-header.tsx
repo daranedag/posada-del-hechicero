@@ -40,7 +40,7 @@ const navigation: readonly NavigationMenu[] = [
         title: "Accesorios",
         links: [
           { href: productCatalogs.accesorios.href, label: "Accesorios TCG" },
-          { href: productCatalogs.imprimantes.href, label: "Para imprimantes" },
+          { href: productCatalogs.imprimantes.href, label: "Imprimantes" },
         ],
       },
     ],
