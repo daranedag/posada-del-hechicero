@@ -2,62 +2,115 @@
 
 import { Menu as DropdownMenu } from "@base-ui/react/menu";
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { AtSign, ChevronDown, ExternalLink, Menu, MapPin } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ExternalLink, Menu, Search } from "lucide-react";
 import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { accessoryCatalogLinks, productCatalogKeys, productCatalogs } from "@/lib/board-games";
-import { singlesLinks } from "@/lib/pokemon-singles";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-
-const visitLinks = [
-  { href: "/#calendario", label: "Calendario" },
-  { href: "/#redes", label: "Redes" },
-  { href: "/#direccion", label: "Dirección" },
-  { href: "/#horarios", label: "Horarios" },
-];
-
-const visitLabel = "Nosotros";
-const catalogs = productCatalogKeys
-  .filter(key => key !== "accesorios" && key !== "imprimantes")
-  .map(key => ({ href: productCatalogs[key].href, label: productCatalogs[key].title }));
-const desktopLink = "whitespace-nowrap text-xs font-bold text-muted-foreground transition hover:text-link xl:text-sm";
-const mobileLink = "rounded-lg px-4 py-3 text-base font-bold transition hover:bg-secondary";
+import { ConsultCartButton } from "@/components/consult-cart";
+import { preorderLinks } from "@/lib/preorders";
+import { productCatalogs } from "@/lib/board-games";
+import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 type NavigationLink = { href: string; label: string; external?: boolean };
+type NavigationSection = { title?: string; links: readonly NavigationLink[] };
+type NavigationMenu = { label: string; sections: readonly NavigationSection[] };
 
-function DesktopDropdown({ label, links, prefetch }: { label: string; links: readonly NavigationLink[]; prefetch?: boolean }) {
-  const mousePress = useRef(false);
+const navigation: readonly NavigationMenu[] = [
+  {
+    label: "Tienda",
+    sections: [
+      {
+        title: "Catálogos",
+        links: [
+          { href: productCatalogs["juegos-de-mesa"].href, label: "Juegos de mesa" },
+          { href: productCatalogs.magic.href, label: "Magic: The Gathering" },
+          { href: productCatalogs.pokemon.href, label: "Pokémon TCG" },
+        ],
+      },
+      {
+        title: "Cartas sueltas",
+        links: [
+          { href: magicSinglesUrl, label: "Singles Magic", external: true },
+          { href: pokemonSinglesPath, label: "Singles Pokémon" },
+        ],
+      },
+      {
+        title: "Accesorios",
+        links: [
+          { href: productCatalogs.accesorios.href, label: "Accesorios TCG" },
+          { href: productCatalogs.imprimantes.href, label: "Para imprimantes" },
+        ],
+      },
+    ],
+  },
+  {
+    label: "Preventas",
+    sections: [{ links: [{ href: "/preventas", label: "Todas las preventas" }, ...preorderLinks] }],
+  },
+  {
+    label: "Torneos",
+    sections: [{
+      links: [
+        { href: "/#calendario", label: "Calendario" },
+        { href: "/torneos", label: "Inscribir mazo" },
+      ],
+    }],
+  },
+  {
+    label: "La Posada",
+    sections: [{
+      links: [
+        { href: "/nosotros", label: "Quiénes somos" },
+        { href: "/#direccion", label: "Cómo llegar" },
+        { href: "/#horarios", label: "Horarios" },
+        { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
+        { href: "/#redes", label: "Redes sociales" },
+        { href: "/#contacto", label: "Contacto" },
+      ],
+    }],
+  },
+];
+
+const iconButton = "grid size-10 shrink-0 place-items-center rounded-md border border-input bg-card text-foreground transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring";
+const mobileLink = "rounded-lg px-3 py-2.5 text-sm font-semibold transition hover:bg-secondary";
+const sectionTitle = "px-3 pb-1 pt-2 text-xs font-semibold text-muted-foreground";
+
+function LinkLabel({ link }: { link: NavigationLink }) {
+  return (
+    <>
+      {link.label}
+      {link.external && <ExternalLink className="size-3.5 shrink-0" aria-label="Abre en otra pestaña" />}
+    </>
+  );
+}
+
+function DesktopDropdown({ menu }: { menu: NavigationMenu }) {
+  const grouped = menu.sections.length > 1;
 
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={(_, details) => {
-      if (details.reason === "trigger-press" && mousePress.current
-        && details.event instanceof MouseEvent && details.event.detail > 0) {
-        details.cancel();
-      }
-    }}>
-      <DropdownMenu.Trigger openOnHover closeDelay={150}
-        onPointerDown={event => { mousePress.current = event.pointerType === "mouse"; }}
-        className={`group inline-flex items-center gap-1.5 rounded-md px-1 py-2 focus-visible:ring-2 focus-visible:ring-ring ${desktopLink}`}>
-        {label}
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-data-[popup-open]:rotate-180" />
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-bold text-foreground transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-secondary">
+        {menu.label}
+        <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition group-data-[popup-open]:rotate-180" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Positioner align="start" sideOffset={8} className="z-50">
-          <DropdownMenu.Popup className="min-w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
-            {links.map(({ href, label, external }) => (
-              <DropdownMenu.LinkItem key={href} render={external ? <a href={href} target="_blank" rel="noopener noreferrer" /> : <Link href={href} prefetch={prefetch} />} closeOnClick
-                className="flex items-center justify-between gap-2 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-bold outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
-                {label}{external && <ExternalLink className="size-3.5 shrink-0" aria-label="Abre en otra pestaña" />}
-              </DropdownMenu.LinkItem>
+          <DropdownMenu.Popup className={`pdh-mega-menu rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-xl outline-none ${grouped ? "grid w-max grid-cols-3 gap-2" : "min-w-48"}`}>
+            {menu.sections.map(section => (
+              <DropdownMenu.Group key={section.title ?? menu.label}>
+                {section.title && <DropdownMenu.GroupLabel className={sectionTitle}>{section.title}</DropdownMenu.GroupLabel>}
+                {section.links.map(link => (
+                  <DropdownMenu.LinkItem key={link.href} closeOnClick
+                    render={link.external
+                      ? <a href={link.href} target="_blank" rel="noopener noreferrer" />
+                      : <Link href={link.href} prefetch={false} />}
+                    className="flex items-center justify-between gap-2 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-semibold outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
+                    <LinkLabel link={link} />
+                  </DropdownMenu.LinkItem>
+                ))}
+              </DropdownMenu.Group>
             ))}
           </DropdownMenu.Popup>
         </DropdownMenu.Positioner>
@@ -66,17 +119,24 @@ function DesktopDropdown({ label, links, prefetch }: { label: string; links: rea
   );
 }
 
-function MobileDropdown({ label, links, onNavigate, prefetch }: { label: string; links: readonly NavigationLink[]; onNavigate: () => void; prefetch?: boolean }) {
+function MobileDropdown({ menu, onNavigate }: { menu: NavigationMenu; onNavigate: () => void }) {
   return (
-    <details className="group">
-      <summary className={`flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden ${mobileLink}`}>
-        {label}
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+    <details className="group border-b border-border last:border-0">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-3 text-base font-bold hover:bg-secondary [&::-webkit-details-marker]:hidden">
+        {menu.label}
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
       </summary>
-      <div className="ml-4 grid border-l border-border pl-2">
-        {links.map(({ href, label, external }) => external ? (
-          <a key={href} href={href} target="_blank" rel="noopener noreferrer" onClick={onNavigate} className={`flex items-center justify-between gap-2 ${mobileLink}`}>{label}<ExternalLink className="size-4 shrink-0" aria-label="Abre en otra pestaña" /></a>
-        ) : <Link key={href} href={href} prefetch={prefetch} onClick={onNavigate} className={mobileLink}>{label}</Link>)}
+      <div className="mb-2 ml-3 border-l border-border pl-2">
+        {menu.sections.map(section => (
+          <div key={section.title ?? menu.label} className="grid">
+            {section.title && <p className={sectionTitle}>{section.title}</p>}
+            {section.links.map(link => link.external ? (
+              <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" onClick={onNavigate} className={`flex items-center justify-between gap-2 ${mobileLink}`}>
+                <LinkLabel link={link} />
+              </a>
+            ) : <Link key={link.href} href={link.href} prefetch={false} onClick={onNavigate} className={mobileLink}>{link.label}</Link>)}
+          </div>
+        ))}
       </div>
     </details>
   );
@@ -84,74 +144,33 @@ function MobileDropdown({ label, links, onNavigate, prefetch }: { label: string;
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const instagram =
-    process.env.NEXT_PUBLIC_INSTAGRAM_URL ??
-    "https://www.instagram.com/posada.delhechicero/";
 
   return (
     <header className="pdh-site-header sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xl">
-      <div className="pdh-container flex h-[5.25rem] items-center justify-between gap-3 xl:gap-5 2xl:max-w-[90rem]">
-        <Link href="/" className="group flex items-center gap-3" aria-label="Posada del Hechicero, inicio">
-          <BrandMark className="h-[4.6rem] shrink-0" />
-          <span className="hidden border-l border-foreground/15 pl-3 text-[0.62rem] font-bold uppercase leading-4 tracking-[0.17em] text-muted-foreground 2xl:block">
-            Tienda WPN
-            <br />
-            Valdivia
-          </span>
+      <div className="pdh-container flex h-[4.5rem] items-center justify-between gap-3 lg:h-20">
+        <Link href="/" className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring" aria-label="Posada del Hechicero, inicio">
+          <BrandMark className="h-14 lg:h-[4.25rem]" />
         </Link>
 
-        <nav className="hidden items-center gap-2.5 xl:flex xl:gap-5" aria-label="Navegación principal">
-          <div role="group" aria-label="Catálogos" className="flex items-center gap-2.5 border-r border-foreground/20 pr-2.5 xl:gap-5 xl:pr-5">
-            {catalogs.map(item => <Link key={item.href} href={item.href} className={desktopLink}>{item.label}</Link>)}
-            <DesktopDropdown label="Accesorios" links={accessoryCatalogLinks} prefetch={false} />
-          </div>
-          <DesktopDropdown label={visitLabel} links={visitLinks} />
-          <DesktopDropdown label="Singles" links={singlesLinks} prefetch={false} />
-          <Link href="/torneos" className={desktopLink}>Inscribir mazo</Link>
+        <nav className="hidden items-center gap-1.5 lg:flex" aria-label="Navegación principal">
+          {navigation.map(menu => <DesktopDropdown key={menu.label} menu={menu} />)}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-2 xl:flex xl:gap-3">
-          <a
-            href={brand.maps}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 text-xs font-bold text-muted-foreground transition hover:text-foreground"
-          >
-            <MapPin className="size-4 text-ornament" />
-            Valdivia
-          </a>
-          <ThemeToggle />
-          <Link href="/#contacto" className="pdh-button-secondary px-4"><AtSign className="size-4" /> Contacto</Link>
-        </div>
-
-        <div className="flex items-center gap-2 xl:hidden">
+        <div className="flex shrink-0 items-center gap-2">
+          <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
+          <ConsultCartButton />
           <ThemeToggle />
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger
-              aria-label="Abrir menu"
-              className="grid size-10 place-items-center rounded-md border border-input bg-card"
-            >
-              <Menu className="size-5" />
+            <SheetTrigger aria-label="Abrir menú" className={`${iconButton} lg:hidden`}>
+              <Menu className="size-5" aria-hidden="true" />
             </SheetTrigger>
             <SheetContent className="w-[88%] overflow-y-auto border-l-foreground/10 bg-background sm:max-w-sm">
-              <SheetHeader className="border-b border-foreground/10 p-6 text-left">
-                <SheetTitle className="font-display text-2xl">La Posada del Hechicero</SheetTitle>
+              <SheetHeader className="border-b border-border p-5 text-left">
+                <SheetTitle className="font-display text-2xl">Menú</SheetTitle>
                 <SheetDescription>{brand.address}</SheetDescription>
               </SheetHeader>
-              <nav className="grid gap-1 p-4" aria-label="Navegación móvil">
-                <div role="group" aria-label="Catálogos" className="mb-2 grid gap-1 border-b border-foreground/20 pb-3">
-                  {catalogs.map(item => (
-                    <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={mobileLink}>{item.label}</Link>
-                  ))}
-                  <MobileDropdown label="Accesorios" links={accessoryCatalogLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
-                </div>
-                <MobileDropdown label={visitLabel} links={visitLinks} onNavigate={() => setMenuOpen(false)} />
-                <MobileDropdown label="Singles" links={singlesLinks} onNavigate={() => setMenuOpen(false)} prefetch={false} />
-                <Link href="/torneos" onClick={() => setMenuOpen(false)} className={mobileLink}>Inscribir mazo</Link>
-                <a href={instagram} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 font-bold text-primary-foreground">
-                  <AtSign className="size-4" />
-                  Hablar por Instagram
-                </a>
+              <nav className="px-4 py-3" aria-label="Navegación móvil">
+                {navigation.map(menu => <MobileDropdown key={menu.label} menu={menu} onNavigate={() => setMenuOpen(false)} />)}
               </nav>
             </SheetContent>
           </Sheet>

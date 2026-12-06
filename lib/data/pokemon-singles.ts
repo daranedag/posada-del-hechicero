@@ -38,6 +38,30 @@ export async function getPokemonSingles(filters: CardFilters) {
   return { ...result, cards: rows as unknown as PokemonSingle[] };
 }
 
+export async function searchPokemonSingles(words: string[], requestedPage: number, size: number) {
+  try {
+    const { rows: [result] } = await queryDatabase("public", `
+      WITH matches AS (
+        SELECT ${columns} FROM public.pdh_pokemon_singles AS card
+        WHERE status = 'published' AND stock > 0 AND NOT EXISTS (
+          SELECT 1 FROM unnest($1::text[]) AS query(word)
+          WHERE strpos(lower(regexp_replace(normalize(concat_ws(' ', card.name, card.set_name, card.collector_number), NFD), $2, '', 'g')), word) = 0
+        )
+      ), pages AS (
+        SELECT count(*)::int AS total,
+          LEAST($4::bigint, GREATEST((count(*) - 1) / $3::int + 1, 1))::int AS page
+        FROM matches
+      )
+      SELECT total, page, ARRAY(
+        SELECT to_jsonb(card) FROM matches AS card ORDER BY ${sortSql.name}
+        LIMIT $3 OFFSET (pages.page - 1) * $3
+      ) AS cards FROM pages`, [words, "[\u0300-\u036f]", size, requestedPage]);
+    return { cards: result.cards as PokemonSingle[], total: Number(result.total), page: Number(result.page), error: false };
+  } catch {
+    return { cards: [], total: 0, page: 1, error: true };
+  }
+}
+
 function toAdminCard(row: Record<string, unknown>) {
   const { xmin, ...card } = row;
   return { ...card, version: String(xmin) } as unknown as AdminPokemonSingle;
