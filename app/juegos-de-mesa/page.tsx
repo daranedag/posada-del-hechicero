@@ -2,7 +2,8 @@ import { ProductCatalogPage } from "@/components/product-catalog-page";
 
 export const metadata = {
   title: "Juegos de mesa",
-  description: "Explora los juegos de mesa de La Posada del Hechicero en Valdivia y consulta por Instagram.",
+  description: "Juegos de mesa en Valdivia: familiares, estrategia y party games. Envíos a todo Chile. Posada del Hechicero.",
+  alternates: { canonical: "/juegos-de-mesa" },
 };
 export const dynamic = "force-dynamic";
 

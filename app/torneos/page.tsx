@@ -4,7 +4,11 @@ import { PageHero } from "@/components/page-hero";
 import { getPublicTournaments } from "@/lib/data/catalog";
 import { formatChileDate } from "@/lib/dates";
 
-export const metadata = { title: "Portal de torneos" };
+export const metadata = {
+  title: "Torneos de Magic en Valdivia: Standard, Pauper, FNM y Modern",
+  description: "Torneos semanales de Magic: The Gathering en Valdivia: Standard Showdown los martes, Pauper los miércoles y Friday Night Magic los viernes. Inscribe tu mazo en línea.",
+  alternates: { canonical: "/torneos" },
+};
 
 export default async function TournamentsPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
   const tournaments = await getPublicTournaments();

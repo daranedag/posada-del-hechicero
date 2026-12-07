@@ -3,7 +3,8 @@ import { productCatalogs } from "@/lib/board-games";
 
 export const metadata = {
   title: productCatalogs.magic.title,
-  description: "Explora los productos de Magic: The Gathering de La Posada del Hechicero en Valdivia.",
+  description: "Sobres, mazos Commander y productos de Magic: The Gathering en Valdivia. Tienda WPN con torneos semanales.",
+  alternates: { canonical: "/magic" },
 };
 export const dynamic = "force-dynamic";
 

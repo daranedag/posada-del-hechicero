@@ -24,14 +24,17 @@ export function storeJsonLd() {
     logo: absolute("/images/logo.png"),
     image: absolute("/images/posada-hero.png"),
     email: brand.email,
+    telephone: brand.phone,
     address: storeAddress,
+    geo: { "@type": "GeoCoordinates", latitude: -39.8254502, longitude: -73.2399756 },
+    hasMap: brand.googleMapsUrl,
     openingHoursSpecification: [
       { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "14:30", closes: "22:00" },
       { "@type": "OpeningHoursSpecification", dayOfWeek: "Saturday", opens: "12:00", closes: "20:00" },
     ],
     paymentAccepted: "Pago electrónico, transferencia, efectivo",
     currenciesAccepted: "CLP",
-    sameAs: [brand.instagramUrl, "https://www.facebook.com/profile.php?id=61582779470656"],
+    sameAs: [brand.instagramUrl, brand.facebookUrl, brand.googleMapsUrl],
   };
 }
 
