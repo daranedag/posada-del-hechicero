@@ -1,5 +1,5 @@
 import "server-only";
-import { Pool, types } from "pg";
+import { Pool, types, type PoolClient } from "pg";
 import { attachDatabasePool } from "@vercel/functions";
 
 export type DatabaseAccess = "admin" | "public";
@@ -26,16 +26,20 @@ function getPool() {
   return globalDatabase.pdhPool;
 }
 
-export async function queryDatabase(access: DatabaseAccess, text: string, values: unknown[] = []) {
+export async function withDatabaseTransaction<T>(access: DatabaseAccess, operation: (client: PoolClient) => Promise<T>) {
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
     if (access === "public") await client.query("SET LOCAL ROLE pdh_reader");
-    const result = await client.query<Record<string, unknown>>(text, values);
+    const result = await operation(client);
     await client.query("COMMIT");
     return result;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally { client.release(); }
+}
+
+export async function queryDatabase(access: DatabaseAccess, text: string, values: unknown[] = []) {
+  return withDatabaseTransaction(access, client => client.query<Record<string, unknown>>(text, values));
 }

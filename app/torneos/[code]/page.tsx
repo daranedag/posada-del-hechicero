@@ -27,7 +27,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ cod
         </div>
         {tournament.public_notes && <p className="mt-6 border-t border-white/10 pt-5 text-sm leading-6 text-white/65">{tournament.public_notes}</p>}
       </div>
-      {canSubmit ? <DeckSubmissionForm code={tournament.code} /> : <div className="pdh-panel p-8 text-center"><h2 className="text-3xl">La recepción de listas está cerrada.</h2><p className="mt-3 text-sm text-muted-foreground">Consulta al organizador si necesitas corregir algún dato.</p></div>}
+      {canSubmit ? <DeckSubmissionForm code={tournament.code} formatCode={tournament.format_code} /> : <div className="pdh-panel p-8 text-center"><h2 className="text-3xl">La recepción de listas está cerrada.</h2><p className="mt-3 text-sm text-muted-foreground">Consulta al organizador si necesitas corregir algún dato.</p></div>}
     </section>
   );
 }

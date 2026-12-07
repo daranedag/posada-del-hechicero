@@ -5,6 +5,7 @@ import { cache } from "react";
 import { ChevronRight, CreditCard, MapPin, Store, Truck } from "lucide-react";
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import { AddToConsultButton } from "@/components/consult-cart";
+import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { JsonLd } from "@/components/json-ld";
 import { ProductShelf } from "@/components/product-shelf";
@@ -108,6 +109,7 @@ export default async function ProductPage({ params }: Props) {
             <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${product.name} en Instagram`}
               message={`Hola, quisiera consultar por el ${productLabel} «${product.name}». ¿Me pueden contar sobre su disponibilidad?`} />
             <AddToConsultButton className="self-start" item={{ id: product.id, name: product.name, kind: title, price }} />
+            <FavoriteButton item={{ type: "product", id: product.id }} name={product.name} className="sm:col-span-2" />
           </div>
 
           {product.description && (
