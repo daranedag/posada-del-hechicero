@@ -27,27 +27,27 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const syncError = instagramErrorMessage(status?.sync_error ?? null);
   const renewalError = instagramErrorMessage(status?.renewal_error ?? null);
 
-  return <section className="pdh-container py-10 sm:py-14">
+  return <section className="pdh-container min-w-0 py-10 sm:py-14">
     <AdminNav />
     <p className="pdh-kicker">Panel privado</p>
     <h1 className="mt-3 text-4xl">Integraciones</h1>
     <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">Supervisa los servicios externos de la Posada, sus credenciales y la sincronización de contenido.</p>
 
-    {feedback && <p role="status" className={`mt-6 rounded-lg border p-4 text-sm ${success ? "border-emerald-500/40 bg-emerald-500/10" : "border-destructive/40 bg-destructive/10"}`}>{feedback}</p>}
+    {feedback && <p role="status" className={`mt-6 break-words rounded-lg border p-4 text-sm ${success ? "border-emerald-500/40 bg-emerald-500/10" : "border-destructive/40 bg-destructive/10"}`}>{feedback}</p>}
 
-    <article className="pdh-panel mt-8 grid gap-6 p-5 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
+    <article className="pdh-panel mt-8 grid min-w-0 grid-cols-1 gap-6 p-4 sm:p-6 lg:p-8">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-secondary text-link"><AtSign className="size-6" /></span>
-          <div><h2 className="text-3xl">Instagram</h2><a href={`https://www.instagram.com/${instagramUsername}/`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm text-link">@{instagramUsername} <ExternalLink className="size-3" /></a></div>
+          <div className="min-w-0"><h2 className="text-2xl sm:text-3xl">Instagram</h2><a href={`https://www.instagram.com/${instagramUsername}/`} target="_blank" rel="noreferrer" className="mt-1 flex min-w-0 items-center gap-1 text-sm text-link"><span className="[overflow-wrap:anywhere]">@{instagramUsername}</span><ExternalLink className="size-3 shrink-0" /></a></div>
         </div>
-        <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${connected ? "border-emerald-500/40 bg-emerald-500/10" : "border-amber-500/40 bg-amber-500/10"}`}>
-          {connected ? <CheckCircle2 className="size-4" /> : <TriangleAlert className="size-4" />}{statusLabel}
+        <span className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${connected ? "border-emerald-500/40 bg-emerald-500/10" : "border-amber-500/40 bg-amber-500/10"}`}>
+          {connected ? <CheckCircle2 className="size-4 shrink-0" /> : <TriangleAlert className="size-4 shrink-0" />}<span className="min-w-0 break-words">{statusLabel}</span>
         </span>
       </div>
 
       {!status ? <p role="alert" className="rounded-lg border border-destructive/40 p-4 text-sm">No pudimos cargar la integración. Comprueba la conexión con Neon y que se haya aplicado la migración.</p> : <>
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[
             ["Última sincronización correcta", date(status.last_success_at)],
             ["Último intento de sincronización", date(status.last_attempt_at)],
@@ -59,35 +59,44 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
             ["Renovación automática", status.encryptionReady && status.cronReady && status.configured
               ? status.cronScheduled ? "Configurada · revisión diaria" : "Lista para pruebas manuales (solo se programa en producción)"
               : "Configuración pendiente"],
-          ].map(([label, value]) => <div key={label} className="rounded-lg border border-border bg-background/40 p-4"><dt className="text-xs font-semibold text-muted-foreground">{label}</dt><dd className="mt-2 text-sm font-bold">{value}</dd></div>)}
+          ].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-border bg-background/40 p-4"><dt className="text-xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">{label}</dt><dd className="mt-2 text-sm font-bold leading-5 [overflow-wrap:anywhere]">{value}</dd></div>)}
         </dl>
 
-        {syncError && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm"><strong>Último error de sincronización:</strong> {syncError}{status.posts.length > 0 && " El sitio conserva las publicaciones guardadas."}</p>}
-        {renewalError && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm"><strong>Último error de renovación:</strong> {renewalError}</p>}
+        {syncError && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm [overflow-wrap:anywhere]"><strong>Último error de sincronización:</strong> {syncError}{status.posts.length > 0 && " El sitio conserva las publicaciones guardadas."}</p>}
+        {renewalError && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm [overflow-wrap:anywhere]"><strong>Último error de renovación:</strong> {renewalError}</p>}
         {expired && <p className="rounded-lg border border-destructive/40 p-4 text-sm">El token está vencido. Genera uno nuevo en Meta y guarda la nueva credencial.</p>}
-        {(!status.encryptionReady || !status.cronReady) && <p className="rounded-lg border border-amber-500/40 p-4 text-sm">Falta configurar {[
+        {(!status.encryptionReady || !status.cronReady) && <p className="rounded-lg border border-amber-500/40 p-4 text-sm [overflow-wrap:anywhere]">Falta configurar {[
           !status.encryptionReady && "IG_TOKEN_ENCRYPTION_KEY", !status.cronReady && "CRON_SECRET",
         ].filter(Boolean).join(" y ")} en las variables privadas del entorno. La renovación automática requiere ambas.</p>}
 
-        <div className="grid gap-6 border-t border-border pt-6 lg:grid-cols-2">
-          <form action={refreshInstagramAction} className="grid content-start gap-3">
-            <h3 className="text-2xl">Sincronizar publicaciones</h3>
+        <div className="grid min-w-0 grid-cols-1 gap-4 border-t border-border pt-6 md:grid-cols-2">
+          <form action={refreshInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
+            <h3 className="text-xl sm:text-2xl">Sincronizar publicaciones</h3>
             <p className="text-sm leading-6 text-muted-foreground">Consulta las tres últimas publicaciones directamente desde Instagram, sin esperar al intervalo de 15 minutos. Si hay un error, se conserva el contenido anterior.</p>
-            <div><FormSubmitButton label="Actualizar publicaciones" /></div>
+            <div className="min-w-0"><FormSubmitButton label="Actualizar publicaciones" className="min-w-0 max-w-full whitespace-normal text-center" /></div>
           </form>
-          <form action={connectInstagramAction} className="grid content-start gap-3 rounded-lg border border-border p-4">
-            <h3 className="text-2xl">Conectar o reemplazar token</h3>
+          <form action={connectInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
+            <h3 className="text-xl sm:text-2xl">Conectar o reemplazar token</h3>
             <p className="text-sm leading-6 text-muted-foreground">Genera un token de larga duración para la cuenta profesional en Meta. Solo se guardará si corresponde a la Posada y se pueden obtener publicaciones.</p>
-            <label className="grid gap-2 text-sm font-semibold">Nuevo token de acceso
+            <label className="grid min-w-0 grid-cols-1 gap-2 text-sm font-semibold">Nuevo token de acceso
               <input name="token" type="password" className="pdh-input" required maxLength={4096} autoComplete="off" spellCheck={false} disabled={!status.encryptionReady} placeholder="Pega el token de larga duración" />
             </label>
-            {status.encryptionReady ? <div><FormSubmitButton label="Validar y conectar" /></div> : <p className="text-xs text-muted-foreground">Configura primero la clave de cifrado para activar este formulario.</p>}
+            {status.encryptionReady ? <div className="min-w-0"><FormSubmitButton label="Validar y conectar" className="min-w-0 max-w-full whitespace-normal text-center" /></div> : <p className="text-xs text-muted-foreground">Configura primero la clave de cifrado para activar este formulario.</p>}
           </form>
         </div>
-        {status.posts.length > 0 && <div className="border-t border-border pt-5">
-          <h3 className="text-2xl">Últimas publicaciones guardadas</h3>
-          <ul className="mt-3 grid gap-2">
-            {status.posts.map(post => <li key={post.id} className="flex items-center justify-between gap-4 rounded-lg border border-border p-3 text-sm"><span className="min-w-0"><span className="block truncate font-semibold">{post.caption || "Publicación de Instagram"}</span><span className="text-xs text-muted-foreground">{date(post.timestamp)}</span></span><a className="shrink-0 text-link" href={post.permalink} target="_blank" rel="noreferrer" aria-label="Abrir publicación en Instagram"><ExternalLink className="size-4" /></a></li>)}
+        {status.posts.length > 0 && <div className="min-w-0 border-t border-border pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xl sm:text-2xl">Últimas publicaciones guardadas</h3>
+            <span className="text-xs font-semibold text-muted-foreground">{status.posts.length} de 3</span>
+          </div>
+          <ul className="mt-4 grid min-w-0 grid-cols-1 gap-3">
+            {status.posts.map(post => <li key={post.id} className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-background/20 p-3 text-sm sm:gap-4 sm:p-4">
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-3 whitespace-pre-line font-semibold leading-6 [overflow-wrap:anywhere]">{post.caption || "Publicación de Instagram"}</p>
+                <time dateTime={post.timestamp} className="mt-2 block text-xs text-muted-foreground">{date(post.timestamp)}</time>
+              </div>
+              <a className="grid size-9 shrink-0 place-items-center rounded-md border border-border text-link transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={post.permalink} target="_blank" rel="noreferrer" aria-label="Abrir publicación en Instagram" title="Abrir publicación en Instagram"><ExternalLink className="size-4" /></a>
+            </li>)}
           </ul>
         </div>}
       </>}
