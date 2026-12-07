@@ -12,7 +12,13 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT: imageKitUrl?.href ?? "",
   },
   async redirects() {
-    return [{ source: "/eventos", destination: "/#calendario", permanent: true }];
+    return [
+      { source: "/eventos", destination: "/#calendario", permanent: true },
+      // Rutas de la versión anterior del sitio que Google aún rastrea (Search Console, 404).
+      { source: "/tcg/pokemon", destination: "/pokemon", permanent: true },
+      { source: "/tcg/magic", destination: "/magic", permanent: true },
+      { source: "/tcg/:path*", destination: "/magic", permanent: true },
+    ];
   },
   experimental: {
     serverActions: {
