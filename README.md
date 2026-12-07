@@ -104,22 +104,46 @@ La subida es directa desde el navegador a ImageKit para evitar el límite de cue
 
 ### Publicaciones de Instagram
 
-La sección Redes muestra hasta tres publicaciones recientes de `@posada.delhechicero`
-cuando `IG_TOKEN` está configurado en `.env.local` o en las variables privadas del
-alojamiento. El token se usa únicamente en el servidor y no debe tener el prefijo
-`NEXT_PUBLIC_`. Los resultados se almacenan en la caché de Next.js y se revalidan
-al recibir visitas, con un intervalo de 15 minutos. No es una tarea programada.
-Las tarjetas muestran portadas de carruseles o miniaturas de video y enlazan a
-Instagram. Si no hay token, falla la consulta, la respuesta está vacía o pertenece
-a otra cuenta, se conserva la galería configurada en `/admin/sitio`.
+La sección Redes consulta exclusivamente las tres publicaciones recientes de
+`@posada.delhechicero`. Neon conserva la última respuesta válida (hasta tres
+publicaciones) y la fecha de sincronización. Las visitas pueden actualizarla
+cada 15 minutos; si existe una copia previa, se sirve inmediatamente y se
+actualiza en segundo plano. Ante errores, se conserva la copia anterior.
+La galería estática de `/admin/sitio` solo se utiliza si todavía no hay una copia.
+Las imágenes de Meta son URLs temporales: si caducan durante una interrupción,
+la tarjeta sigue mostrando su texto, fecha y enlace al post original.
 
-Esta integración todavía no renueva el token automáticamente. Antes de su
-vencimiento debe renovarse y actualizarse en el alojamiento. La renovación
-automática requiere guardar el token vigente y su vencimiento en almacenamiento
-privado modificable y ejecutar una tarea programada; una variable de entorno no
-se actualiza por sí sola. La cuenta personal de prueba no se utiliza.
+**Activación por entorno:**
 
-Prueba específica: `pnpm exec node --experimental-strip-types --test tests/instagram-posts.test.ts`.
+1. Aplicar `migrations/neon/20261207_instagram_integracion.sql` con la conexión
+   directa de la rama correspondiente antes de desplegar la aplicación.
+2. Configurar `IG_TOKEN_ENCRYPTION_KEY` (32 bytes aleatorios en hexadecimal,
+   64 caracteres) y `CRON_SECRET` (secreto aleatorio de al menos 32 caracteres)
+   en las variables privadas de Vercel. Usar claves distintas entre entornos,
+   y mantener estable la clave de cifrado. No replicar tokens de producción
+   hacia preview o desarrollo. No imprimir ni compartir los secretos.
+3. Desplegar y entrar como administrador a `/admin/integraciones`. Generar
+   un nuevo token de larga duración para la cuenta profesional de la Posada
+   en Meta, con permiso `instagram_business_basic`, y pegarlo en el formulario
+   privado. El servidor valida la cuenta y obtiene las publicaciones antes
+   de guardar la credencial cifrada (AES-256-GCM) en Neon.
+   Si existe un `IG_TOKEN` de entorno válido, se puede usar inicialmente;
+   un token administrado en Neon tiene prioridad. Una vez conectado el
+   token en Neon, el antiguo `IG_TOKEN` ya no es necesario.
+4. Comprobar el estado, la sincronización y las tres tarjetas. El botón
+   «Actualizar publicaciones» evita la espera de 15 minutos.
+
+El cron de Vercel ejecuta `GET /api/cron/instagram` diariamente a las 10:00 UTC
+(solo producción; protegido por `CRON_SECRET`). Intenta renovar por primera vez
+transcurridas 24 horas desde el alta del token y después cada 30 días, o antes
+si faltan 15 días para vencer; guarda la vigencia efectiva devuelta por Meta.
+Si una renovación falla, conserva la credencial anterior y reintenta en la
+siguiente revisión diaria elegible. Si el token ya expiró o se revocó, se debe
+generar uno nuevo en Meta y reconectar desde el panel. No requiere otro despliegue
+para reemplazar la credencial. El cron se valida manualmente en preview con
+el secreto de ese entorno. Los logs muestran solo códigos de error seguros.
+
+Prueba específica: `pnpm exec node --conditions=react-server --import tsx --test tests/instagram-posts.test.ts tests/instagram-integration.test.ts`.
 
 ```text
 pnpm test
