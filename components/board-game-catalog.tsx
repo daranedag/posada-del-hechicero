@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import Link from "next/link";
 import { AddToConsultButton } from "@/components/consult-cart";
+import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { formatClp, productHref } from "@/lib/store-showcase";
 import {
@@ -80,7 +81,10 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
           </span>
         </div>
         {game.stock !== null && <p className="text-xs text-muted-foreground">Stock: {game.stock} {game.stock === 1 ? "unidad" : "unidades"}</p>}
-        <h3 className="break-words text-lg"><Link href={productHref(game)} prefetch={false} className="text-foreground hover:text-link hover:underline">{game.name}</Link></h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 break-words text-lg"><Link href={productHref(game)} prefetch={false} className="text-foreground hover:text-link hover:underline">{game.name}</Link></h3>
+          <FavoriteButton item={{ type: "product", id: game.id }} name={game.name} iconOnly />
+        </div>
         {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">
           {game.players && <div><dt className="text-muted-foreground">Jugadores</dt><dd className="font-bold">{game.players}</dd></div>}
           {game.duration && <div><dt className="text-muted-foreground">Duración</dt><dd className="font-bold">{game.duration}</dd></div>}

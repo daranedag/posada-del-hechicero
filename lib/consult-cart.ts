@@ -1,5 +1,6 @@
 export interface ConsultItem {
   id: string;
+  type?: "product" | "pokemon-single";
   name: string;
   kind: string;
   price: string | null;
@@ -15,6 +16,7 @@ export function parseConsultItems(raw: string | null): ConsultItem[] {
     return value.filter((item): item is ConsultItem =>
       typeof item === "object" && item !== null
       && typeof item.id === "string" && typeof item.name === "string" && typeof item.kind === "string"
+      && (item.type === undefined || item.type === "product" || item.type === "pokemon-single")
       && (item.price === null || typeof item.price === "string"))
       .slice(0, consultCartLimit);
   } catch {
@@ -23,7 +25,11 @@ export function parseConsultItems(raw: string | null): ConsultItem[] {
 }
 
 export function addConsultItem(items: ConsultItem[], item: ConsultItem) {
-  return items.some(existing => existing.id === item.id) ? items : [...items, item].slice(-consultCartLimit);
+  return items.some(existing => sameConsultItem(existing, item)) ? items : [...items, item].slice(-consultCartLimit);
+}
+
+export function sameConsultItem(a: ConsultItem, b: ConsultItem) {
+  return a.id === b.id && (a.type ?? "product") === (b.type ?? "product");
 }
 
 export function createConsultCartStorage(load: () => string | null, save: (raw: string) => void) {

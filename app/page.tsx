@@ -34,6 +34,11 @@ import {
   type SiteSectionKey,
 } from "@/lib/data/site-content";
 
+export const metadata = { alternates: { canonical: "/" } };
+
+// H1 descriptivo para buscadores; el lema editable de la portada queda como subtítulo.
+const homeHeading = "Tienda de juegos de mesa, Magic y Pokémon en Valdivia";
+
 function externalProps(href: string | null) {
   return href ? { href, target: "_blank" as const, rel: "noreferrer" } : { href: "#contacto" };
 }
@@ -133,9 +138,12 @@ function ClassicHero({ hero, photos, storeAddress }: { hero: SiteSection; photos
               <p className="pdh-kicker mb-5">
                 <Sparkles className="size-4" /> {hero.kicker}
               </p>
-              <h1 id="home-title" className="pdh-display-xl max-w-2xl">
-                {hero.title}
+              <h1 id="home-title" className="mb-3 text-sm font-bold uppercase tracking-[0.14em] text-brand-gold">
+                {homeHeading}
               </h1>
+              <p className="pdh-display-xl max-w-2xl">
+                {hero.title}
+              </p>
               <p className="mt-6 max-w-xl text-balance text-base leading-7 text-brand-parchment sm:text-lg">
                 {hero.body}
               </p>
@@ -172,7 +180,8 @@ function TemplateHero({ hero, photos, storeAddress }: { hero: SiteSection; photo
     <section id="inicio" className="pdh-template-hero pdh-container scroll-mt-28" aria-labelledby="home-title">
       <div className="pdh-hero-copy">
         {hero.kicker && <p className="pdh-hero-kicker">{hero.kicker}</p>}
-        <h1 id="home-title">{hero.title}</h1>
+        <h1 id="home-title" className="pdh-hero-kicker">{homeHeading}</h1>
+        <p className="pdh-hero-title">{hero.title}</p>
         <p className="pdh-hero-body">{hero.body}</p>
         <div className="pdh-hero-actions">
           <Link href="#calendario" className="pdh-button-offer">Ver calendario <ArrowRight className="size-4" aria-hidden="true" /></Link>

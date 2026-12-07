@@ -11,6 +11,7 @@ import { FloatingContact } from "@/components/floating-contact";
 import { storeJsonLd } from "@/lib/structured-data";
 import { ThemeInitializer } from "@/components/theme-initializer";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
+import { MiPosadaProvider } from "@/components/mi-posada/provider";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -39,8 +40,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <ThemeInitializer />
         <AnnouncementBar />
-        <SiteHeader />
-        <main className="w-full min-w-0 max-w-full flex-1">{children}</main>
+        <MiPosadaProvider>
+          <SiteHeader />
+          <main className="w-full min-w-0 max-w-full flex-1">{children}</main>
+        </MiPosadaProvider>
         <SiteFooter description={footerDescription} />
         <FloatingContact />
         <JsonLd data={storeJsonLd()} />

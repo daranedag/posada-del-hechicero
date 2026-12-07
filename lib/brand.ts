@@ -10,6 +10,10 @@ export const brand = {
     { title: "Domingo", body: "Cerrado" },
   ],
   email: "posada.delhechicero@gmail.com",
+  phone: "+56 9 8898 9234",
+  // Ficha del Perfil de Negocio de Google (misma URL que lib/reviews.ts).
+  googleMapsUrl: "https://www.google.com/maps?cid=1420240674059585960",
+  facebookUrl: "https://www.facebook.com/profile.php?id=61582779470656",
   website: "www.posadadelhechicero.cl",
   instagram: "@posada.delhechicero",
   instagramUrl: "https://www.instagram.com/posada.delhechicero/",

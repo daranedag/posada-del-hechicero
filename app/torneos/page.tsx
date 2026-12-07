@@ -4,7 +4,11 @@ import { PageHero } from "@/components/page-hero";
 import { getPublicTournaments } from "@/lib/data/catalog";
 import { formatChileDate } from "@/lib/dates";
 
-export const metadata = { title: "Portal de torneos" };
+export const metadata = {
+  title: "Torneos de Magic en Valdivia: Standard, Pauper, FNM y Modern",
+  description: "Torneos semanales de Magic: The Gathering en Valdivia: Standard Showdown los martes, Pauper los miércoles y Friday Night Magic los viernes. Inscribe tu mazo en línea.",
+  alternates: { canonical: "/torneos" },
+};
 
 export default async function TournamentsPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
   const tournaments = await getPublicTournaments();
@@ -23,7 +27,8 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
               <input id="code" name="code" defaultValue={code} required minLength={6} maxLength={12} className="pdh-input uppercase" placeholder="EJ: PDH8K2" />
               <button className="pdh-button-primary mt-3 w-full">Abrir inscripción <ArrowRight className="size-4" /></button>
             </form>
-            <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><LockKeyhole className="mt-0.5 size-4 shrink-0" /> Después de enviar recibirás un enlace privado para actualizar tu lista hasta la hora de cierre.</p>
+            <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><LockKeyhole className="mt-0.5 size-4 shrink-0" /> Después de enviar recibirás un enlace privado para actualizar tu lista hasta la hora de cierre. Si inicias sesión, podrás recuperarlo desde tu cuenta.</p>
+            <Link href="/mi-posada?seccion=torneos" className="mt-4 inline-block font-bold text-link hover:underline">Mis torneos</Link>
           </div>
         </aside>
         <div>

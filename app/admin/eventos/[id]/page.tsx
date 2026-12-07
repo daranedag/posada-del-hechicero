@@ -6,15 +6,16 @@ import { EventManagement } from "@/components/events/event-management";
 import { requireAdmin } from "@/lib/auth/admin";
 import { addDays, chileDate, isDate, occurrenceOn, occursOn } from "@/lib/events/calendar";
 import { getAdminEvent, getDeletedEventDates, getEventException } from "@/lib/events/data";
+import { EventAttendanceManagement } from "@/components/events/attendance-management";
 
 export const metadata = { title: "Editar evento" };
-export default async function EditEventPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fecha?: string }> }) {
+export default async function EditEventPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fecha?: string; asistencia?: string }> }) {
   await requireAdmin();
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const event = await getAdminEvent(id);
   if (!event) notFound();
-  const { fecha } = await searchParams;
+  const { fecha, asistencia } = await searchParams;
   let date = chileDate(event.starts_at);
   if (event.recurrence_days?.length) {
     const today = chileDate();
@@ -50,6 +51,7 @@ export default async function EditEventPage({ params, searchParams }: { params: 
       {!occurrence && <p className="pdh-panel mt-5 p-5 text-sm text-muted-foreground">Esta fecha fue eliminada o ya no pertenece a la programación. Selecciona otra fecha desde el calendario para editarla.</p>}
       <EventManagement key={formKey} id={id} version={event.updated_at} date={date}
         recurring={!!event.recurrence_days?.length} hasOccurrence={!!occurrence} hasTournament={!!event.tournament_id} />
+      {occurrence && <EventAttendanceManagement event={occurrence} status={asistencia}/>}
     </section>
   );
 }

@@ -17,6 +17,15 @@ Prototipo comercial y funcional para la tienda de juegos de mesa y TCG de Valdiv
 - Control de mazo principal, sideboard, límite de copias y legalidad/baneos.
 - Ingreso de standings y exportación ZIP preparada para el formulario de MTGTop8.
 
+## Mi Posada
+
+El área personal permite ingresar con Google, editar un perfil privado, guardar
+favoritos y sincronizar la lista de consultas entre dispositivos. Incluye agenda
+personal, biblioteca de mazos, historial de torneos, estadísticas y XP configurable.
+Los visitantes
+pueden seguir navegando y consultando productos sin cuenta. Consulta
+[la documentación de Mi Posada](docs/mi-posada.md) para las rutas, migración y pruebas.
+
 ## Stack
 
 - Next.js 16, React 19, TypeScript y Tailwind CSS.

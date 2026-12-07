@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Globe2, Inbox, Layers, LogOut, Plus, Settings2 } from "lucide-react";
+import { CalendarDays, Globe2, Inbox, Layers, LogOut, Plus, Settings2, Sparkles } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 
@@ -9,6 +9,7 @@ export function AdminNav() {
       <Link href="/admin" className="flex items-center gap-3 font-bold"><span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"><Settings2 className="size-4" /></span>Panel · Posada del Hechicero</Link>
       <div className="flex flex-wrap gap-2">
         <Link href="/admin/sitio" className="pdh-button-secondary h-9 px-4"><Globe2 className="size-4" /> Sitio</Link>
+        <Link href="/admin/progresion" className="pdh-button-secondary h-9 px-4"><Sparkles className="size-4" /> Experiencia</Link>
         <Link href="/admin/eventos" className="pdh-button-secondary h-9 px-4"><CalendarDays className="size-4" /> Eventos</Link>
         <Link href={adminCatalogPath} className="pdh-button-secondary h-9 px-4"><Layers className="size-4" /> Catálogos</Link>
         <Link href="/admin/consultas" className="pdh-button-secondary h-9 px-4"><Inbox className="size-4" /> Consultas</Link>

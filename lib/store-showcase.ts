@@ -1,5 +1,6 @@
 import { productCatalogs, stockAvailability, type BoardGame, type ProductCatalogKey } from "./board-games";
 import { magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokemon-singles";
+import type { ItemReference } from "./mi-posada";
 
 const uuidPattern = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -66,6 +67,7 @@ export type ShelfBadge = "Preventa" | "Disponible" | "Por encargo" | "Agotado" |
 
 export interface ShelfItem {
   id: string;
+  reference: ItemReference;
   name: string;
   detail: string;
   price: string | null;
@@ -105,6 +107,7 @@ export function groupShowcaseProducts(rows: ShowcaseRow[], recent: ReadonlySet<s
 function toShelfItem(catalog: ProductCatalogKey, game: ShowcaseProduct): ShelfItem {
   return {
     id: `${catalog}-${game.id}`,
+    reference: { type: "product", id: game.id },
     name: game.name,
     detail: productCatalogs[catalog].title,
     price: formatClp(game.price_clp),
@@ -157,6 +160,7 @@ export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, B
 export function singleShelfItem(card: PokemonSingle): ShelfItem {
   return {
     id: `pokemon-single-${card.id}`,
+    reference: { type: "pokemon-single", id: card.id },
     name: card.name,
     detail: [card.set_name, card.collector_number && `#${card.collector_number}`].filter(Boolean).join(" · "),
     price: formatClp(card.price_clp),

@@ -3,7 +3,7 @@
 import { Menu as DropdownMenu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronDown, ExternalLink, Menu, Search } from "lucide-react";
+import { ChevronDown, ExternalLink, Menu, Search, UserRound } from "lucide-react";
 import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -12,6 +12,8 @@ import { preorderLinks } from "@/lib/preorders";
 import { productCatalogs } from "@/lib/board-games";
 import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useMiPosada } from "@/components/mi-posada/provider";
+import { CustomerAvatar } from "@/components/mi-posada/avatar";
 
 type NavigationLink = { href: string; label: string; external?: boolean };
 type NavigationSection = { title?: string; links: readonly NavigationLink[] };
@@ -144,6 +146,7 @@ function MobileDropdown({ menu, onNavigate }: { menu: NavigationMenu; onNavigate
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { account } = useMiPosada();
 
   return (
     <header className="pdh-site-header sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xl">
@@ -159,6 +162,9 @@ export function SiteHeader() {
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
           <ConsultCartButton />
+          <Link href="/mi-posada" prefetch={false} title="Mi Posada" aria-label="Mi Posada" className={`${iconButton} hidden sm:grid`}>
+            {account ? <CustomerAvatar avatar={account.profile.avatar} name={account.profile.displayName} className="!size-7 !text-xs" /> : <UserRound className="size-5" aria-hidden="true" />}
+          </Link>
           <ThemeToggle />
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger aria-label="Abrir menú" className={`${iconButton} lg:hidden`}>
@@ -170,6 +176,10 @@ export function SiteHeader() {
                 <SheetDescription>{brand.address}</SheetDescription>
               </SheetHeader>
               <nav className="px-4 py-3" aria-label="Navegación móvil">
+                <Link href="/mi-posada" prefetch={false} onClick={() => setMenuOpen(false)} className="mb-2 flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-3 text-sm font-bold hover:bg-secondary">
+                  {account ? <CustomerAvatar avatar={account.profile.avatar} name={account.profile.displayName} className="!size-9 !text-sm" /> : <UserRound className="size-5" aria-hidden="true" />}
+                  <span>{account ? account.profile.nickname || account.profile.displayName : "Mi Posada"}<span className="block text-xs font-normal text-muted-foreground">{account ? "Mi perfil y favoritos" : "Inicia sesión y guarda tus favoritos"}</span></span>
+                </Link>
                 {navigation.map(menu => <MobileDropdown key={menu.label} menu={menu} onNavigate={() => setMenuOpen(false)} />)}
               </nav>
             </SheetContent>
