@@ -100,7 +100,13 @@ export function SiteFooter({ description }: { description: string }) {
             <span>con cariño por</span>
             <a href="https://diegui.dev/" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">diegui.dev</a>
           </p>
-          <p className="text-center">© {year} {brand.name} · {brand.legalName}</p>
+          <div className="flex flex-col items-center gap-2 sm:items-end">
+            <nav aria-label="Información legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+              <Link href="/terminos-y-condiciones" className="hover:text-foreground hover:underline">Términos y condiciones</Link>
+              <Link href="/politica-de-privacidad" className="hover:text-foreground hover:underline">Política de privacidad</Link>
+            </nav>
+            <p className="text-center sm:text-right">© {year} {brand.name} · {brand.legalName} · RUT {brand.rut}</p>
+          </div>
         </div>
       </div>
     </footer>

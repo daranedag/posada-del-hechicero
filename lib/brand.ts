@@ -18,6 +18,8 @@ export const brand = {
   instagram: "@posada.delhechicero",
   instagramUrl: "https://www.instagram.com/posada.delhechicero/",
   legalName: "Franher SpA",
+  // Informado por la tienda (diciembre 2026).
+  rut: "77.251.111-6",
   seal: "Tienda WPN",
   description: "Juegos de mesa, TCG y comunidad de jugadores en Valdivia.",
   // Informado por la tienda (diciembre 2026).
