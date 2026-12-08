@@ -24,7 +24,7 @@ export default function FaqPage() {
         <div className="grid gap-6 lg:sticky lg:top-32">
           <div className="pdh-heading-rule">
             <p className="pdh-kicker">Ayuda</p>
-            <h1 id="faq-title" className="mt-3 pdh-display-xl">Preguntas frecuentes</h1>
+            <h1 id="faq-title" className="mt-3 pdh-display-lg">Preguntas frecuentes</h1>
             <p className="mt-5 text-base leading-7 text-muted-foreground">¿No encuentras tu respuesta? Escríbenos y te respondemos por Instagram.</p>
             <a href={chatUrl} target="_blank" rel="noopener noreferrer" className="pdh-button-primary mt-6">
               <MessageCircle className="size-4" aria-hidden="true" /> Escribir por Instagram
