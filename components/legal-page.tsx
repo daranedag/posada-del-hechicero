@@ -28,7 +28,7 @@ export function LegalPage({ document: doc, path, contactUrl }: { document: Legal
         <aside className="grid gap-6 lg:sticky lg:top-32">
           <div className="pdh-heading-rule">
             <p className="pdh-kicker">{doc.kicker}</p>
-            <h1 id="legal-title" className="mt-3 pdh-display-xl">{doc.title}</h1>
+            <h1 id="legal-title" className="mt-3 pdh-display-lg">{doc.title}</h1>
             <p className="mt-4 text-sm text-muted-foreground">Última actualización: <time dateTime={legalUpdatedAt}>{formatLegalDate(legalUpdatedAt)}</time></p>
           </div>
           <details className="pdh-panel group lg:hidden">
