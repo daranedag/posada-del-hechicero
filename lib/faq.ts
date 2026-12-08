@@ -76,7 +76,7 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Puedo cancelar una preventa?",
-        answer: "Si cancelas una reserva confirmada, el abono no se devuelve, salvo en los casos en que la ley te otorgue ese derecho. Revisa las condiciones completas en nuestros [Términos y condiciones](/terminos-y-condiciones#preventas).",
+        answer: "Si cancelas una reserva confirmada antes de recibir el producto, el abono no se devuelve. Esto no limita tu derecho a retracto: si compraste a distancia, puedes arrepentirte dentro de los 10 días siguientes a la recepción del producto y te devolvemos lo pagado, siempre que esté sin uso y sellado. Revisa los [Términos y condiciones](/terminos-y-condiciones#preventas).",
       },
       {
         question: "¿Qué pasa si la preventa se cancela o no alcanza?",
