@@ -39,7 +39,7 @@ export const termsDocument: LegalDocument = {
       id: "quienes-somos",
       title: "Quiénes somos",
       body: [
-        `${brand.name} es el nombre de fantasía de ${brand.legalName}, tienda de juegos de mesa y juegos de cartas coleccionables ubicada en ${brand.address}.`,
+        `${brand.name} es el nombre de fantasía de ${brand.legalName}, RUT ${brand.rut}, tienda de juegos de mesa y juegos de cartas coleccionables ubicada en ${brand.address}.`,
         `Puedes contactarnos por Instagram ([${brand.instagram}](${brand.instagramUrl})), al correo ${contact} o en la tienda, en nuestro horario de atención.`,
       ],
     },
@@ -93,10 +93,12 @@ export const termsDocument: LegalDocument = {
         "Una preventa es la reserva de un producto que todavía no se lanza. Al reservar te informaremos el precio, el monto a pagar o abonar, la fecha estimada y, si existe, el límite de unidades por persona.",
         {
           list: [
-            "Las fechas de lanzamiento las fija el fabricante o el distribuidor y pueden cambiar. Si eso ocurre, te avisaremos.",
+            "La reserva queda confirmada solo cuando recibimos el pago o el abono informado. Sin pago no hay reserva, y las unidades se asignan por orden de confirmación del pago.",
+            "Las reservas son personales: no se pueden transferir, revender ni cambiar por otro producto.",
+            "Las fechas de lanzamiento las fija el fabricante o el distribuidor y pueden cambiar. Un cambio de fecha no anula la reserva; te avisaremos de la nueva fecha.",
+            "Cuando llegue tu preventa te avisaremos. Tienes 7 días corridos desde ese aviso para pagar el saldo, si lo hay, y retirar o coordinar el envío. Pasado ese plazo, la reserva se anula y las unidades quedan disponibles para la venta.",
+            "Si cancelas una reserva confirmada, o si se anula por no pagar o retirar a tiempo, el abono no se devuelve, salvo en los casos en que la ley te otorgue ese derecho.",
             "Si el producto se cancela o recibimos menos unidades de las reservadas, te devolveremos íntegramente lo que hayas pagado por las unidades que no podamos entregar.",
-            "Las reservas se asignan por orden de confirmación del pago.",
-            "Cuando llegue tu preventa te avisaremos para coordinar el retiro o el envío.",
           ],
         },
       ],
@@ -179,7 +181,7 @@ export const privacyDocument: LegalDocument = {
       id: "responsable",
       title: "Responsable de tus datos",
       body: [
-        `${brand.legalName} (${brand.name}), con domicilio en ${brand.address}, es responsable del tratamiento de los datos descritos aquí. Para cualquier consulta sobre privacidad escríbenos a ${contact}.`,
+        `${brand.legalName} (${brand.name}), RUT ${brand.rut}, con domicilio en ${brand.address}, es responsable del tratamiento de los datos descritos aquí. Para cualquier consulta sobre privacidad escríbenos a ${contact}.`,
         "Aplicamos la Ley 19.628 sobre Protección de la Vida Privada. Cuando entre en vigencia la Ley 21.719 (actualmente fijada para el 15 de octubre de 2027) actualizaremos esta política.",
       ],
     },

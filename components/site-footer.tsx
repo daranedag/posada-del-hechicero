@@ -105,7 +105,7 @@ export function SiteFooter({ description }: { description: string }) {
               <Link href="/terminos-y-condiciones" className="hover:text-foreground hover:underline">Términos y condiciones</Link>
               <Link href="/politica-de-privacidad" className="hover:text-foreground hover:underline">Política de privacidad</Link>
             </nav>
-            <p className="text-center sm:text-right">© {year} {brand.name} · {brand.legalName}</p>
+            <p className="text-center sm:text-right">© {year} {brand.name} · {brand.legalName} · RUT {brand.rut}</p>
           </div>
         </div>
       </div>

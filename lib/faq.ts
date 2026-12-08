@@ -63,12 +63,24 @@ export const faqCategories: FaqCategory[] = [
         answer: "Sí. Escríbenos por Instagram o pasa por la tienda y reservamos la tuya. Las preventas aparecen en la sección [Preventas](/preventas) y con la etiqueta «Preventa» en el catálogo.",
       },
       {
+        question: "¿Cuándo queda confirmada mi reserva?",
+        answer: "Cuando recibimos el pago o el abono informado. Sin pago no hay reserva, y las unidades se asignan por orden de confirmación del pago. Las reservas son personales y no se pueden transferir.",
+      },
+      {
         question: "¿Cuándo llega mi preventa?",
-        answer: "Al reservar te informamos la fecha estimada. Esa fecha la fija el fabricante o el distribuidor y puede cambiar; si cambia, te avisamos.",
+        answer: "Al reservar te informamos la fecha estimada. Esa fecha la fija el fabricante o el distribuidor y puede cambiar; si cambia, te avisamos y tu reserva se mantiene.",
+      },
+      {
+        question: "¿Cuánto tiempo tengo para retirar mi preventa?",
+        answer: "Tienes 7 días corridos desde que te avisamos que llegó para pagar el saldo, si lo hay, y retirar o coordinar el envío. Pasado ese plazo, la reserva se anula y el abono no se devuelve.",
+      },
+      {
+        question: "¿Puedo cancelar una preventa?",
+        answer: "Si cancelas una reserva confirmada, el abono no se devuelve, salvo en los casos en que la ley te otorgue ese derecho. Revisa las condiciones completas en nuestros [Términos y condiciones](/terminos-y-condiciones#preventas).",
       },
       {
         question: "¿Qué pasa si la preventa se cancela o no alcanza?",
-        answer: "Te devolvemos íntegramente lo que hayas pagado por las unidades que no podamos entregar. Las reservas se asignan por orden de confirmación del pago.",
+        answer: "Te devolvemos íntegramente lo que hayas pagado por las unidades que no podamos entregar.",
       },
     ],
   },
