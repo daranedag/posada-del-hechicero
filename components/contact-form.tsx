@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, Copy, LoaderCircle } from "lucide-react";
 import { instagramChatUrl } from "@/lib/contact";
@@ -80,7 +81,7 @@ export function ContactForm() {
         <textarea className="mt-2 min-h-36 w-full resize-y rounded-lg border border-input bg-background px-3 py-3 text-sm outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20" id="contact-message" name="message" minLength={10} maxLength={4000} placeholder="Cuéntanos en qué podemos ayudarte..." required />
       </div>
       <p className="text-sm leading-6 text-muted-foreground" id="contact-instructions">
-        Copiaremos tu consulta y abriremos Instagram. Pega el mensaje en el chat y pulsa enviar; te responderemos por allí.
+        Copiaremos tu consulta y abriremos Instagram. Pega el mensaje en el chat y pulsa enviar; te responderemos por allí. No guardamos tu mensaje en este sitio; revisa nuestra <Link href="/politica-de-privacidad" className="font-bold text-link hover:underline">Política de privacidad</Link>.
       </p>
       <button type="submit" className="pdh-button-primary w-full whitespace-normal" disabled={pending} aria-describedby="contact-instructions">
         {pending ? <LoaderCircle className="size-4 shrink-0 animate-spin" /> : <Copy className="size-4 shrink-0" />}

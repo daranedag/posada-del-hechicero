@@ -36,7 +36,7 @@ export default async function CustomerLoginPage({ searchParams }: { searchParams
             Continuar con Google
           </button>
         </form>
-        <p className="text-center text-xs leading-5 text-muted-foreground">Usaremos tu correo verificado para identificarte. Tu perfil, favoritos y consultas son privados.</p>
+        <p className="text-center text-xs leading-5 text-muted-foreground">Usaremos tu correo verificado para identificarte. Tu perfil, favoritos y consultas son privados. Al continuar aceptas los <Link href="/terminos-y-condiciones" className="font-bold text-link hover:underline">Términos y condiciones</Link> y la <Link href="/politica-de-privacidad" className="font-bold text-link hover:underline">Política de privacidad</Link>.</p>
         <Link href={next === "/mi-posada" ? "/" : next} className="text-center text-sm font-bold text-link hover:underline">Seguir explorando sin cuenta</Link>
       </div>
     </div>

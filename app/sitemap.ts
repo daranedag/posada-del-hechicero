@@ -21,6 +21,8 @@ const routes: { path: string; changeFrequency: MetadataRoute.Sitemap[number]["ch
   { path: "/contacto", changeFrequency: "monthly", priority: 0.5 },
   { path: "/nosotros", changeFrequency: "monthly", priority: 0.6 },
   { path: "/preguntas-frecuentes", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/terminos-y-condiciones", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/politica-de-privacidad", changeFrequency: "yearly", priority: 0.3 },
 ];
 
 export const dynamic = "force-dynamic";
