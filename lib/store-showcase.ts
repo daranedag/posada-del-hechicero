@@ -193,7 +193,7 @@ export function categoryTiles(catalogs: Partial<Record<ProductCatalogKey, Showca
     { key: "magic", title: "Magic: The Gathering", description: "Sobres, cajas, mazos y preventas.", href: productCatalogs.magic.href, image: cover("magic"), count: count("magic") },
     { key: "pokemon", title: "Pokémon TCG", description: "Sobres, colecciones y productos sellados.", href: productCatalogs.pokemon.href, image: cover("pokemon"), count: count("pokemon") },
     { key: "singles-pokemon", title: "Singles Pokémon", description: "Esa carta que le falta a tu mazo.", href: pokemonSinglesPath, image: singles.find(card => card.image_url)?.image_url ?? null, count: null },
-    { key: "singles-magic", title: "Singles Magic", description: "Nuestro inventario de cartas sueltas en Scry.", href: magicSinglesUrl, external: true, image: null, count: null },
+    { key: "singles-magic", title: "Singles Magic", description: "Nuestro inventario de cartas sueltas en Scry.", href: magicSinglesUrl, external: true, image: "/images/singles/force-of-negation.webp", count: null },
     { key: "accesorios", title: "Accesorios", description: "Fundas, carpetas, dados e imprimantes.", href: productCatalogs.accesorios.href, image: cover("accesorios") ?? cover("imprimantes"), count: null },
   ];
 }
