@@ -1,7 +1,7 @@
 import { brand } from "@/lib/brand";
 
 // Fecha visible en ambos documentos. Actualízala cada vez que cambie el texto.
-export const legalUpdatedAt = "2026-12-08";
+export const legalUpdatedAt = "2026-12-09";
 
 export type LegalBlock = string | { list: string[] };
 export type LegalSection = { id: string; title: string; body: LegalBlock[] };
@@ -212,6 +212,7 @@ export const privacyDocument: LegalDocument = {
             "Organizar torneos: inscripción, revisión de listas, emparejamientos y resultados.",
             "Hacer funcionar Mi Posada: tu perfil, favoritos, agenda, mazos, estadísticas y experiencia.",
             "Mantener la seguridad del sitio y prevenir abusos.",
+            "Medir las visitas a las páginas públicas del sitio con Metricool para entender su uso y mejorarlo.",
             "Cumplir obligaciones legales, como las tributarias.",
           ],
         },
@@ -226,6 +227,7 @@ export const privacyDocument: LegalDocument = {
         {
           list: [
             "Vercel, que aloja el sitio web.",
+            "Metricool, que registra la página pública visitada y obtiene el país de la visita a partir de la dirección IP para generar estadísticas de uso.",
             "Neon, que aloja nuestra base de datos en servidores ubicados en São Paulo, Brasil.",
             "Google, que verifica tu identidad cuando ingresas a Mi Posada.",
             "Instagram (Meta), cuando nos escribes por ese canal.",
@@ -240,14 +242,14 @@ export const privacyDocument: LegalDocument = {
       id: "almacenamiento-local",
       title: "Cookies y almacenamiento del navegador",
       body: [
-        "Usamos solo lo necesario para que el sitio funcione:",
+        "Usamos cookies y almacenamiento local para que el sitio funcione:",
         {
           list: [
             "Una cookie de sesión cuando ingresas a Mi Posada, para mantenerte conectado.",
             "Tu preferencia de tema claro u oscuro y tu lista de «Mi consulta», guardadas en tu propio navegador.",
           ],
         },
-        "No usamos cookies de publicidad ni herramientas de analítica de terceros. Puedes borrar estos datos desde la configuración de tu navegador; el sitio seguirá funcionando, pero tendrás que volver a ingresar.",
+        "No usamos cookies de publicidad. Utilizamos el código de seguimiento de Metricool para la analítica de las páginas públicas, sin cookies. Puedes borrar los datos almacenados desde la configuración de tu navegador; el sitio seguirá funcionando, pero tendrás que volver a ingresar.",
       ],
     },
     {
