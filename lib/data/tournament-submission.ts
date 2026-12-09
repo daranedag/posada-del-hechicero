@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { validateDeckList } from "@/lib/mtg/deck-validator";
-import { deckSources } from "@/lib/player-portal";
+import { commanderFormatCode, deckSources } from "@/lib/player-portal";
 import { hashEditToken } from "@/lib/data/player-portal";
 import type { CustomerIdentity } from "@/lib/auth/customer";
 import type { Tournament, TournamentFormat } from "@/lib/types";
@@ -34,6 +34,7 @@ export async function submitTournamentDeck(code: string, input: SubmissionInput,
   const {rows:[raw]} = await queryDatabase("admin","SELECT id,code,format_code,status,submission_deadline,max_players FROM public.pdh_tournaments WHERE code=$1",[code.toUpperCase()]);
   if (!raw) throw new SubmissionError("El torneo no existe.",404);
   const tournament = raw as unknown as Tournament;
+  if (tournament.format_code === commanderFormatCode) throw new SubmissionError("Commander solo está disponible en Mis mazos.",400);
   assertOpen(tournament);
   if (input.accountEdit) {
     const {rowCount}=await queryDatabase("admin","SELECT 1 FROM public.pdh_players WHERE tournament_id=$1 AND user_id=$2",[tournament.id,identity!.id]);

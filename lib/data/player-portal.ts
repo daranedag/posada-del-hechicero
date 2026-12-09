@@ -7,7 +7,7 @@ import { validateDeckList } from "@/lib/mtg/deck-validator";
 import type { CustomerIdentity } from "@/lib/auth/customer";
 import type { TournamentFormat } from "@/lib/types";
 import {
-  deckLimit, playerProgression, playerStatistics, tournamentEditHref, xpRuleSchema,
+  commanderFormatCode, deckLimit, playerProgression, playerStatistics, tournamentEditHref, xpRuleSchema,
   type DeckSummary, type PersonalDeck, type PersonalTournament, type PlayerPortal, type PortalMutation, type XpRules,
 } from "@/lib/player-portal";
 import { PortalError, readPersonalEvents } from "./portal-events";
@@ -22,7 +22,7 @@ export function hashEditToken(token: string) {
 }
 
 async function formats(client: PoolClient) {
-  return (await client.query<TournamentFormat>(`SELECT ${formatColumns} FROM public.pdh_formats WHERE is_active ORDER BY label`)).rows;
+  return (await client.query<TournamentFormat>(`SELECT ${formatColumns} FROM public.pdh_formats WHERE is_active OR code=$1 ORDER BY (code=$1), label`, [commanderFormatCode])).rows;
 }
 async function summaries(client: PoolClient, userId: string, formatCode?: string) {
   return (await client.query<DeckSummary>(`SELECT ${deckColumns} FROM public.pdh_customer_decks
@@ -89,9 +89,9 @@ export async function mutatePlayerPortal(identity: CustomerIdentity, mutation: P
     // Check ownership before invoking the external validator.
     if (input.id && !await readPersonalDeck(userId,input.id)) throw new PortalError("Mazo no encontrado.",404);
     if (!input.id && input.revision !== 0) throw new PortalError("La revisión del mazo no es válida.");
-    const { rows: [format] } = await queryDatabase("admin", `SELECT ${formatColumns} FROM public.pdh_formats WHERE code=$1 AND is_active`, [input.formatCode]);
+    const { rows: [format] } = await queryDatabase("admin", `SELECT ${formatColumns} FROM public.pdh_formats WHERE code=$1 AND (is_active OR code=$2)`, [input.formatCode,commanderFormatCode]);
     if (!format) throw new PortalError("Selecciona un formato activo.",400);
-    const parsed = parseDeckList(input.deckList);
+    const parsed = parseDeckList(input.deckList,input.formatCode===commanderFormatCode);
     const validation = mutation.validate ? await validateDeckList(input.deckList,format as unknown as TournamentFormat).catch(() => {
       throw new PortalError("No pudimos consultar Scryfall. Guarda como borrador o vuelve a intentar.",503);
     }) : null;

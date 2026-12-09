@@ -1,6 +1,6 @@
 import { normalizeCardName } from "./card-name.ts";
 
-export type DeckBoard = "main" | "sideboard";
+export type DeckBoard = "main" | "sideboard" | "commander";
 
 export interface ParsedDeckCard {
   board: DeckBoard;
@@ -23,6 +23,8 @@ export interface ParsedDeck {
 
 const sideboardHeaders = /^(sideboard|side board|side|companion|companions|banquillo|reserva|acompa(?:n|ñ)ante)$/i;
 const mainHeaders = /^(deck|mainboard|main board|main deck|maindeck|main|mazo|mazo principal|principal)$/i;
+const commanderHeaders = /^(commanders?|comandantes?|command zone|zona de mando)(\s*\(\d+\))?$/i;
+const commanderMarker = /\s+(?:\*CMDR\*|\[Commander\])\s*$/i;
 const categoryHeader = /^(creatures?|lands?|spells?|instants?|sorceries|enchantments?|artifacts?|planeswalkers?|battles?|other)(\s*\(\d+\))?:?$/i;
 
 function cleanCardName(rawName: string) {
@@ -33,8 +35,9 @@ function cleanCardName(rawName: string) {
     .trim();
 }
 
-export function parseDeckList(raw: string): ParsedDeck {
+export function parseDeckList(raw: string, commander = false): ParsedDeck {
   let currentBoard: DeckBoard = "main";
+  let commanderSectionHasCards = false;
   const aggregated = new Map<string, ParsedDeckCard>();
   const cardLines: ParsedDeckLine[] = [];
   const invalidLines: ParsedDeck["invalidLines"] = [];
@@ -42,6 +45,31 @@ export function parseDeckList(raw: string): ParsedDeck {
 
   for (const [lineIndex, originalLine] of lines.entries()) {
     let line = originalLine.trim();
+    const header = line.replace(/^\/\/\s*/, "").replace(/:$/, "").trim();
+    const sectionHeader = header.replace(/\s*\(\d+\)$/, "");
+    if (commanderHeaders.test(header)) {
+      if (commander) {
+        currentBoard = "commander";
+        commanderSectionHasCards = false;
+      }
+      else invalidLines.push({ lineNumber: lineIndex + 1, text: originalLine.trim() });
+      continue;
+    }
+    if (commander && sideboardHeaders.test(sectionHeader)) {
+      currentBoard = "sideboard";
+      continue;
+    }
+    if (commander && mainHeaders.test(sectionHeader)) {
+      currentBoard = "main";
+      continue;
+    }
+    if (commander && categoryHeader.test(header)) {
+      if (currentBoard === "commander") currentBoard = "main";
+      continue;
+    }
+    if (commander && !line && currentBoard === "commander" && commanderSectionHasCards) {
+      currentBoard = "main";
+    }
     if (!line || line.startsWith("#") || line.startsWith("// ")) continue;
 
     if (sideboardHeaders.test(line.replace(/:$/, ""))) {
@@ -66,17 +94,24 @@ export function parseDeckList(raw: string): ParsedDeck {
     }
 
     const quantity = Number(match[1]);
-    const name = cleanCardName(match[2]);
+    const markedCommander = commanderMarker.test(match[2]);
+    if (markedCommander && !commander) {
+      invalidLines.push({ lineNumber: lineIndex + 1, text: originalLine.trim() });
+      continue;
+    }
+    const board = markedCommander ? "commander" : currentBoard;
+    const name = cleanCardName(match[2].replace(commanderMarker, ""));
     if (!name || quantity < 1 || quantity > 999) {
       invalidLines.push({ lineNumber: lineIndex + 1, text: originalLine.trim() });
       continue;
     }
 
     cardLines.push({ lineNumber: lineIndex + 1, name });
-    const key = `${currentBoard}:${normalizeCardName(name)}`;
+    if (currentBoard === "commander") commanderSectionHasCards = true;
+    const key = `${board}:${normalizeCardName(name)}`;
     const previous = aggregated.get(key);
     if (previous) previous.quantity += quantity;
-    else aggregated.set(key, { board: currentBoard, quantity, name });
+    else aggregated.set(key, { board, quantity, name });
   }
 
   const cards = [...aggregated.values()];
@@ -84,7 +119,8 @@ export function parseDeckList(raw: string): ParsedDeck {
     cards,
     cardLines,
     invalidLines,
-    mainCount: cards.filter((card) => card.board === "main").reduce((sum, card) => sum + card.quantity, 0),
+    // Commander(s) count toward the 100-card deck, but not the sideboard.
+    mainCount: cards.filter((card) => card.board !== "sideboard").reduce((sum, card) => sum + card.quantity, 0),
     sideboardCount: cards.filter((card) => card.board === "sideboard").reduce((sum, card) => sum + card.quantity, 0),
   };
 }

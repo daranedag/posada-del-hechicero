@@ -26,6 +26,13 @@
   la biblioteca, pero no se puede inscribir en un torneo. Se valida nuevamente
   al inscribir; las modificaciones en la biblioteca no alteran las listas
   históricas de torneos.
+  Commander está disponible exclusivamente en esta biblioteca personal.
+  Las listas identifican el/los comandantes mediante el encabezado `Commander`
+  y el resto de las cartas mediante `Deck`; el total incluye los comandantes.
+  Se comprueban 100 cartas, singleton (salvo las excepciones de cada carta),
+  identidad de color, elegibilidad de los comandantes y legalidad de Scryfall.
+  Las excepciones particulares de identidad de color y las listas con companion
+  fuera del mazo requieren revisión manual y pueden guardarse como borrador.
 - **Mis torneos:** toda inscripción nueva realizada con una cuenta verificada
   se vincula mediante `pdh_players.user_id`. Solo una inscripción por cuenta y
   torneo. El vínculo recuperable es `/torneos/CODIGO/mi-lista`, protegido por
@@ -102,6 +109,12 @@ de producción, ejecutar el archivo SQL con la conexión directa de esa rama,
 comprobar el proveedor Google y los dominios de retorno configurados en Neon Auth.
 No versionar ni mostrar credenciales.
 
+Aplicar también `migrations/neon/20261209_commander_personal.sql` antes de
+desplegar la versión con Commander. Registra el formato para mazos personales
+sin activarlo para lecturas públicas y añade una restricción que impide usarlo
+como formato de un torneo. Verificada en `pdh-commander-20261209` y aplicada a
+`preview`; pendiente de aplicar en producción.
+
 ### Desarrollo local
 
 Durante el trabajo en la rama Git `preview`, usar las conexiones de PostgreSQL
@@ -154,3 +167,6 @@ Verificaciones manuales posteriores a un despliegue preview:
    Comprobar estadísticas e insignias. Confirmar asistencia a una actividad
    finalizada desde el administrador.
 10. Cambiar las reglas de XP y comprobar el recálculo de la experiencia.
+11. En Mis mazos, guardar y validar un mazo Commander, comprobar el total de
+    100 cartas incluyendo la zona de mando y confirmar que no aparece entre
+    los mazos reutilizables al inscribirse en un torneo de otro formato.
