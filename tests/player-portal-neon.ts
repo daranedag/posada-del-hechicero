@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
-import { getOwnedTournamentDeck, mutatePlayerPortal, readPersonalDeck, readPlayerPortal } from "../lib/data/player-portal";
+import { getOwnedTournamentDeck, mutatePlayerPortal, readDeckSummaries, readPersonalDeck, readPlayerPortal } from "../lib/data/player-portal";
 import { mutateCustomerAccount } from "../lib/data/mi-posada";
 import { verifyAttendanceByEmail } from "../lib/data/portal-events";
 import { submissionSchema, submitTournamentDeck } from "../lib/data/tournament-submission";
@@ -33,13 +33,32 @@ async function main() {
     // Deterministic Scryfall fixture: no dependency on live external card data.
     globalThis.fetch=async (url,init)=>{
       if(String(url)==="https://api.scryfall.com/cards/collection" && init?.method==="POST")return new Response(JSON.stringify({data:[{
-        id:cardId,oracle_id:oracleId,name:"Island",set:"test",collector_number:"1",type_line:"Basic Land — Island",legalities:{pioneer:"legal"},
+        id:cardId,oracle_id:oracleId,name:"Island",set:"test",collector_number:"1",type_line:"Basic Land - Island",legalities:{pioneer:"legal",commander:"legal"},color_identity:["U"],
+      },{
+        id:"commander-fixture",oracle_id:"commander-fixture-oracle",name:"Talrand, Sky Summoner",set:"test",collector_number:"2",type_line:"Legendary Creature — Merfolk Wizard",legalities:{commander:"legal"},color_identity:["U"],
       }],not_found:[]}),{status:200});
       throw new Error("Unexpected external request in fixture");
     };
     const {deck}=await mutatePlayerPortal(first,{action:"save-deck",userId:first.id,validate:true,deck:{id:null,revision:0,name:"Mazo",archetype:"Control",formatCode:"pioneer",source:"plain-text",deckList:rawList}});
     assert.ok(deck);assert.equal(deck.validationStatus,"valid");assert.equal(deck.mainCount,60);
     assert.equal(await readPersonalDeck(second.id,deck.id),null);
+    // Commander exists in the private library but cannot become a registration format.
+    assert.ok((await readPlayerPortal(first.id)).formats.some(format=>format.code==="commander"));
+    assert.equal((await queryDatabase("public","SELECT code FROM public.pdh_formats WHERE code='commander'")).rowCount,0);
+    await assert.rejects(queryDatabase("admin",`INSERT INTO public.pdh_tournaments(owner_id,code,name,format_code,starts_at,submission_deadline,status)
+      VALUES($1,$2,'Commander fixture','commander',now()+interval '2 days',now()+interval '1 day','open')`,[first.id,`C${code}`]),/pdh_tournaments_no_commander/);
+    const commanderList="Commander\n1 Talrand, Sky Summoner\nDeck\n99 Island";
+    const commanderInput={id:null,revision:0,name:"Commander de prueba",archetype:"Talrand",formatCode:"commander",source:"plain-text" as const,deckList:commanderList};
+    const draft=await mutatePlayerPortal(first,{action:"save-deck",userId:first.id,validate:false,deck:commanderInput});
+    assert.ok(draft.deck);assert.equal(draft.deck.mainCount,100);assert.equal(draft.deck.validationStatus,"unchecked");
+    const commanderDeck=await mutatePlayerPortal(first,{action:"save-deck",userId:first.id,validate:true,
+      deck:{...commanderInput,id:draft.deck.id,revision:draft.deck.revision}});
+    assert.ok(commanderDeck.deck);assert.equal(commanderDeck.deck.validationStatus,"valid");
+    assert.equal((await readPersonalDeck(first.id,commanderDeck.deck.id))?.deckList,commanderList);
+    assert.equal(await readPersonalDeck(second.id,commanderDeck.deck.id),null);
+    assert.deepEqual((await readDeckSummaries(first.id,"pioneer")).map(deck=>deck.formatCode),["pioneer"]);
+    assert.deepEqual((await readDeckSummaries(first.id,"commander")).map(deck=>deck.formatCode),["commander"]);
+    await assert.rejects(submitTournamentDeck(code,{...input,deckList:commanderList},first),/lista aún no es legal/);
     const result=await submitTournamentDeck(code,input,first);
     assert.equal(result.linked,true);assert.equal(result.editPath,`/torneos/${code}/mi-lista`);assert.equal(result.editToken,undefined);
     await assert.rejects(submitTournamentDeck(code,input,first),/Ya tienes/);

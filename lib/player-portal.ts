@@ -3,6 +3,7 @@ import { isDate } from "@/lib/events/calendar";
 import type { Tournament, TournamentFormat } from "@/lib/types";
 
 export const deckLimit = 50;
+export const commanderFormatCode = "commander";
 export const eventLimit = 200;
 export const deckSources = ["moxfield","manabox","arena","mtgo","plain-text","other"] as const;
 export const deckSourceLabels: Record<typeof deckSources[number], string> = {

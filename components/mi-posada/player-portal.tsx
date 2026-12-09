@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { CalendarDays, Check, Clipboard, LoaderCircle, LockKeyhole, Plus, RefreshCw, Sparkles, Trophy } from "lucide-react";
 import { formatChileDate } from "@/lib/dates";
 import { dayLabel } from "@/lib/events/calendar";
-import { deckSourceLabels, deckSources, type DeckInput, type PersonalDeck, type PlayerPortal, type PortalMutation, type DeckSummary } from "@/lib/player-portal";
+import { commanderFormatCode, deckSourceLabels, deckSources, type DeckInput, type PersonalDeck, type PlayerPortal, type PortalMutation, type DeckSummary } from "@/lib/player-portal";
 import { EventChoiceButtons } from "./event-choice-buttons";
 import { portalRequest, PortalRequestError } from "./portal-client";
 
@@ -43,6 +43,7 @@ function DeckEditor({initial,formats,onSave,onClose,busy}:{initial:PersonalDeck|
   const [saved,setSaved]=useState<PersonalDeck|null>(initial);
   const [dirty,setDirty]=useState(false);
   const [validating,setValidating]=useState(false);
+  const isCommander=draft.formatCode===commanderFormatCode;
   function update<K extends keyof DeckInput>(key:K,value:DeckInput[K]) {setDraft(current=>({...current,[key]:value}));setDirty(true);}
   async function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,10 +63,14 @@ function DeckEditor({initial,formats,onSave,onClose,busy}:{initial:PersonalDeck|
       </select></label>
       <label className="pdh-label">Origen<select className="pdh-input mt-1" value={draft.source} onChange={e=>update("source",e.target.value as DeckInput["source"])}>{deckSources.map(s=><option key={s} value={s}>{deckSourceLabels[s]}</option>)}</select></label>
     </div>
-    <label className="pdh-label">Decklist<textarea rows={13} className="pdh-input mt-1 min-h-[20rem] resize-y py-3 font-mono" required maxLength={100000} value={draft.deckList} onChange={e=>update("deckList",e.target.value)} placeholder={"Deck\n4 Opt\n...\n\nSideboard\n2 Negate"}/></label>
+    {isCommander && <div className="rounded-lg border border-border bg-secondary/30 p-3 text-sm">
+      <p className="font-bold">Commander · Solo en tu biblioteca personal</p>
+      <p className="mt-1 text-muted-foreground">Escribe el comandante (o una pareja permitida) bajo el encabezado Commander y las demás cartas bajo Deck. Deben sumar 100 cartas en total, respetar la identidad de color y no incluir sideboard. Puedes guardar listas incompletas como borrador.</p>
+    </div>}
+    <label className="pdh-label">Decklist<textarea rows={13} className="pdh-input mt-1 min-h-[20rem] resize-y py-3 font-mono" required maxLength={100000} value={draft.deckList} onChange={e=>update("deckList",e.target.value)} placeholder={isCommander?"Commander\n1 Krenko, Mob Boss\n\nDeck\n35 Mountain\n...":"Deck\n4 Opt\n...\n\nSideboard\n2 Negate"}/></label>
     {saved && !dirty && <div className="rounded-lg border border-border bg-secondary/30 p-3 text-sm">
-      <p className="font-bold">{validationLabels[saved.validationStatus]} · {saved.mainCount} main + {saved.sideboardCount} side</p>
-      {saved.validatedAt && <p className="mt-1 text-xs text-muted-foreground">Validado: {formatChileDate(saved.validatedAt)}. La legalidad se vuelve a comprobar al inscribir un torneo.</p>}
+      <p className="font-bold">{validationLabels[saved.validationStatus]} · {isCommander?`${saved.mainCount}/100 cartas (incluye comandante)${saved.sideboardCount?` + ${saved.sideboardCount} side`:""}`:`${saved.mainCount} main + ${saved.sideboardCount} side`}</p>
+      {saved.validatedAt && <p className="mt-1 text-xs text-muted-foreground">Validado: {formatChileDate(saved.validatedAt)}. {isCommander?"Este formato no participa en la inscripción de mazos a torneos.":"La legalidad se vuelve a comprobar al inscribir un torneo."}</p>}
       {!!saved.validation.errors?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-destructive">{saved.validation.errors.map((error,i)=><li key={i}>{error}</li>)}</ul>}
       {!!saved.validation.warnings?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-muted-foreground">{saved.validation.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>}
     </div>}
@@ -91,7 +96,7 @@ function DeckPanel({portal,userId,run,refresh,busy}:{portal:PlayerPortal;userId:
     if(await run({action:"delete-deck",id:deck.id,revision:deck.revision})) {if(editor?.deck?.id===deck.id)setEditor(null);refresh();}
   }
   return <div className="grid gap-4">
-    <p className="text-sm text-muted-foreground">Tu biblioteca privada de Magic. Guarda borradores, valida su legalidad y carga una copia al inscribirte en torneos.</p>
+    <p className="text-sm text-muted-foreground">Tu biblioteca privada de Magic. Guarda borradores, valida su legalidad y carga una copia de los formatos compatibles al inscribirte en torneos. Commander es exclusivo de tu biblioteca personal.</p>
     <div className="flex flex-wrap gap-2"><button disabled={busy||opening} type="button" className="pdh-button-primary" onClick={()=>setEditor({key:`new-${Date.now()}`,deck:null})}><Plus className="size-4"/>Nuevo mazo</button><Link href="/torneos" className="pdh-button-secondary">Ver torneos</Link></div>
     {openError && <p role="alert" className="text-sm text-destructive">{openError}</p>}
     {editor && <DeckEditor key={editor.key} initial={editor.deck} formats={portal.formats} busy={busy} onClose={()=>setEditor(null)}
@@ -99,8 +104,8 @@ function DeckPanel({portal,userId,run,refresh,busy}:{portal:PlayerPortal;userId:
     {!portal.decks.length && !editor && <p className={box}>Todavía no has guardado mazos.</p>}
     <ul className="grid gap-3 sm:grid-cols-2">
       {portal.decks.map(deck=><li key={deck.id} className={box}>
-        <div className="flex flex-wrap gap-2 text-xs font-bold"><span className="rounded-full bg-secondary px-2 py-1">{deck.formatCode}</span><span className={`rounded-full bg-secondary px-2 py-1 ${deck.validationStatus==="valid"?"text-success":deck.validationStatus==="invalid"?"text-destructive":""}`}>{validationLabels[deck.validationStatus]}</span></div>
-        <h3 className="mt-3 break-words text-xl">{deck.name}</h3><p className="mt-1 text-sm text-muted-foreground">{deck.archetype} · {deck.mainCount} + {deck.sideboardCount}</p>
+        <div className="flex flex-wrap gap-2 text-xs font-bold"><span className="rounded-full bg-secondary px-2 py-1">{deck.formatCode===commanderFormatCode?"Commander":deck.formatCode}</span><span className={`rounded-full bg-secondary px-2 py-1 ${deck.validationStatus==="valid"?"text-success":deck.validationStatus==="invalid"?"text-destructive":""}`}>{validationLabels[deck.validationStatus]}</span></div>
+        <h3 className="mt-3 break-words text-xl">{deck.name}</h3><p className="mt-1 text-sm text-muted-foreground">{deck.archetype} · {deck.formatCode===commanderFormatCode?`${deck.mainCount}/100 cartas`:`${deck.mainCount} + ${deck.sideboardCount}`}</p>
         <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={busy||opening} onClick={()=>void open(deck.id)} className="pdh-button-secondary">Editar / validar</button><button type="button" disabled={busy||opening} onClick={()=>void remove(deck)} className="text-sm font-bold text-destructive">Eliminar</button></div>
       </li>)}
     </ul>

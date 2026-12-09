@@ -69,3 +69,38 @@ test("identifica todas las líneas inválidas en vez de omitir cartas", () => {
   assert.equal(result.mainCount, 60);
   assert.equal(result.sideboardCount, 2);
 });
+
+test("Commander separa la zona de mando y cuenta el comandante dentro de las 100 cartas", () => {
+  const parsed = parseDeckList("// Commander (1)\n1 Krenko, Mob Boss (M13) 138\n\n// Deck\n99 Mountain", true);
+  assert.equal(parsed.mainCount, 100);
+  assert.equal(parsed.sideboardCount, 0);
+  assert.deepEqual(parsed.invalidLines, []);
+  assert.deepEqual(parsed.cards.map(card => [card.board, card.quantity, card.name]), [
+    ["commander", 1, "Krenko, Mob Boss"],
+    ["main", 99, "Mountain"],
+  ]);
+});
+
+test("Commander admite parejas, exportaciones con marcador y listas separadas por línea vacía", () => {
+  const pair = parseDeckList("Comandantes:\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\n98 Plains", true);
+  assert.equal(pair.cards.filter(card => card.board === "commander").length, 2);
+  assert.equal(pair.mainCount, 100);
+  const marked = parseDeckList("1 Krenko, Mob Boss (M13) 138 *CMDR*\n99 Mountain", true);
+  assert.equal(marked.cards[0].board, "commander");
+  assert.equal(marked.cards[0].name, "Krenko, Mob Boss");
+  assert.equal(marked.mainCount, 100);
+});
+
+test("las listas de torneo no aceptan una sección o marcador Commander", () => {
+  const headed = parseDeckList("// Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain");
+  assert.equal(headed.invalidLines.length, 1);
+  const marked = parseDeckList("1 Krenko, Mob Boss *CMDR*\n99 Mountain");
+  assert.equal(marked.invalidLines.length, 1);
+  assert.equal(marked.cards.some(card => card.board === "commander"), false);
+});
+
+test("Commander no confunde las categorías del sideboard con cartas del mazo", () => {
+  const result = parseDeckList("// Commander (1)\n1 Krenko, Mob Boss\n// Mainboard (99)\n99 Mountain\n// Sideboard (1)\n// Instants (1)\n1 Lightning Bolt", true);
+  assert.equal(result.mainCount, 100);
+  assert.equal(result.sideboardCount, 1);
+});

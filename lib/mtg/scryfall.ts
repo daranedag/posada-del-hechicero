@@ -14,6 +14,16 @@ export interface ScryfallCard extends CardNameData {
   collector_number: string;
   type_line: string;
   oracle_text?: string;
+  color_identity?: string[];
+  keywords?: string[];
+  power?: string;
+  toughness?: string;
+  card_faces?: Array<NonNullable<CardNameData["card_faces"]>[number] & {
+    type_line?: string;
+    oracle_text?: string;
+    power?: string;
+    toughness?: string;
+  }>;
   legalities: Record<string, "legal" | "not_legal" | "restricted" | "banned">;
 }
 

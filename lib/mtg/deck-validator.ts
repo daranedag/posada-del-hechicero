@@ -5,7 +5,7 @@ import { fetchCardsByName } from "@/lib/mtg/scryfall";
 import type { TournamentFormat } from "@/lib/types";
 
 export async function validateDeckList(raw: string, format: TournamentFormat): Promise<DeckValidationResult> {
-  const parsed = parseDeckList(raw);
+  const parsed = parseDeckList(raw, format.code === "commander");
   if (!parsed.cards.length || parsed.invalidLines.length) return evaluateDeckRules(parsed, format, new Map());
 
   const { cards: scryfallCards, notFound } = await fetchCardsByName(parsed.cards.map((card) => card.name));

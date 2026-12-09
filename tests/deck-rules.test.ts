@@ -115,3 +115,62 @@ test("agrupa nombres ingleses y españoles en una sola fila por carta y zona par
     ["main", "Forest", 56], ["main", "Opt", 4], ["sideboard", "Forest", 15],
   ]);
 });
+
+const commander = { code: "commander", label: "Commander", scryfall_key: "commander", min_main_cards: 100, max_sideboard_cards: 0, max_copies: 1 };
+const cmdCard = (name: string, options: Partial<ScryfallCard> = {}) =>
+  card(name, { legalities: { commander: "legal" }, color_identity: [], ...options });
+const krenko = cmdCard("Krenko, Mob Boss", { type_line: "Legendary Creature — Goblin Warrior", color_identity: ["R"] });
+const mountain = cmdCard("Mountain", { type_line: "Basic Land — Mountain", color_identity: ["R"] });
+const bolt = cmdCard("Lightning Bolt", { color_identity: ["R"] });
+const island = cmdCard("Island", { type_line: "Basic Land — Island", color_identity: ["U"] });
+const snow = cmdCard("Snow-Covered Mountain", { type_line: "Basic Snow Land — Mountain", color_identity: ["R"] });
+
+function commanderResult(raw: string, extra: ScryfallCard[] = []) {
+  const indexed = new Map([...extra, krenko, mountain, bolt, island, snow].map(card => [card.name.toLowerCase(), card]));
+  return evaluateDeckRules(parseDeckList(raw, true), commander, indexed);
+}
+
+test("Commander valida exactamente 100 cartas, contando el comandante y permitiendo tierras básicas nevadas", () => {
+  const result = commanderResult("Commander\n1 Krenko, Mob Boss\nDeck\n49 Mountain\n49 Snow-Covered Mountain\n1 Lightning Bolt");
+  assert.equal(result.valid, true);
+  assert.equal(result.mainCount, 100);
+  assert.equal(result.cards[0].board, "commander");
+  for (const quantity of [98,100]) {
+    assert.ok(commanderResult(`Commander\n1 Krenko, Mob Boss\nDeck\n${quantity} Mountain`).errors.some(error => error.includes("exactamente 100")));
+  }
+  assert.equal(commanderResult("Deck\n100 Mountain").valid, false);
+});
+
+test("Commander rechaza copias repetidas, identidad de color ajena, sideboard y cartas prohibidas", () => {
+  const banned = cmdCard("Mana Crypt", { legalities: { commander: "banned" } });
+  const result = commanderResult("Commander\n1 Krenko, Mob Boss\nDeck\n94 Mountain\n2 Lightning Bolt\n1 Krenko, Mob Boss\n1 Island\n1 Mana Crypt\nSideboard\n1 Mountain", [banned]);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("Lightning Bolt: 2 copias")));
+  assert.ok(result.errors.some(error => error.includes("Krenko, Mob Boss: 2 copias")));
+  assert.ok(result.errors.some(error => error.includes("Island") && error.includes("identidad de color")));
+  assert.ok(result.errors.some(error => error.includes("sideboard")));
+  assert.ok(result.errors.some(error => error.includes("Mana Crypt") && error.includes("prohibida")));
+});
+
+test("Commander admite parejas Partner con identidad combinada y rechaza parejas incompatibles", () => {
+  const first = cmdCard("Partner red", { type_line: "Legendary Creature — Goblin", color_identity: ["R"], keywords: ["Partner"] });
+  const second = cmdCard("Partner blue", { type_line: "Legendary Creature — Wizard", color_identity: ["U"], oracle_text: "Partner (You can have two commanders if both have partner.)" });
+  assert.equal(commanderResult("Commander\n1 Partner red\n1 Partner blue\nDeck\n49 Mountain\n49 Island", [first,second]).valid,true);
+  const invalid = commanderResult("Commander\n1 Krenko, Mob Boss\n1 Partner blue\nDeck\n49 Mountain\n49 Island", [second]);
+  assert.ok(invalid.errors.some(error => error.includes("pareja de comandantes")));
+  assert.ok(commanderResult("Commander\n1 Lightning Bolt\nDeck\n99 Mountain").errors.some(error => error.includes("no puede ser tu comandante")));
+});
+
+test("Commander admite Partner with, Background y comandantes especiales", () => {
+  const creature = (name: string, oracle_text: string) => cmdCard(name, { type_line: "Legendary Creature — Human", oracle_text, color_identity: ["R"] });
+  const alpha = creature("Alpha", "Partner with Beta (When this creature enters, target player may search.)");
+  const beta = creature("Beta", "Partner with Alpha (When this creature enters, target player may search.)");
+  const background = cmdCard("Background", { type_line: "Legendary Enchantment — Background", color_identity: ["U"] });
+  const chooser = creature("Chooser", "Choose a Background (You can have a Background as a second commander.)");
+  const vehicle = cmdCard("Vehicle", { type_line: "Legendary Artifact — Vehicle", power: "4", toughness: "4", color_identity: ["R"] });
+  const walker = cmdCard("Walker", { type_line: "Legendary Planeswalker — Test", oracle_text: "Walker can be your commander.", color_identity: ["R"] });
+  assert.equal(commanderResult("Commander\n1 Alpha\n1 Beta\nDeck\n98 Mountain", [alpha,beta]).valid,true);
+  assert.equal(commanderResult("Commander\n1 Chooser\n1 Background\nDeck\n49 Mountain\n49 Island", [chooser,background]).valid,true);
+  assert.equal(commanderResult("Commander\n1 Vehicle\nDeck\n99 Mountain", [vehicle]).valid,true);
+  assert.equal(commanderResult("Commander\n1 Walker\nDeck\n99 Mountain", [walker]).valid,true);
+});

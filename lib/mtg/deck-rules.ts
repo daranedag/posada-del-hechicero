@@ -1,10 +1,11 @@
 import { findCardByName, normalizeCardName } from "./card-name.ts";
-import type { ParsedDeck } from "./deck-parser.ts";
+import type { DeckBoard, ParsedDeck } from "./deck-parser.ts";
+import { commanderRuleErrors } from "./commander-rules.ts";
 import type { ScryfallCard } from "./scryfall.ts";
 import type { TournamentFormat } from "../types.ts";
 
 export interface ValidatedCard {
-  board: "main" | "sideboard";
+  board: DeckBoard;
   quantity: number;
   card_name: string;
   scryfall_id: string;
@@ -26,7 +27,7 @@ export interface DeckValidationResult {
 }
 
 function allowedCopies(typeLine: string, oracleText: string | undefined, defaultMaximum: number) {
-  if (/\bBasic Land\b/i.test(typeLine)) return Number.POSITIVE_INFINITY;
+  if (/\bBasic(?: Snow)? Land\b/i.test(typeLine)) return Number.POSITIVE_INFINITY;
   if (/A deck can have any number of cards named/i.test(oracleText ?? "")) return Number.POSITIVE_INFINITY;
   const explicit = oracleText?.match(/A deck can have up to (\w+) cards named/i)?.[1];
   const words: Record<string, number> = { seven: 7, nine: 9, twelve: 12 };
@@ -57,7 +58,8 @@ export function evaluateDeckRules(
   for (const line of parsed.invalidLines) {
     errors.push(`La línea ${line.lineNumber} ("${line.text}") no es válida. Usa 'cantidad nombre de carta', con una cantidad entre 1 y 999.`);
   }
-  if (parsed.mainCount < format.min_main_cards) errors.push(`El mazo principal tiene ${parsed.mainCount} cartas; necesita al menos ${format.min_main_cards}.`);
+  if (format.code === "commander") errors.push(...commanderRuleErrors(parsed, scryfallCards));
+  else if (parsed.mainCount < format.min_main_cards) errors.push(`El mazo principal tiene ${parsed.mainCount} cartas; necesita al menos ${format.min_main_cards}.`);
   if (parsed.sideboardCount > format.max_sideboard_cards) errors.push(`El sideboard tiene ${parsed.sideboardCount} cartas; el maximo es ${format.max_sideboard_cards}.`);
   for (const missing of notFound) errors.push(`No encontramos la carta "${missing}" en Scryfall.`);
 
@@ -81,7 +83,7 @@ export function evaluateDeckRules(
   }
 
   for (const entry of totalsByOracle.values()) {
-    if (entry.quantity > entry.maximum) errors.push(`${entry.name}: ${entry.quantity} copias entre mazo y sideboard; el maximo es ${entry.maximum}.`);
+    if (entry.quantity > entry.maximum) errors.push(`${entry.name}: ${entry.quantity} copias ${format.code === "commander" ? "en la lista" : "entre mazo y sideboard"}; el maximo es ${entry.maximum}.`);
   }
   if (parsed.mainCount > 250) warnings.push("El mazo principal es inusualmente grande; confirma que pegaste solo una lista.");
 
