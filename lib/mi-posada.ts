@@ -77,7 +77,7 @@ export function safeCustomerReturn(value: unknown): string {
   if (typeof value !== "string" || value.length > 1000 || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f]/.test(value)) return "/mi-posada";
   try {
     const url = new URL(value, "https://posada.invalid");
-    const publicPath = /^(?:\/$|\/(?:mi-posada|buscar|producto|juegos-de-mesa|magic|pokemon|accesorios|singles|preventas)(?:\/|$))/;
+    const publicPath = /^(?:\/$|\/(?:mi-posada|buscar|producto|juegos-de-mesa|magic|pokemon|accesorios|singles|preventas|carro|compras)(?:\/|$))/;
     const tournamentPath = /^\/torneos(?:\/[A-Z0-9]{6,12}(?:\/mi-lista)?)?\/?$/i;
     if (url.origin !== "https://posada.invalid" || (!publicPath.test(url.pathname) && !tournamentPath.test(url.pathname)) || url.pathname.startsWith("/mi-posada/")) return "/mi-posada";
     return url.pathname + url.search + url.hash;

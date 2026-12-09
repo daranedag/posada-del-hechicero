@@ -57,14 +57,14 @@ export function ConsultList({ sheet = false }: { sheet?: boolean }) {
   );
 }
 
-export function ConsultCartButton() {
+export function ConsultCartButton({ className = "" }: { className?: string }) {
   const { consultItems } = useMiPosada();
   const [open, setOpen] = useState(false);
   const count = consultItems.length;
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger aria-label={count ? `Mi consulta, ${count} ${count === 1 ? "producto" : "productos"}` : "Mi consulta"}
-        className="relative grid size-10 place-items-center rounded-md border border-input bg-card text-foreground hover:bg-secondary">
+        className={`relative grid size-10 place-items-center rounded-md border border-input bg-card text-foreground hover:bg-secondary ${className}`}>
         <ClipboardList className="size-5" aria-hidden="true" />
         {count > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-brand-plum px-1 text-[0.68rem] font-bold leading-5 text-white">{count}</span>}
       </SheetTrigger>

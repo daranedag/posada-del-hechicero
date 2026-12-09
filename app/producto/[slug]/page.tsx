@@ -5,6 +5,8 @@ import { cache } from "react";
 import { ChevronRight, CreditCard, MapPin, Store, Truck } from "lucide-react";
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import { AddToConsultButton } from "@/components/consult-cart";
+import { AddToCartButton } from "@/components/shop/cart";
+import { canBuy } from "@/lib/shop";
 import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { JsonLd } from "@/components/json-ld";
@@ -106,6 +108,7 @@ export default async function ProductPage({ params }: Props) {
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
+            {canBuy(product.price_clp, product.stock, availability) && <AddToCartButton item={{type:"product",id:product.id}} stock={product.stock!} className="sm:col-span-2" />}
             <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${product.name} en Instagram`}
               message={`Hola, quisiera consultar por el ${productLabel} «${product.name}». ¿Me pueden contar sobre su disponibilidad?`} />
             <AddToConsultButton className="self-start" item={{ id: product.id, name: product.name, kind: title, price }} />

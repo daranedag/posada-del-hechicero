@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { findOrder, receiptText, shopVisitor } from "@/lib/data/shop";
+import { clp, orderLabels } from "@/lib/shop";
+import { brand } from "@/lib/brand";
+import { cancelPendingRequest, refreshOrder } from "../actions";
+import { PrintReceipt } from "@/components/shop/print-receipt";
+
+export const metadata = { title: "Estado de tu compra", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const dynamic = "force-dynamic";
+export default async function OrderPage({ params }: { params: Promise<{id: string}> }) {
+  const parsed = z.string().uuid().safeParse((await params).id);
+  if (!parsed.success) notFound();
+  const order = await findOrder(parsed.data, await shopVisitor());
+  if (!order) return <section className="pdh-container max-w-2xl py-12"><div className="pdh-panel grid gap-4 p-6">
+    <h1 className="text-3xl">Consulta tu pedido</h1>
+    <p className="text-muted-foreground">Por seguridad, solo puedes ver los detalles de un pedido desde la cuenta o navegador en el que lo creaste. Si ya pagaste, la confirmación llegará al correo informado después de verificar Mercado Pago.</p>
+    <Link className="pdh-button-primary" href={`/mi-posada/ingresar?next=/compras/${parsed.data}`}>Ingresar a Mi Posada</Link>
+    <p className="text-sm">Si compraste como invitado, contacta a {brand.email} con el número de pedido que recibiste por correo.</p>
+  </div></section>;
+  return <section className="pdh-container max-w-3xl py-10 sm:py-16">
+    <Link href="/compras" className="text-sm font-bold text-link hover:underline">← Mis pedidos</Link>
+    <div className="pdh-panel mt-5 grid gap-5 p-5 sm:p-8">
+      <p className="pdh-kicker">Pedido {order.id.slice(0,8).toUpperCase()}</p>
+      <h1 className="text-3xl sm:text-4xl">{orderLabels[order.status]}</h1>
+      <p className="text-sm text-muted-foreground">{order.status === "awaiting_approval" ? "Recibimos tu solicitud. La tienda verificará el stock y, si aprueba el pedido, te enviará el enlace de pago por correo. Aún no hay reserva ni cobro." : order.status === "declined" ? `No se ha realizado ningún cobro. ${order.decision_note ?? ""}` : order.status === "cancelled" ? order.decision_note ?? "El pedido fue cancelado o el enlace venció. No intentes pagarlo." : order.status === "paid" ? "Recibimos la confirmación de Mercado Pago. Conserva el comprobante." : order.status === "awaiting_payment" ? "La tienda aprobó tu pedido. Revisa tu correo y la bandeja de spam para encontrar el enlace de Mercado Pago." : order.status === "review" ? "Contacta a la tienda con tu número de pedido antes de volver a pagar." : "El estado se confirma con Mercado Pago, no con el resultado de la redirección."}</p>
+      <ul className="divide-y divide-border">
+        {order.items.map(item => <li key={item.type + item.id} className="flex justify-between gap-4 py-3 text-sm"><span>{item.quantity} × {item.name}<span className="block text-xs text-muted-foreground">{clp(item.unitPrice)} c/u</span></span><strong className="shrink-0">{clp(item.quantity * item.unitPrice)}</strong></li>)}
+      </ul>
+      <p className="flex justify-between text-xl font-bold"><span>Total (CLP)</span>{clp(order.total_clp)}</p>
+      <div className="rounded-lg bg-secondary p-4 text-sm"><strong>Retiro en tienda · $0</strong><p className="mt-1">{order.pickup_details}</p><p>{brand.address}</p>{order.fulfilled_at && <p className="mt-2 font-bold text-success">Pedido entregado.</p>}</div>
+      <div className="flex flex-wrap gap-3">
+        {!["cancelled","refunded","declined"].includes(order.status) && <form action={refreshOrder}><input type="hidden" name="id" value={order.id} /><button className="pdh-button-secondary">Actualizar estado</button></form>}
+        {order.status === "awaiting_approval" && <form action={cancelPendingRequest}><input type="hidden" name="id" value={order.id} /><button className="pdh-button-secondary">Cancelar solicitud sin cobro</button></form>}
+        {order.status === "paid" && <PrintReceipt text={receiptText(order)} id={order.id} />}
+        <Link href="/carro" className="pdh-button-secondary">Volver al carro</Link>
+      </div>
+      <p className="text-xs text-muted-foreground">Para consultas: {brand.email}. Indica el número de pedido {order.id}.</p>
+    </div>
+  </section>;
+}

@@ -2,6 +2,8 @@ import Image from "@/components/site-image";
 import { Layers } from "lucide-react";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { AddToConsultButton } from "@/components/consult-cart";
+import { AddToCartButton } from "@/components/shop/cart";
+import { canBuy } from "@/lib/shop";
 import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { formatClp } from "@/lib/store-showcase";
 import { PokemonSinglesFilters, PokemonSinglesPagination } from "@/components/pokemon-singles-filters";
@@ -36,6 +38,7 @@ function PokemonCard({ card }: { card: PokemonSingle }) {
             <span className={`text-xs font-bold ${card.stock > 0 ? "text-success" : "text-destructive"}`}>{card.stock > 0 ? `${card.stock} disponible${card.stock === 1 ? "" : "s"}` : "Agotada"}</span>
           </div>
           <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${details} en Instagram`} message={`Hola, quisiera consultar por la carta Pokémon ${details}. ¿Me pueden contar sobre su disponibilidad?`} />
+          {canBuy(card.price_clp,card.stock) && <AddToCartButton item={{type:"pokemon-single",id:card.id}} stock={card.stock} className="w-full px-2 text-xs sm:text-sm" />}
           <AddToConsultButton className="w-full px-2 text-xs sm:text-sm" item={{ type: "pokemon-single", id: card.id, name: details, kind: "Singles Pokémon", price: formatClp(card.price_clp) }} />
           <FavoriteButton item={{ type: "pokemon-single", id: card.id }} name={details} className="w-full px-2 text-xs sm:text-sm" />
         </div>

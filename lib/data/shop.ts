@@ -1,0 +1,146 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import type { PoolClient } from "pg";
+import { cookies } from "next/headers";
+import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
+import { getCustomerIdentity } from "@/lib/auth/customer";
+import { brand } from "@/lib/brand";
+import { termsDocument, legalUpdatedAt } from "@/lib/legal";
+import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, type CartItem, type Checkout, type Quote, type CartLine } from "@/lib/shop";
+
+export class ShopError extends Error {
+  constructor(message: string, readonly status = 409) { super(message); }
+}
+const guestCookie = "pdh_shop_session";
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+export async function shopVisitor(create = false) {
+  const jar = await cookies();
+  let token = jar.get(guestCookie)?.value;
+  if (token && !/^[0-9a-f]{64}$/.test(token)) token = undefined;
+  if (!token && create) {
+    token = randomBytes(32).toString("hex");
+    jar.set(guestCookie, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 90 });
+  }
+  return { guestHash: token ? hash(token) : null, identity: await getCustomerIdentity() };
+}
+type Visitor = Awaited<ReturnType<typeof shopVisitor>>;
+export type ShopOrder = {
+  id: string; user_id: string | null; guest_hash: string; customer_name: string; customer_email: string;
+  customer_phone: string; items: CartLine[]; total_clp: number; pickup_details: string;
+  terms_version: string; terms_snapshot: string; privacy_version: string; accepted_at: string;
+  status: string; stock_reserved: boolean; mp_order_id: string | null; mp_checkout_url: string | null;
+  approved_at: string | null; approved_by: string | null; decision_note: string | null; decision_sent_at: string | null;
+  mp_status: string | null; mp_version: string; paid_at: string | null; fulfilled_at: string | null;
+  receipt_sent_at: string | null; created_at: string; updated_at: string;
+};
+const tableFor = (type: CartItem["type"]) => type === "product" ? "pdh_products" : "pdh_pokemon_singles";
+function owns(order: ShopOrder, visitor: Visitor) {
+  return order.user_id ? order.user_id === visitor.identity?.id : order.guest_hash === visitor.guestHash;
+}
+
+async function quoteWith(client: PoolClient, items: CartItem[], lock = false): Promise<Quote> {
+  const lines: CartLine[] = [], issues: string[] = [];
+  // Consistent lock order prevents races and deadlocks between multi-product purchases.
+  for (const item of [...items].sort((a,b) => cartKey(a).localeCompare(cartKey(b)))) {
+    const product = item.type === "product";
+    const { rows } = await client.query(
+      `SELECT name, price_clp, stock, ${product ? "availability" : "'disponible' AS availability, set_name, collector_number, condition, language, variant"}
+       FROM public.${tableFor(item.type)} WHERE id=$1 AND status='published'${lock ? " FOR UPDATE" : ""}`, [item.id]);
+    const row = rows[0];
+    if (!row) { issues.push("Un producto ya no está publicado. Quítalo del carro."); continue; }
+    const name = product ? row.name : `${row.name} · ${row.set_name} #${row.collector_number} · ${row.condition} · ${row.language} · ${row.variant}`;
+    const availability = product && row.availability === "agotado" && row.stock > 0 ? "disponible" : row.availability;
+    if (!canBuy(row.price_clp, row.stock, availability)) { issues.push(`${name}: no disponible para compra online.`); continue; }
+    const line = { ...item, name: String(name), unitPrice: Number(row.price_clp), stock: Number(row.stock) };
+    if (item.quantity > line.stock) issues.push(`${name}: quedan ${line.stock} unidades.`);
+    lines.push(line);
+  }
+  lines.sort((a,b) => items.findIndex(i => cartKey(i) === cartKey(a)) - items.findIndex(i => cartKey(i) === cartKey(b)));
+  const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  if (total > 2147483647) issues.push("El total supera el límite de compra online.");
+  return { lines, total, issues };
+}
+export const quoteCart = (items: CartItem[]) => withDatabaseTransaction("public", client => quoteWith(client, items));
+
+function contractText() {
+  return [termsDocument.title, termsDocument.intro, ...termsDocument.sections.flatMap(section => [
+    section.title, ...section.body.flatMap(block => typeof block === "string" ? [block] : block.list),
+  ])].join("\n\n").replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)");
+}
+export async function requestOrder(input: Checkout, visitor: Visitor): Promise<ShopOrder> {
+  if (!visitor.guestHash || (input.registered && !visitor.identity)) throw new ShopError("No pudimos verificar tu sesión. Vuelve al carro.", 401);
+  return withDatabaseTransaction("admin", async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.id]);
+    const existing = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1", [input.id])).rows[0];
+    if (existing) {
+      if (!owns(existing, visitor)) throw new ShopError("Pedido no encontrado.", 404);
+      return existing;
+    }
+    // Bound abandoned reservations from a single browser/account.
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [visitor.identity?.id ?? visitor.guestHash]);
+    const open = await client.query("SELECT count(*)::int AS count FROM public.pdh_orders WHERE (guest_hash=$1 OR user_id=$2) AND status IN ('awaiting_approval','creating','awaiting_payment','pending')", [visitor.guestHash, visitor.identity?.id ?? null]);
+    if (open.rows[0].count >= 3) throw new ShopError("Tienes pedidos pendientes. Revisa tus compras antes de crear otro.");
+    const quote = await quoteWith(client, input.items);
+    if (!quoteMatches(quote, input)) throw new ShopError("Cambió el precio o el stock. Revisa nuevamente tu carro antes de confirmar.");
+    const { rows } = await client.query<ShopOrder>(`INSERT INTO public.pdh_orders
+      (id,user_id,guest_hash,customer_name,customer_email,customer_phone,items,total_clp,pickup_details,terms_version,terms_snapshot,privacy_version)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12) RETURNING *`,
+      [input.id, input.registered ? visitor.identity!.id : null, visitor.guestHash,
+        input.name, input.registered ? visitor.identity!.email : input.email.toLowerCase(), input.phone,
+        JSON.stringify(quote.lines), quote.total, pickupDetails, contractVersion, contractText(), legalUpdatedAt]);
+    return rows[0];
+  });
+}
+// Only an authenticated administrator may call these operations after externally
+// verifying physical inventory. The server additionally locks and checks all rows.
+export async function approveOrder(id: string, adminId: string): Promise<ShopOrder> {
+  return withDatabaseTransaction("admin", async client => {
+    const order = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1 FOR UPDATE", [id])).rows[0];
+    if (!order || order.status !== "awaiting_approval") throw new ShopError("El pedido ya no está pendiente de aprobación.");
+    const quote = await quoteWith(client, order.items, true);
+    if (quote.issues.length || quote.total !== order.total_clp || quote.lines.length !== order.items.length ||
+        quote.lines.some((line,i) => cartKey(line) !== cartKey(order.items[i]) || line.quantity !== order.items[i].quantity || line.unitPrice !== order.items[i].unitPrice || line.name !== order.items[i].name))
+      throw new ShopError("Cambió el stock, precio o detalle de un producto. No se puede aprobar. Recházalo para que el cliente vuelva a confirmar un carro actualizado.");
+    for (const line of quote.lines) {
+      const result = await client.query(`UPDATE public.${tableFor(line.type)} SET stock=stock-$2 WHERE id=$1 AND stock >= $2`, [line.id,line.quantity]);
+      if (result.rowCount !== 1) throw new ShopError("Stock insuficiente.");
+    }
+    const result = await client.query<ShopOrder>("UPDATE public.pdh_orders SET status='creating',stock_reserved=true,approved_at=now(),approved_by=$2,updated_at=now() WHERE id=$1 RETURNING *", [id,adminId]);
+    return result.rows[0];
+  });
+}
+export async function declineOrder(id: string, adminId: string, reason: string): Promise<ShopOrder> {
+  const { rows } = await queryDatabase("admin", "UPDATE public.pdh_orders SET status='declined',approved_by=$2,decision_note=$3,updated_at=now() WHERE id=$1 AND status='awaiting_approval' RETURNING *", [id,adminId,reason]);
+  if (!rows[0]) throw new ShopError("El pedido ya no está pendiente de aprobación.");
+  return rows[0] as ShopOrder;
+}
+export async function findOrder(id: string, visitor: Visitor) {
+  const { rows } = await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3))", [id, visitor.identity?.id ?? null, visitor.guestHash]);
+  return rows[0] as ShopOrder | undefined;
+}
+export async function listOrders(visitor: Visitor) {
+  const { rows } = await queryDatabase("admin", "SELECT id, status, total_clp, created_at, fulfilled_at FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND guest_hash=$2) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash]);
+  return rows as Pick<ShopOrder, "id" | "status" | "total_clp" | "created_at" | "fulfilled_at">[];
+}
+
+export function receiptText(order: ShopOrder) {
+  return [
+    brand.name + " · " + brand.legalName + " · RUT " + brand.rut, brand.address, brand.email + " · " + brand.phone,
+    "Confirmación de pedido " + order.id, "Cliente: " + order.customer_name, "Correo: " + order.customer_email, "Teléfono: " + order.customer_phone,
+    "Fecha de aceptación: " + order.accepted_at, "Pago confirmado: " + (order.paid_at ?? "pendiente"),
+    ...order.items.map(item => `${item.quantity} × ${item.name} — ${clp(item.unitPrice)} c/u = ${clp(item.quantity * item.unitPrice)}`),
+    "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), order.pickup_details,
+    brand.address + " · " + brand.hours, "Medio de pago: Mercado Pago",
+    "Condiciones aceptadas: " + order.terms_version, order.terms_snapshot,
+  ].join("\n\n");
+}
+
+export async function releaseStock(client: PoolClient, order: ShopOrder) {
+  if (!order.stock_reserved) return;
+  for (const line of [...order.items].sort((a,b) => cartKey(a).localeCompare(cartKey(b)))) {
+    // Deleted/archived products are not recreated; a missing or unknown stock needs admin review.
+    const updated = await client.query(`UPDATE public.${tableFor(line.type)} SET stock=stock+$2 WHERE id=$1 AND stock IS NOT NULL`, [line.id, line.quantity]);
+    if (updated.rowCount !== 1) throw new ShopError("No se pudo liberar una unidad reservada. Revisa el catálogo.");
+  }
+  await client.query("UPDATE public.pdh_orders SET stock_reserved=false WHERE id=$1", [order.id]);
+}

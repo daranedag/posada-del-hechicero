@@ -1,0 +1,51 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+
+export const mpResponse = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  external_reference: z.string().uuid(),
+  status: z.string(),
+  status_detail: z.string().optional(),
+  total_amount: z.coerce.number(),
+  total_paid_amount: z.coerce.number().optional(),
+  currency_id: z.string().optional(),
+  checkout_url: z.string().optional(),
+  version: z.coerce.number().int().nonnegative().optional(),
+});
+export type RemoteOrder = z.infer<typeof mpResponse>;
+type LocalOrder = {
+  id: string; mp_order_id: string | null; mp_version: string; total_clp: number;
+  status: string; stock_reserved: boolean; approved_at: string | null;
+};
+export function checkoutUrl(value: string | undefined) {
+  try {
+    const url = new URL(value ?? "");
+    return url.protocol === "https:" && !url.username && !url.password && !url.port
+      && /^(?:[a-z0-9-]+\.)*mercadopago\.(?:cl|com|com\.ar|com\.br|com\.mx)$/i.test(url.hostname) ? url.toString() : null;
+  } catch { return null; }
+}
+export function verifySignature(signature: string | null, requestId: string | null, dataId: string | null, secret: string) {
+  if (!signature || !requestId || !dataId || !secret || !/^[A-Za-z0-9_-]{1,100}$/.test(dataId)) return false;
+  const parts = new Map(signature.split(",").map(part => part.trim().split("=", 2) as [string,string]));
+  const ts = parts.get("ts"), v1 = parts.get("v1");
+  if (!ts || !/^\d{1,16}$/.test(ts) || !v1 || !/^[a-f0-9]{64}$/i.test(v1)) return false;
+  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`;
+  return timingSafeEqual(Buffer.from(v1, "hex"), createHmac("sha256", secret).update(manifest).digest());
+}
+export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
+  if (!order.approved_at || ["awaiting_approval","declined"].includes(order.status)) return null;
+  if (remote.external_reference !== order.id || (order.mp_order_id && remote.id !== order.mp_order_id)
+    || (remote.version !== undefined && remote.version < Number(order.mp_version))) return null;
+  if (remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP")) return "review";
+  if (remote.status === "processed" && remote.status_detail === "accredited") {
+    if (remote.currency_id !== "CLP" || remote.total_paid_amount !== order.total_clp || !order.stock_reserved) return "review";
+    if (order.status === "refunded" || order.status === "review") return null;
+    return "paid";
+  }
+  if (remote.status === "refunded") return "refunded";
+  if (remote.status === "charged_back" || (remote.status === "processed" && remote.status_detail === "partially_refunded")) return "review";
+  if (["paid", "refunded", "cancelled", "review"].includes(order.status)) return null;
+  if (remote.status === "canceled") return "cancelled";
+  if (remote.status === "created" || remote.status === "failed") return "awaiting_payment";
+  return "pending";
+}

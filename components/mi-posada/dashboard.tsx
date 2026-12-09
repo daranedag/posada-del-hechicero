@@ -142,6 +142,7 @@ export function MiPosadaDashboard({initialPanel="perfil"}:{initialPanel?:MiPosad
     </div>
     <div className="mt-7 grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
       <nav aria-label="Mi Posada" className="pdh-panel flex h-fit flex-wrap gap-2 p-3 lg:grid">
+        <Link href="/compras" className="flex flex-1 items-center gap-2 rounded-lg px-3 py-3 text-sm font-bold hover:bg-secondary lg:flex-none"><Package className="size-4" />Mis pedidos</Link>
         {panels.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-current={panel === id ? "page" : undefined} onClick={() => setPanel(id)}
           className={`flex flex-1 items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm font-bold transition lg:flex-none ${panel === id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}>
           <span className="flex items-center gap-2"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</span>

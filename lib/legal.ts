@@ -40,23 +40,30 @@ export const termsDocument: LegalDocument = {
       title: "Quiénes somos",
       body: [
         `${brand.name} es el nombre de fantasía de ${brand.legalName}, RUT ${brand.rut}, tienda de juegos de mesa y juegos de cartas coleccionables ubicada en ${brand.address}.`,
-        `Puedes contactarnos por Instagram ([${brand.instagram}](${brand.instagramUrl})), al correo ${contact} o en la tienda, en nuestro horario de atención.`,
+        `Puedes contactarnos por Instagram ([${brand.instagram}](${brand.instagramUrl})), al teléfono ${brand.phone}, al correo ${contact} o en la tienda, en nuestro horario de atención.`,
       ],
     },
     {
       id: "alcance",
       title: "Alcance y aceptación",
       body: [
-        `Estos términos se aplican al uso de ${brand.website}, a las compras que acuerdes con nosotros por Instagram, correo o en la tienda, a las preventas, a los torneos y eventos, y a las cuentas de Mi Posada.`,
-        "Al hacer una compra, reservar una preventa, inscribirte en un torneo o crear una cuenta, aceptas estas condiciones. Si algo no te queda claro, escríbenos antes de comprar.",
+        `Estos términos se aplican al uso de ${brand.website}, a las compras online y las que acuerdes con nosotros por Instagram, correo o en la tienda, a las preventas, a los torneos y eventos, y a las cuentas de Mi Posada.`,
+        "Antes de confirmar un pedido online podrás revisar, corregir y guardar o imprimir estas condiciones. Navegar o agregar productos al carro no implica aceptación ni obligación de pagar.",
       ],
     },
     {
       id: "como-comprar",
       title: "Cómo se realiza una compra",
       body: [
-        "La web funciona como catálogo: muestra productos, precios y disponibilidad, pero no procesa pagos en línea. Para comprar, envíanos tu consulta con el botón «Consultar por Instagram» o con tu lista de «Mi consulta», o visítanos en la tienda.",
-        "Te confirmaremos por escrito, en el mismo canal, los productos, el precio total, el medio de pago y la forma de entrega. La compra queda cerrada cuando confirmamos la recepción del pago.",
+        "Cuando las compras online estén habilitadas, podrás agregar productos con precio definido y stock informado a tu [carro de compras](/carro), con o sin cuenta de Mi Posada. Los productos por encargo, preventas o sin stock o precio confirmado se gestionan por consulta.",
+        { list: [
+          "Revisa los productos, cantidades, precios en pesos chilenos, costo del retiro y total; ingresa tus datos de contacto. Antes de solicitar el pedido podrás corregir cualquier dato y aceptar expresamente estas condiciones.",
+          "Tu solicitud queda pendiente de aprobación de la tienda; todavía no hay cobro ni reserva. Puedes cancelarla sin cargo desde Mis pedidos antes de la aprobación. Comprobamos la disponibilidad física y el precio de todos los productos. Si no podemos entregar el pedido tal como lo confirmaste, lo rechazaremos sin cobrarte y te informaremos el motivo por correo. No modificaremos el monto ni sustituiremos productos sin una nueva confirmación tuya.",
+          "Si la tienda aprueba el pedido, reservamos sus unidades y te enviamos al correo informado el detalle del carro, su total y un enlace de Mercado Pago por ese importe. El enlace vence 24 horas después de su creación. No debes pagar antes de recibirlo.",
+          "La compra se perfecciona al aprobarse el pago. Te enviaremos por correo la confirmación escrita con el detalle de tu pedido, monto, modalidad de entrega y copia de las condiciones aceptadas. Podrás además descargarla desde el estado del pedido. Un pago pendiente no autoriza la entrega.",
+          "Si el enlace vence o el pedido se cancela sin pago, liberaremos las unidades una vez verificada la cancelación. Consulta el estado en [Mis pedidos](/compras). Como invitado, podrás verlo desde el navegador donde creaste la solicitud.",
+        ] },
+        "También puedes comprar por Instagram, correo o presencialmente. En esos canales confirmaremos previamente productos, precio, forma de pago y entrega.",
       ],
     },
     {
@@ -64,8 +71,8 @@ export const termsDocument: LegalDocument = {
       title: "Precios y disponibilidad",
       body: [
         "Los precios están en pesos chilenos e incluyen impuestos. El costo del envío no está incluido.",
-        "Actualizamos el stock con frecuencia, pero una misma unidad puede venderse en la tienda mientras la ves en la web. Por eso la disponibilidad se confirma al responder tu consulta. Si un producto se agota después de que pagaste, te devolvemos el total o te ofrecemos una alternativa, según prefieras.",
-        "Si un precio aparece con un error evidente, te avisaremos antes de cerrar la venta.",
+        "Actualizamos el stock con frecuencia, pero una unidad puede venderse en la tienda mientras está en tu carro. Confirmamos el stock antes de habilitar el pago y reservamos las unidades únicamente al aprobar el pedido. Si no podemos entregar una compra ya pagada, te devolveremos lo pagado u ofreceremos una alternativa si la aceptas, sin limitar tus derechos legales.",
+        "Si detectamos una diferencia de precio antes de aprobar el pedido, te avisaremos y podrás decidir si solicitas otro pedido al precio corregido. No se realizará un cobro por un precio que no hayas confirmado.",
       ],
     },
     {
@@ -73,6 +80,7 @@ export const termsDocument: LegalDocument = {
       title: "Medios de pago",
       body: [
         `Aceptamos ${brand.payments.charAt(0).toLowerCase()}${brand.payments.slice(1)}.`,
+        "El pago online se realiza mediante Mercado Pago Checkout Pro, en su propia plataforma, a través del enlace enviado por correo después de la aprobación de la tienda. Los medios de pago disponibles y condiciones de cuotas se muestran allí. No recibimos ni almacenamos datos de tu tarjeta ni claves bancarias. No es necesario contratar una cuenta de Mi Posada.",
         "Al pagar por transferencia, envíanos el comprobante por el mismo canal donde hiciste tu pedido para poder confirmarlo.",
       ],
     },
@@ -80,7 +88,8 @@ export const termsDocument: LegalDocument = {
       id: "envios",
       title: "Envíos y retiro en tienda",
       body: [
-        `${brand.shipping}. El costo del envío lo pagas al recibir o al retirar en la sucursal del courier.`,
+        "El carro online admite únicamente retiro gratuito en tienda. Tu pedido podrá retirarse durante nuestro horario de atención desde el siguiente día hábil de apertura después de aprobado el pago. Conserva tu confirmación de compra.",
+        `${brand.shipping}. Los despachos se coordinan por consulta fuera del carro; antes de confirmar esa compra te informaremos el costo del envío, el precio total y el plazo estimado de entrega. El costo del envío por pagar lo abonas al recibir o retirar en la sucursal del courier.`,
         "Despachamos una vez confirmado el pago. El plazo de entrega depende del courier y del destino; te compartiremos el número de seguimiento cuando lo tengamos.",
         `También puedes retirar tu compra en la tienda, en ${brand.address}.`,
         "Al recibir, revisa el paquete. Si llega dañado o con productos que no corresponden, escríbenos lo antes posible con fotos del paquete y del contenido para ayudarte con el reclamo.",
@@ -97,7 +106,7 @@ export const termsDocument: LegalDocument = {
             "Las reservas son personales: no se pueden transferir, revender ni cambiar por otro producto.",
             "Las fechas de lanzamiento las fija el fabricante o el distribuidor y pueden cambiar. Un cambio de fecha no anula la reserva; te avisaremos de la nueva fecha.",
             "Cuando llegue tu preventa te avisaremos. Tienes 7 días corridos desde ese aviso para pagar el saldo, si lo hay, y retirar o coordinar el envío. Pasado ese plazo, la reserva se anula y las unidades quedan disponibles para la venta.",
-            "Si cancelas una reserva confirmada antes de recibir el producto, o si se anula por no pagar o retirar a tiempo, el abono no se devuelve.",
+            "Si cancelas una reserva confirmada antes de recibir el producto, o si se anula por no pagar o retirar a tiempo, se aplicarán las condiciones del abono que se informaron al reservar, en cuanto sean compatibles con la ley y sin afectar tus derechos irrenunciables.",
             "Esto no limita tu derecho a retracto: si compraste a distancia (por Instagram, correo o la web), puedes arrepentirte dentro de los 10 días siguientes a la recepción del producto y te devolvemos lo pagado, siempre que esté sin uso, con sus sellos y su embalaje original. Lo explicamos en [Cambios, devoluciones y garantía](#cambios-devoluciones).",
             "Si el producto se cancela o recibimos menos unidades de las reservadas, te devolveremos íntegramente lo que hayas pagado por las unidades que no podamos entregar.",
           ],
@@ -112,12 +121,12 @@ export const termsDocument: LegalDocument = {
         {
           list: [
             "Garantía legal: si un producto nuevo presenta una falla o defecto, dentro de los 6 meses siguientes a la entrega puedes elegir entre su cambio, su reparación o la devolución de lo pagado.",
-            "Derecho a retracto: en las compras a distancia (por Instagram, correo o la web) puedes arrepentirte dentro de los 10 días siguientes a la recepción del producto. El producto debe estar sin uso, con sus sellos y su embalaje original.",
-            "Los sobres, cajas y mazos sellados que se hayan abierto no se consideran sin uso. El contenido de los sobres es aleatorio y no admite cambios.",
+            "Derecho a retracto: en compras a distancia puedes desistir dentro de los 10 días desde que recibes el producto, sujeto a las condiciones y excepciones legales aplicables. Si no recibes la confirmación escrita del contrato, el plazo legal se extiende a 90 días. Restituye el producto sin deterioro imputable a ti y con sus elementos de embalaje en los términos de la ley.",
+            "El contenido de los sobres es aleatorio y el cambio por preferencia de cartas no es una garantía de contenido. Esto no limita la garantía legal por defectos ni el derecho a retracto cuando corresponda.",
             "Las cartas sueltas (singles) se venden en la condición indicada en su ficha (por ejemplo NM o LP). Revísala antes de comprar.",
           ],
         },
-        `Para iniciar un cambio, una devolución o un reclamo, escríbenos por Instagram o a ${contact} con tu nombre, el producto y la fecha de compra.`,
+        `Para iniciar un cambio, devolución, retracto o reclamo, escríbenos por Instagram o a ${contact} con tu nombre, número de pedido (si lo tienes), producto y fecha de compra. Si pagaste por Mercado Pago, gestionaremos la devolución por ese medio cuando corresponda, dentro del plazo que establece la ley.`,
       ],
     },
     {
@@ -134,7 +143,7 @@ export const termsDocument: LegalDocument = {
       id: "mi-posada",
       title: "Cuentas de Mi Posada",
       body: [
-        "Mi Posada es opcional: puedes consultar y comprar sin cuenta. Para ingresar usamos tu cuenta de Google con correo verificado; mantén esa cuenta segura, porque es tu forma de acceso.",
+        "Mi Posada es opcional: puedes consultar y comprar sin cuenta. Para ingresar usamos tu cuenta de Google con correo verificado; mantén esa cuenta segura, porque es tu forma de acceso. Las compras realizadas con tu cuenta se vinculan a ella; las compras como invitado quedan asociadas a tu navegador y al correo que informaste para las comunicaciones del pedido.",
         "La experiencia, los rangos y las insignias son un reconocimiento de la comunidad. No tienen valor en dinero, no se pueden canjear ni transferir, y podemos ajustar sus reglas.",
         "Podemos suspender una cuenta que se use para suplantar a otra persona, alterar resultados o afectar el funcionamiento del sitio.",
         `Si quieres cerrar tu cuenta y eliminar sus datos, escríbenos a ${contact}. Revisa también nuestra [Política de privacidad](/politica-de-privacidad).`,
@@ -183,7 +192,7 @@ export const privacyDocument: LegalDocument = {
       title: "Responsable de tus datos",
       body: [
         `${brand.legalName} (${brand.name}), RUT ${brand.rut}, con domicilio en ${brand.address}, es responsable del tratamiento de los datos descritos aquí. Para cualquier consulta sobre privacidad escríbenos a ${contact}.`,
-        "Aplicamos la Ley 19.628 sobre Protección de la Vida Privada. Cuando entre en vigencia la Ley 21.719 (actualmente fijada para el 15 de octubre de 2027) actualizaremos esta política.",
+        "Aplicamos la Ley 19.628 sobre Protección de la Vida Privada y sus modificaciones, incluida la Ley 21.719 conforme a su vigencia.",
       ],
     },
     {
@@ -192,7 +201,7 @@ export const privacyDocument: LegalDocument = {
       body: [
         {
           list: [
-            "Consultas y compras: lo que nos escribes por Instagram, correo o en la tienda, y los datos que nos entregas para coordinar el pago y el envío (nombre, teléfono, dirección o sucursal del courier).",
+            "Consultas y compras: lo que nos escribes por Instagram, correo o en la tienda, y los datos que nos entregas para coordinar el pago y el envío (nombre, teléfono, dirección o sucursal del courier). Para pedidos online guardamos nombre, correo, teléfono, productos, cantidades, precios, forma de retiro, aceptación de condiciones (fecha y versión), estado del pedido y referencias de pago. Si compras con Mi Posada, vinculamos el pedido a tu identificador de cuenta; como invitado, usamos un identificador aleatorio del navegador.",
             "Formulario de contacto: no se guarda en nuestros servidores. Prepara tu mensaje y abre Instagram para que tú lo envíes.",
             "Inscripción en torneos: nombre, apellido, correo (opcional si no tienes cuenta), la lista de tu mazo y sus versiones, y los resultados del torneo.",
             "Mi Posada: el nombre y el correo verificado de tu cuenta de Google; el apodo, el avatar y los intereses que elijas; tus favoritos y tu lista de consultas; los eventos que agendes y tu asistencia; tus mazos guardados, tu historial de torneos, estadísticas y experiencia.",
@@ -209,6 +218,7 @@ export const privacyDocument: LegalDocument = {
         {
           list: [
             "Responder tus consultas y gestionar compras, reservas, envíos, cambios y garantías.",
+            "Verificar existencias, aprobar o rechazar pedidos, reservar unidades, gestionar el pago, enviar por correo el enlace de pago y la confirmación de compra, y prevenir operaciones duplicadas o fraudulentas. No usamos ese correo para publicidad sin una autorización separada.",
             "Organizar torneos: inscripción, revisión de listas, emparejamientos y resultados.",
             "Hacer funcionar Mi Posada: tu perfil, favoritos, agenda, mazos, estadísticas y experiencia.",
             "Mantener la seguridad del sitio y prevenir abusos.",
@@ -230,6 +240,8 @@ export const privacyDocument: LegalDocument = {
             "Metricool, que registra la página pública visitada y obtiene el país de la visita a partir de la dirección IP para generar estadísticas de uso.",
             "Neon, que aloja nuestra base de datos en servidores ubicados en São Paulo, Brasil.",
             "Google, que verifica tu identidad cuando ingresas a Mi Posada.",
+            "Mercado Pago, que procesa los pagos en su plataforma y recibe la referencia del pedido, productos, importe y correo del comprador para efectuar la transacción. Consulta su [Política de privacidad](https://www.mercadopago.cl/privacidad).",
+            "Resend, proveedor de correo transaccional, que procesa el correo, nombre y contenido de los mensajes necesarios para comunicar la aprobación o rechazo del pedido, el enlace de pago y la confirmación de compra.",
             "Instagram (Meta), cuando nos escribes por ese canal.",
             "Starken o Chilexpress, cuando te enviamos una compra.",
             "Scryfall, que recibe solo los nombres de las cartas para validar tus mazos, nunca tus datos personales.",
@@ -246,10 +258,10 @@ export const privacyDocument: LegalDocument = {
         {
           list: [
             "Una cookie de sesión cuando ingresas a Mi Posada, para mantenerte conectado.",
-            "Tu preferencia de tema claro u oscuro y tu lista de «Mi consulta», guardadas en tu propio navegador.",
+            "Tu preferencia de tema claro u oscuro, tu lista de «Mi consulta» y las referencias y cantidades del carro, guardadas en tu propio navegador. Usamos una cookie técnica de compra (90 días) para que puedas consultar tus pedidos como invitado, así como un identificador temporal para evitar solicitudes duplicadas. No guardamos los datos de contacto del formulario en almacenamiento local.",
           ],
         },
-        "No usamos cookies de publicidad. Utilizamos el código de seguimiento de Metricool para la analítica de las páginas públicas, sin cookies. Puedes borrar los datos almacenados desde la configuración de tu navegador; el sitio seguirá funcionando, pero tendrás que volver a ingresar.",
+        "No usamos cookies de publicidad. Utilizamos el código de seguimiento de Metricool para la analítica de las páginas públicas, sin cookies. Excluimos el carro y las páginas de pedidos de esa medición. Puedes borrar los datos del navegador; si compras como invitado, perderás el acceso local al historial, aunque conservarás las confirmaciones enviadas por correo.",
       ],
     },
     {
@@ -257,7 +269,7 @@ export const privacyDocument: LegalDocument = {
       title: "Cuánto tiempo los guardamos",
       body: [
         "Los datos de tu cuenta se mantienen mientras la uses. Si nos pides eliminarla, borramos tu perfil, favoritos, consultas, mazos y agenda.",
-        "Los resultados de torneos ya jugados forman parte del historial de cada evento; si cierras tu cuenta, los desvinculamos de ella. Los datos de compras se conservan el tiempo que exige la ley.",
+        "Los resultados de torneos ya jugados forman parte del historial de cada evento; si cierras tu cuenta, los desvinculamos de ella. Conservamos los datos de compras y de sus condiciones mientras sean necesarios para procesar pedidos, resolver devoluciones, garantizar derechos y cumplir plazos legales y tributarios. Si ya no son necesarios, los eliminaremos o anonimizaremos cuando corresponda.",
       ],
     },
     {
@@ -280,7 +292,7 @@ export const privacyDocument: LegalDocument = {
             "Bloqueo u oposición: suspender un uso determinado de tus datos.",
           ],
         },
-        `Escríbenos a ${contact} desde el correo asociado a tu cuenta, o indícanos cómo identificarte. Te responderemos dentro de 2 días hábiles, como establece la Ley 19.628.`,
+        `Escríbenos a ${contact} desde el correo asociado a tu cuenta, o indícanos cómo identificarte. Tramitaremos tu solicitud dentro de los plazos legales aplicables. También puedes solicitar portabilidad cuando corresponda y recurrir a la autoridad competente.`,
       ],
     },
     {

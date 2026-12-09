@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronDown, MessageCircle } from "lucide-react";
 import { RichText } from "@/components/rich-text";
 import { formatLegalDate, legalUpdatedAt, type LegalDocument } from "@/lib/legal";
+import { PrintReceipt } from "@/components/shop/print-receipt";
 
 const relatedPages = [
   { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
@@ -31,6 +32,7 @@ export function LegalPage({ document: doc, path, contactUrl }: { document: Legal
             <h1 id="legal-title" className="mt-3 pdh-display-lg">{doc.title}</h1>
             <p className="mt-4 text-sm text-muted-foreground">Última actualización: <time dateTime={legalUpdatedAt}>{formatLegalDate(legalUpdatedAt)}</time></p>
           </div>
+          <PrintReceipt id={legalUpdatedAt} filename={`${path.replace(/^\//,"")}-${legalUpdatedAt}.txt`} label="Descargar documento" text={[doc.title, `Versión: ${legalUpdatedAt}`, doc.intro, ...doc.sections.flatMap(section => [section.title, ...section.body.flatMap(block => typeof block === "string" ? [block] : block.list)])].join("\n\n")} />
           <details className="pdh-panel group lg:hidden">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-bold [&::-webkit-details-marker]:hidden">
               Contenido
