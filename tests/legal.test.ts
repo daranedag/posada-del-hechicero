@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { faqCategories, faqItems, plainFaqAnswer } from "../lib/faq";
 import { formatLegalDate, privacyDocument, richText, termsDocument } from "../lib/legal";
+import { shouldTrackMetricoolPath } from "../lib/metricool";
 
 test("convierte enlaces [texto](ruta) en segmentos", () => {
   assert.deepEqual(richText("Lee los [Términos](/terminos-y-condiciones) y [SERNAC](https://www.sernac.cl)."), [
@@ -49,4 +50,14 @@ test("las FAQ no repiten preguntas y el JSON-LD queda sin formato de enlace", ()
 
 test("formatea la fecha de actualización en español", () => {
   assert.equal(formatLegalDate("2026-12-08"), "8 de diciembre de 2026");
+});
+
+test("Metricool registra páginas públicas y excluye rutas privadas", () => {
+  for (const path of ["/", "/magic", "/producto/mazo", "/torneos", "/torneos/ABC123"]) {
+    assert.equal(shouldTrackMetricoolPath(path), true, path);
+  }
+  for (const path of ["/admin", "/admin/login", "/%61dmin/login", "/mi-posada", "/mi-posada/ingresar", "/api/mi-posada", "/torneos/ABC123/editar/token-privado", "/torneos/ABC123/%65ditar/token-privado", "/torneos/ABC123/mi-lista", "/%invalid"]) {
+    assert.equal(shouldTrackMetricoolPath(path), false, path);
+  }
+  assert.equal(shouldTrackMetricoolPath(null), false);
 });

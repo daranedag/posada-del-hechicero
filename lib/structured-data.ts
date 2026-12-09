@@ -16,10 +16,25 @@ const storeAddress = {
 export function storeJsonLd() {
   return {
     "@context": "https://schema.org",
-    "@type": "Store",
+    "@type": ["Store", "LocalBusiness"],
     "@id": `${siteUrl}/#tienda-fisica`,
     name: brand.name,
+    legalName: brand.legalName,
+    taxID: brand.rut,
     description: brand.description,
+    priceRange: "$$",
+    areaServed: [
+      { "@type": "City", name: "Valdivia" },
+      { "@type": "Country", name: "Chile" },
+    ],
+    knowsAbout: ["Juegos de mesa", "Magic: The Gathering", "Pokémon TCG", "Torneos de cartas"],
+    contactPoint: {
+      "@type": "ContactPoint",
+      contactType: "customer service",
+      telephone: brand.phone,
+      email: brand.email,
+      availableLanguage: "es",
+    },
     url: `${siteUrl}/`,
     logo: absolute("/images/logo.png"),
     image: absolute("/images/posada-hero.png"),

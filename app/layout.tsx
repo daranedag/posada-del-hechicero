@@ -12,6 +12,7 @@ import { storeJsonLd } from "@/lib/structured-data";
 import { ThemeInitializer } from "@/components/theme-initializer";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { MiPosadaProvider } from "@/components/mi-posada/provider";
+import { MetricoolTracker } from "@/components/metricool-tracker";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -47,6 +48,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteFooter description={footerDescription} />
         <FloatingContact />
         <JsonLd data={storeJsonLd()} />
+        <MetricoolTracker />
       </body>
     </html>
   );
