@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { BoardGameGallery } from "@/components/board-game-gallery";
 import Link from "next/link";
 import { AddToConsultButton } from "@/components/consult-cart";
+import { AddToCartButton } from "@/components/shop-cart";
+import { canBuyOnline } from "@/lib/shop";
 import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { formatClp, productHref } from "@/lib/store-showcase";
@@ -93,6 +95,8 @@ function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogK
         <p className="break-words text-sm leading-6 text-muted-foreground">{game.description}</p>
         <div className="mt-auto grid gap-3 pt-1">
           {game.price_clp !== null && <p className="pdh-product-price">{price.format(game.price_clp)}</p>}
+          {canBuyOnline(game) && <AddToCartButton className="w-full px-2 text-xs sm:text-sm"
+            product={{ id: game.id, name: game.name, price: game.price_clp!, max: game.stock!, href: productHref(game) }} />}
           <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${game.name} en Instagram`}
             message={`Hola, quisiera consultar por el ${productLabel} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
           <AddToConsultButton className="pdh-consult-button w-full px-2 text-xs sm:text-sm" item={{ id: game.id, name: game.name, kind: title, price: formatClp(game.price_clp) }} />

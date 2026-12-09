@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ConsultCartButton } from "@/components/consult-cart";
+import { ShopCartButton } from "@/components/shop-cart";
 import { preorderLinks } from "@/lib/preorders";
 import { productCatalogs } from "@/lib/board-games";
 import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
@@ -161,6 +162,7 @@ export function SiteHeader() {
 
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
+          <ShopCartButton />
           <ConsultCartButton />
           <Link href="/mi-posada" prefetch={false} title="Mi Posada" aria-label="Mi Posada" className={`${iconButton} hidden sm:grid`}>
             {account ? <CustomerAvatar avatar={account.profile.avatar} name={account.profile.displayName} className="!size-7 !text-xs" /> : <UserRound className="size-5" aria-hidden="true" />}
