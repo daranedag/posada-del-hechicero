@@ -67,7 +67,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-      <JsonLd data={productJsonLd(product, canonical, availability)} />
+      <JsonLd data={productJsonLd(product, canonical, availability, catalog)} />
       <nav aria-label="Ruta de navegación" className="pdh-container pt-6 text-sm">
         <ol className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
           <li><Link href="/" className="hover:text-foreground hover:underline">Inicio</Link></li>
