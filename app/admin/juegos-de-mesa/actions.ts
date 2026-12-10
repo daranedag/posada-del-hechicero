@@ -107,7 +107,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   revalidatePath(productCatalogs[source].href);
   revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
-  const changed = [productHref({ id: saved.data.id, name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
+  const changed = [productHref({ id: String(saved.data.id), name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
   after(() => submitToIndexNow(changed));
   const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : "guardado"}`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
