@@ -7,7 +7,12 @@ import { getTournamentByCode } from "@/lib/data/catalog";
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const tournament = await getTournamentByCode(code);
-  return { title: tournament ? `Inscripción · ${tournament.name}` : "Torneo no encontrado" };
+  if (!tournament) return { title: "Torneo no encontrado" };
+  return {
+    title: `Inscripción · ${tournament.name}`,
+    description: `Inscríbete en ${tournament.name} (${tournament.format_code}) en Posada del Hechicero, Valdivia. Revisa la fecha, el lugar y envía tu lista.`,
+    alternates: { canonical: `/torneos/${tournament.code}` },
+  };
 }
 
 export default async function TournamentPage({ params }: { params: Promise<{ code: string }> }) {

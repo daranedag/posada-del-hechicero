@@ -14,6 +14,7 @@ import { brand } from "@/lib/brand";
 import { getBoardGames, getPublicProduct } from "@/lib/data/board-games";
 import { catalogForProduct, formatClp, productHref, productIdFromParam, productShelfItems } from "@/lib/store-showcase";
 import { productJsonLd } from "@/lib/structured-data";
+import { productMetaDescription, productMetaTitle } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -40,12 +41,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = await loadProduct((await params).slug);
   if (!found) return { title: "Producto no encontrado" };
   const { product, catalog } = found;
-  const description = (product.description || `${product.name} en ${brand.name}, ${productCatalogs[catalog].title} en Valdivia.`).slice(0, 160);
+  const description = productMetaDescription(product.description, product.name, productCatalogs[catalog].title);
+  const canonical = productHref(product);
   return {
-    title: product.name,
+    title: productMetaTitle(product.name),
     description,
-    alternates: { canonical: productHref(product) },
-    openGraph: { title: product.name, description, images: product.images.slice(0, 1), type: "website" },
+    alternates: { canonical },
+    openGraph: { title: product.name, description, url: canonical, siteName: brand.name, locale: "es_CL", images: product.images.slice(0, 1), type: "website" },
   };
 }
 
