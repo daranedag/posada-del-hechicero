@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { faqCategories, faqItems, plainFaqAnswer } from "../lib/faq";
 import { formatLegalDate, privacyDocument, richText, termsDocument } from "../lib/legal";
-import { shouldTrackMetricoolPath } from "../lib/metricool";
+import { isMetricoolEnabled, shouldTrackMetricoolPath } from "../lib/metricool";
 
 test("convierte enlaces [texto](ruta) en segmentos", () => {
   assert.deepEqual(richText("Lee los [Términos](/terminos-y-condiciones) y [SERNAC](https://www.sernac.cl)."), [
@@ -60,4 +60,11 @@ test("Metricool registra páginas públicas y excluye rutas privadas", () => {
     assert.equal(shouldTrackMetricoolPath(path), false, path);
   }
   assert.equal(shouldTrackMetricoolPath(null), false);
+});
+
+test("Metricool se habilita exclusivamente en producción", () => {
+  assert.equal(isMetricoolEnabled("production"), true);
+  for (const environment of ["preview", "development", "", undefined]) {
+    assert.equal(isMetricoolEnabled(environment), false);
+  }
 });
