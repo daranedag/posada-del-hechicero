@@ -6,9 +6,12 @@ export const descriptionMin = 110;
 export const descriptionLimit = 160;
 const suffix = ` | ${brand.name}`;
 
-/** Keeps the store name in product titles only when the whole title still fits. */
+/**
+ * Keeps the store name in product titles only when the whole title still fits. Very long
+ * names stay whole: cutting them would give variants (colors, sizes) the same title.
+ */
 export function productMetaTitle(name: string): string | { absolute: string } {
-  return name.length + suffix.length <= titleLimit ? name : { absolute: name.length <= titleLimit ? name : `${name.slice(0, titleLimit - 1).trimEnd()}…` };
+  return name.length + suffix.length <= titleLimit ? name : { absolute: name };
 }
 
 /** Completes short descriptions with where and how to buy, never cutting a word. */

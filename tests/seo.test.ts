@@ -5,11 +5,12 @@ import { descriptionLimit, descriptionMin, productMetaDescription, productMetaTi
 
 const fullTitle = (title: ReturnType<typeof productMetaTitle>) => typeof title === "string" ? `${title} | Posada del Hechicero` : title.absolute;
 
-test("los títulos de producto no superan 60 caracteres", () => {
-  assert.equal(productMetaTitle("Catan"), "Catan");
-  for (const name of ["Mazo de Commander Nauctis: The Sunken Realm – Terrors of the Abyss (Sultai)", "Dragon Shield Sleeves Standard Size Matte 100 Midnight Blue", "x".repeat(200)]) {
-    assert.ok(fullTitle(productMetaTitle(name)).length <= titleLimit, name);
-  }
+test("los títulos de producto quitan el nombre de la tienda si no cabe, sin cortar el producto", () => {
+  assert.equal(fullTitle(productMetaTitle("Catan")), "Catan | Posada del Hechicero");
+  const sleeves = "Dragon Shield Sideloading Perfect Fit Sleeves Standard Size 100 Clear";
+  assert.equal(fullTitle(productMetaTitle("Dragon Shield Sleeves Standard Size Matte 100 Midnight Blue")).length <= titleLimit, true);
+  assert.equal(fullTitle(productMetaTitle(sleeves)), sleeves);
+  assert.notEqual(fullTitle(productMetaTitle(sleeves)), fullTitle(productMetaTitle(sleeves.replace("Clear", "Smoke"))));
 });
 
 test("las descripciones quedan entre 110 y 160 caracteres", () => {
