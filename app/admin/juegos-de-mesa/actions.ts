@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
@@ -11,6 +12,8 @@ import { adminDb } from "@/lib/db/admin";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
+import { submitToIndexNow } from "@/lib/indexnow";
+import { productHref } from "@/lib/store-showcase";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
@@ -104,6 +107,8 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   revalidatePath(productCatalogs[source].href);
   revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
+  const changed = [productHref({ id: saved.data.id, name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
+  after(() => submitToIndexNow(changed));
   const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : "guardado"}`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
 }
@@ -124,6 +129,7 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   revalidatePath("/");
   revalidatePath(productCatalogs[catalog].href);
   revalidatePath(adminCatalogPath);
+  after(() => submitToIndexNow([productCatalogs[catalog].href]));
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
 }
 
@@ -150,7 +156,9 @@ export async function importCatalogAction(_previous: BoardGameFormState, form: F
   if (error) return { message: "No se importó ningún producto. Revisa los datos e inténtalo de nuevo." };
   updateTag(publicCacheTags.products);
   revalidatePath("/");
-  for (const key of new Set(preview.products.map(product => product.catalog))) revalidatePath(productCatalogs[key].href);
+  const importedCatalogs = [...new Set(preview.products.map(product => product.catalog))];
+  for (const key of importedCatalogs) revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
+  after(() => submitToIndexNow(importedCatalogs.map(key => productCatalogs[key].href)));
   redirect(`${adminCatalogHref(catalog.data)}&estado=importado&cantidad=${entries.length}`);
 }
