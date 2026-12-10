@@ -1,9 +1,8 @@
 import { ProductCatalogPage } from "@/components/product-catalog-page";
-import { productCatalogs } from "@/lib/board-games";
 
 export const metadata = {
-  title: productCatalogs.magic.title,
-  description: "Sobres, mazos Commander y productos de Magic: The Gathering en Valdivia. Tienda WPN con torneos semanales.",
+  title: "Cartas Magic en Valdivia",
+  description: "Cartas Magic en Valdivia: sobres, mazos Commander y productos de Magic: The Gathering. Tienda WPN con torneos semanales y envíos a todo Chile.",
   alternates: { canonical: "/magic" },
 };
 export const dynamic = "force-dynamic";

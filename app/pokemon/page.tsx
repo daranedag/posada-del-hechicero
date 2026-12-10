@@ -1,9 +1,8 @@
 import { ProductCatalogPage } from "@/components/product-catalog-page";
-import { productCatalogs } from "@/lib/board-games";
 
 export const metadata = {
-  title: productCatalogs.pokemon.title,
-  description: "Sobres, cajas y mazos de Pokémon TCG en Valdivia. Envíos a todo Chile.",
+  title: "Cartas Pokémon en Valdivia",
+  description: "Cartas Pokémon en Valdivia: sobres, cajas y mazos de Pokémon TCG. Retiro en tienda y envíos a todo Chile. Posada del Hechicero.",
   alternates: { canonical: "/pokemon" },
 };
 export const dynamic = "force-dynamic";
