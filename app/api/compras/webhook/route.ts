@@ -1,4 +1,6 @@
 import { reconcilePayment, verifySignature } from "@/lib/mercado-pago";
+import { revalidateTag } from "next/cache";
+import { publicCacheTags } from "@/lib/data/public-cache";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
@@ -10,6 +12,8 @@ export async function POST(request: Request) {
   try {
     // Do not trust the notification body or the browser return parameters.
     await reconcilePayment(id!);
+    revalidateTag(publicCacheTags.products, { expire: 0 });
+    revalidateTag(publicCacheTags.singles, { expire: 0 });
     return Response.json({ ok: true });
   } catch { return Response.json({ ok: false }, { status: 503 }); }
 }

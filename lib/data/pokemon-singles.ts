@@ -4,7 +4,7 @@ import { queryDatabase, type DatabaseAccess } from "@/lib/db/server";
 import type { AdminPokemonSingle, PokemonSingle, CardFilters } from "@/lib/pokemon-singles";
 
 const columns = "id,name,set_name,collector_number,rarity,language,condition,variant,price_clp,stock,description,image_url";
-const adminColumns = `${columns},image_key,status,xmin`;
+const adminColumns = `${columns},image_key,status,reserved_stock,xmin`;
 const pageSize = 24;
 const sortSql = {
   name: "name ASC, set_name ASC, collector_number ASC, id ASC",

@@ -1,19 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { approveOrder, declineOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
-import { reconcilePayment, sendDecision, sendReceipt, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
+import { approveOrder, declineOrder, fulfillOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
+import { cancelApprovedOrder, recoverPayment, refreshOrderPayment, restockVerifiedRefund, sendDecision, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
+import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function manageOrder(form: FormData) {
   const admin = await requireAdmin();
-  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill"]), note: z.string().trim().max(400) })
-    .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "" });
+  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","recover","restock-refund"]), note: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
+    .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "", remoteId: form.get("remoteId") ?? "" });
   if (!parsed.success) redirect("/admin/pedidos?estado=invalido");
-  const { id, action, note } = parsed.data;
+  const { id, action, note, remoteId } = parsed.data;
   let result = "actualizado";
   try {
     if (action === "approve") {
@@ -24,24 +25,31 @@ export async function manageOrder(form: FormData) {
     } else if (action === "decline") {
       if (!note) throw new ShopError("Indica un motivo para el cliente.");
       await sendDecision(await declineOrder(id, admin.id, note));
-    } else if (action === "refresh") {
+    } else if (action === "cancel") {
+      if (!note || form.get("confirm") !== "on") throw new ShopError("Confirma la cancelación e indica el motivo.");
+      await cancelApprovedOrder(id,note);
+    } else if (action === "refresh" || action === "recover" || action === "restock-refund") {
       const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
       if (!order) throw new ShopError("Pedido no encontrado.");
-      if (order.mp_order_id) {
-        const updated = await reconcilePayment(order.mp_order_id);
-        if (updated?.status === "awaiting_payment" && !updated.mp_checkout_url && shopEnabled()) await startPayment(updated);
-        else if (updated) await sendDecision(updated);
-      } else if (order.status === "declined") await sendDecision(order);
-      else if (order.status === "creating" && order.approved_at && Date.now() - Date.parse(order.approved_at) < 24*60*60*1000 && shopEnabled()) await startPayment(order);
-      else if (order.status === "paid") await sendReceipt(order);
+      if (action === "recover") {
+        if (!remoteId) throw new ShopError("Indica el ID de la orden de Mercado Pago.");
+        await recoverPayment(order,remoteId);
+      } else if (action === "restock-refund") {
+        if (form.get("inventory") !== "on") throw new ShopError("Confirma que tienes físicamente todos los productos.");
+        await restockVerifiedRefund(order);
+      } else await refreshOrderPayment(order);
     } else {
       // Deliver only after a fresh, verified remote payment lookup.
       const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1 AND status='paid' AND fulfilled_at IS NULL", [id])).rows[0] as ShopOrder | undefined;
       if (!order?.mp_order_id) throw new ShopError("El pago aún no está confirmado.");
+      if (order.cancellation_requested_at) throw new ShopError("Se solicitó cancelar este pedido. Resuelve la incidencia del pago antes de entregar.");
       if (!await verifyForFulfillment(order)) throw new ShopError("El pago requiere revisión.");
-      await queryDatabase("admin", "UPDATE public.pdh_orders SET fulfilled_at=now(),updated_at=now() WHERE id=$1 AND status='paid' AND fulfilled_at IS NULL", [id]);
+      if (!await fulfillOrder(id)) throw new ShopError("El pedido cambió antes de registrar la entrega. Revisa su estado.");
     }
   } catch (error) { result = error instanceof ShopError ? error.message : "No pudimos completar la operación. Revisa el estado y reintenta."; }
   revalidatePath("/admin/pedidos"); revalidatePath(`/compras/${id}`);
+  revalidateTag(publicCacheTags.products, { expire: 0 });
+  revalidateTag(publicCacheTags.singles, { expire: 0 });
+  revalidatePath("/admin/juegos-de-mesa"); revalidatePath("/admin/singles/pokemon");
   redirect(`/admin/pedidos?estado=${encodeURIComponent(result)}#pedido-${id}`);
 }

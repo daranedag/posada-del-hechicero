@@ -11,6 +11,7 @@ import { adminDb } from "@/lib/db/admin";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
+import { availableFromPhysical } from "@/lib/inventory";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
@@ -54,13 +55,19 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   if (!result.success) return { message: "Revisa los campos indicados.", errors: result.error.flatten().fieldErrors };
   const { id, version, images, ...values } = result.data;
   let currentImages: BoardGameImage[] = [];
+  let reserved = 0;
   const conflict = `El ${item} cambió mientras lo editabas. Vuelve a abrirlo desde el catálogo del panel e inténtalo nuevamente.`;
   if (id) {
     const { game, error } = await getAdminBoardGame(source, id);
     if (error) return { message: `No pudimos cargar el ${item} para guardar los cambios.` };
     if (!game || game.version !== version) return { message: conflict };
     currentImages = game.images;
+    reserved = game.reserved_stock;
+    if (reserved > 0 && (game.name !== values.name || source !== key)) return { message: "No puedes cambiar el nombre ni mover un producto con unidades reservadas. Resuelve sus pedidos primero." };
   }
+  let available: number | null;
+  try { available = availableFromPhysical(values.stock ?? (values.availability === "agotado" && reserved === 0 ? 0 : null), reserved); }
+  catch (error) { return { message: "Revisa el stock físico.", errors: { stock: [error instanceof Error ? error.message : "Stock inválido."] } }; }
   // Imported products may be completed later. Preserve the previous photo
   // requirement for manual creation and products that already have photos.
   if (!images.length && (!id || currentImages.length)) {
@@ -89,14 +96,14 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   }
 
   const [cover, ...gallery] = verifiedImages;
-  const fields = { ...values, stock: values.stock ?? (values.availability === "agotado" ? 0 : null), availability: stockAvailability(values.availability, values.stock),
+  const fields = { ...values, stock: available, availability: stockAvailability(values.availability, available),
     ...(cover ?? { image_url: null, image_key: null }), gallery_images: JSON.stringify(gallery), category, game_system: gameSystem };
   const saved = await (id
     // xmin identifies the row version so another save cannot change the gallery while we verify images.
     ? adminCatalogProducts(source).update(fields).eq("id", id).eq("xmin", version)
     : adminDb.from("pdh_products").insert([{ ...fields, status: "published", slug: `${item}-${randomUUID()}` }]))
     .select("id").maybeSingle();
-  if (saved.error) return { message: `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
+  if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
 
   updateTag(publicCacheTags.products);
@@ -117,7 +124,7 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   const { item } = productCatalogs[catalog];
   const { data, error } = await adminCatalogProducts(catalog).delete()
     .eq("id", id).eq("xmin", version).select("id").maybeSingle();
-  if (error) return { message: `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
+  if (error) return { message: error.code === "55000" ? "No puedes eliminar un producto con unidades reservadas. Resuelve sus pedidos primero." : `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
   if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
 
   updateTag(publicCacheTags.products);

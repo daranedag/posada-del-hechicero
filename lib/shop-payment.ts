@@ -15,7 +15,7 @@ export const mpResponse = z.object({
 export type RemoteOrder = z.infer<typeof mpResponse>;
 type LocalOrder = {
   id: string; mp_order_id: string | null; mp_version: string; total_clp: number;
-  status: string; stock_reserved: boolean; approved_at: string | null;
+  status: string; stock_reserved: boolean; approved_at: string | null; paid_at?: string | null; mp_status?: string | null;
 };
 export function checkoutUrl(value: string | undefined) {
   try {
@@ -37,15 +37,22 @@ export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
   if (remote.external_reference !== order.id || (order.mp_order_id && remote.id !== order.mp_order_id)
     || (remote.version !== undefined && remote.version < Number(order.mp_version))) return null;
   if (remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP")) return "review";
+  const reversalReview = order.status === "review" && (order.paid_at || order.mp_status?.startsWith("charged_back") || order.mp_status === "processed:partially_refunded");
+  if (order.status === "review" && order.mp_status?.split(":")[0] === "canceled" && remote.status !== "canceled") return null;
   if (remote.status === "processed" && remote.status_detail === "accredited") {
     if (remote.currency_id !== "CLP" || remote.total_paid_amount !== order.total_clp || !order.stock_reserved) return "review";
-    if (order.status === "refunded" || order.status === "review") return null;
+    if (order.status === "refunded" || reversalReview) return null;
     return "paid";
   }
   if (remote.status === "refunded") return "refunded";
   if (remote.status === "charged_back" || (remote.status === "processed" && remote.status_detail === "partially_refunded")) return "review";
-  if (["paid", "refunded", "cancelled", "review"].includes(order.status)) return null;
-  if (remote.status === "canceled") return "cancelled";
+  if (["paid", "refunded", "cancelled"].includes(order.status) || order.paid_at || reversalReview) return null;
+  if (remote.status === "canceled") return (remote.total_paid_amount ?? 0) === 0 ? "cancelled" : "review";
+  if (order.status === "review") {
+    // A recovered, verified, unpaid remote order can resume reconciliation;
+    // an already paid/fulfilled incident must remain under manual review.
+    if (!order.stock_reserved) return null;
+  }
   if (remote.status === "created" || remote.status === "failed") return "awaiting_payment";
   return "pending";
 }

@@ -42,9 +42,11 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           {order.items.map(line => <li key={line.type+line.id} className="flex justify-between gap-3 py-2 text-sm"><span>{line.quantity} × {line.name} <span className="text-muted-foreground">({clp(line.unitPrice)} c/u)</span></span><strong className="shrink-0">{clp(line.quantity*line.unitPrice)}</strong></li>)}
         </ul>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span>Condiciones: {order.terms_version}</span><span>{order.stock_reserved ? "Stock descontado/reservado" : "Sin reserva"}</span>
+          <span>Condiciones: {order.terms_version}</span><span>{order.fulfilled_at ? "Unidades entregadas" : order.stock_reserved ? `${order.items.reduce((sum, line) => sum + line.quantity, 0)} unidades reservadas físicamente` : "Sin reserva"}</span>
           {order.approved_at && <span>Aprobado: {formatChileDate(order.approved_at)}</span>}
           {order.mp_order_id && <span className="break-all">MP: {order.mp_order_id} · {order.mp_status}</span>}
+          {order.payment_create_started_at && !order.mp_order_id && order.stock_reserved && <strong className="text-destructive">Creación de pago sin confirmar: el stock sigue apartado.</strong>}
+          {order.cancellation_requested_at && order.stock_reserved && !order.fulfilled_at && <strong className="text-destructive">Cancelación solicitada; no entregar ni reenviar el enlace.</strong>}
           {order.decision_sent_at && <span>Correo de decisión enviado</span>}
           {order.status==="awaiting_payment" && !order.decision_sent_at && <strong className="text-destructive">Correo de pago pendiente</strong>}
           {order.paid_at && <span>Pago: {formatChileDate(order.paid_at)}</span>}
@@ -65,7 +67,30 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
         </div> : <div className="flex flex-wrap gap-3 border-t border-border pt-3">
           {order.decision_note && <p className="w-full text-sm">Motivo: {order.decision_note}</p>}
           <form action={manageOrder}><input type="hidden" name="id" value={order.id} /><button name="action" value="refresh" className="pdh-button-secondary">Verificar pago / reintentar correo</button></form>
-          {order.status==="paid" && !order.fulfilled_at && <form action={manageOrder}><input type="hidden" name="id" value={order.id} /><button name="action" value="fulfill" className="pdh-button-primary">Registrar entrega</button></form>}
+          {order.status==="paid" && !order.fulfilled_at && !order.cancellation_requested_at && <form action={manageOrder}><input type="hidden" name="id" value={order.id} /><button name="action" value="fulfill" className="pdh-button-primary">Registrar entrega</button></form>}
+          {order.status==="paid" && order.cancellation_requested_at && !order.fulfilled_at && <p className="w-full text-sm text-destructive">Se acreditó el pago durante la cancelación. Contacta al cliente y revisa el reembolso en Mercado Pago antes de liberar stock.</p>}
+          {order.stock_reserved && !order.paid_at && !order.fulfilled_at && ["creating","awaiting_payment","pending","review"].includes(order.status) && <div className="grid w-full gap-3 md:grid-cols-2">
+            <form action={manageOrder} className="grid gap-3 rounded-lg border border-input p-3">
+              <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="cancel" />
+              <p className="text-sm font-semibold">Cancelar pedido y liberar stock</p>
+              <p className="text-xs text-muted-foreground">Solo se liberará si nunca se inició el pago o Mercado Pago confirma que fue cancelado sin cobro.</p>
+              <label className="pdh-label">Motivo<textarea name="note" required maxLength={400} className="pdh-input mt-1 min-h-16" defaultValue={order.cancellation_requested_at ? order.decision_note ?? "" : ""} /></label>
+              <label className="flex gap-2 text-sm"><input name="confirm" type="checkbox" required /> Confirmo que deseo cancelar el pedido.</label>
+              <button className="pdh-button-secondary border-destructive/40 text-destructive">{order.cancellation_requested_at ? "Reintentar cancelación" : "Solicitar cancelación segura"}</button>
+            </form>
+            {order.payment_create_started_at && !order.mp_order_id && <form action={manageOrder} className="grid content-start gap-3 rounded-lg border border-input p-3">
+              <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="recover" />
+              <p className="text-sm font-semibold">Recuperar orden existente</p>
+              <p className="text-xs text-muted-foreground">Busca en Mercado Pago la orden con la referencia completa de este pedido. El servidor verificará su ID, referencia y monto, sin crear otro cobro.</p>
+              <label className="pdh-label">ID de la orden Mercado Pago<input name="remoteId" required pattern="[A-Za-z0-9_\-]{1,100}" maxLength={100} className="pdh-input mt-1" /></label>
+              <button className="pdh-button-secondary">Recuperar y verificar</button>
+            </form>}
+          </div>}
+          {order.status === "refunded" && order.stock_reserved && !order.fulfilled_at && <form action={manageOrder} className="grid w-full gap-3 rounded-lg border border-input p-3">
+            <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="restock-refund" />
+            <label className="flex gap-2 text-sm"><input name="inventory" type="checkbox" required /> Confirmo que todos los productos están físicamente en la tienda y no fueron entregados.</label>
+            <button className="pdh-button-secondary">Verificar reembolso total y liberar reserva</button>
+          </form>}
         </div>}
       </article>)}
     </div>

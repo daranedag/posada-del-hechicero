@@ -1,10 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { findOrder, shopVisitor } from "@/lib/data/shop";
 import { reconcilePayment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
+import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function refreshOrder(form: FormData) {
   const id = z.string().uuid().safeParse(form.get("id"));
@@ -14,6 +15,8 @@ export async function refreshOrder(form: FormData) {
   try {
     if (order.mp_order_id) await reconcilePayment(order.mp_order_id);
   } catch { /* keep last verified status */ }
+  revalidateTag(publicCacheTags.products, { expire: 0 });
+  revalidateTag(publicCacheTags.singles, { expire: 0 });
   revalidatePath(`/compras/${id.data}`);
 }
 

@@ -54,16 +54,16 @@ export async function getBoardGames(catalog: ProductCatalogKey) {
 }
 
 export async function getAdminBoardGames(catalog: ProductCatalogKey) {
-  const { data, error } = await adminCatalogProducts(catalog).select("id,name,availability,stock").order("name").order("id");
-  return { games: (data ?? []) as Pick<BoardGame, "id" | "name" | "availability" | "stock">[], error: !!error };
+  const { data, error } = await adminCatalogProducts(catalog).select("id,name,availability,stock,reserved_stock").order("name").order("id");
+  return { games: (data ?? []) as Pick<AdminBoardGame, "id" | "name" | "availability" | "stock" | "reserved_stock">[], error: !!error };
 }
 
 export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) {
-  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},xmin`).eq("id", id).maybeSingle();
+  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},reserved_stock,xmin`).eq("id", id).maybeSingle();
   if (!data) return { game: null, error: !!error };
 
-  const { xmin, ...row } = data as unknown as BoardGameRow & { xmin: string };
-  const game: AdminBoardGame = { ...withImages(row), version: String(xmin) };
+  const { xmin, reserved_stock, ...row } = data as unknown as BoardGameRow & { xmin: string; reserved_stock: number };
+  const game: AdminBoardGame = { ...withImages(row), reserved_stock, version: String(xmin) };
   return { game, error: false };
 }
 

@@ -6,7 +6,7 @@ import { BoardGameDelete } from "@/components/board-game-delete";
 import { BoardGameForm } from "@/components/board-game-form";
 import { CatalogImport } from "@/components/catalog-import";
 import { requireAdmin } from "@/lib/auth/admin";
-import { adminCatalogHref, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs } from "@/lib/board-games";
+import { adminCatalogHref, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability } from "@/lib/board-games";
 import { getAdminBoardGame, getAdminBoardGames } from "@/lib/data/board-games";
 
 export const metadata = { title: "Administrar catálogos" };
@@ -52,7 +52,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
                       aria-current={game?.id === item.id ? "true" : undefined}
                       className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3 text-sm font-bold hover:text-link">
                       {item.name}
-                      <span className="font-medium text-muted-foreground">{boardGameAvailabilityLabels[item.availability]} · {item.stock === null ? "Stock sin informar" : `${item.stock} u.`}</span>
+                      <span className="font-medium text-muted-foreground">{boardGameAvailabilityLabels[stockAvailability(item.availability, item.stock)]} · {item.stock === null ? "Stock sin informar" : `${item.stock} libres · ${item.reserved_stock} reservadas`}</span>
                     </Link>
                   </li>
                 ))}

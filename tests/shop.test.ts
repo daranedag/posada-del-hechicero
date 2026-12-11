@@ -5,6 +5,7 @@ import { canBuy, cartSchema, checkoutSchema, contractVersion, parseCart, quoteMa
 import { checkoutUrl, classifyRemote, mpResponse, verifySignature } from "../lib/shop-payment";
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
+import { availableFromPhysical, physicalStock } from "../lib/inventory";
 
 const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
 const orderId = "df14cf62-4ddb-46ad-be76-b6a7d4bcb840";
@@ -56,9 +57,34 @@ test("Mercado Pago solo confirma pedidos aprobados, moneda CLP y monto íntegro"
   assert.equal(classifyRemote(local,{...remote,total_paid_amount:9999}),"review");
   assert.equal(classifyRemote(local,{...remote,id:"ORDOTHER"}),null);
   assert.equal(classifyRemote(local,{...remote,version:0}),null);
-  assert.equal(classifyRemote(local,{...remote,status:"canceled"}),"cancelled");
+  assert.equal(classifyRemote(local,{...remote,status:"canceled",total_paid_amount:0}),"cancelled");
+  assert.equal(classifyRemote(local,{...remote,status:"canceled"}),"review");
   assert.equal(classifyRemote({...local,status:"paid"},{...remote,status:"created"}),null);
   assert.equal(classifyRemote({...local,status:"cancelled",stock_reserved:false},remote),"review");
+});
+test("el conteo físico incluye reservas y nunca las vuelve a poner a la venta", () => {
+  assert.equal(availableFromPhysical(10,3),7);
+  assert.equal(availableFromPhysical(3,3),0);
+  assert.equal(physicalStock(7,3),10);
+  assert.equal(availableFromPhysical(null,0),null);
+  assert.equal(physicalStock(null,0),null);
+  assert.throws(() => availableFromPhysical(null,3));
+  assert.throws(() => availableFromPhysical(2,3));
+  assert.throws(() => availableFromPhysical(2,-1));
+  assert.throws(() => availableFromPhysical(2147483648,0));
+});
+test("una cancelación verificada libera solo pedidos sin pago incluso tras recuperar el ID", () => {
+  const local = { id:orderId,mp_order_id:"ORDTSTABC",mp_version:"2",total_clp:10000,status:"review",stock_reserved:true,approved_at:"2026-12-09T00:00:00Z",paid_at:null };
+  const remote = mpResponse.parse({id:"ORDTSTABC",external_reference:orderId,status:"canceled",total_amount:"10000",total_paid_amount:"0",currency_id:"CLP",version:3});
+  assert.equal(classifyRemote(local,remote),"cancelled");
+  assert.equal(classifyRemote({...local,paid_at:"2026-12-09T01:00:00Z"},remote),null);
+  assert.equal(classifyRemote({...local,status:"cancelled",stock_reserved:false},remote),null);
+  assert.equal(classifyRemote(local,{...remote,total_paid_amount:5000}),"review");
+  assert.equal(classifyRemote(local,{...remote,total_amount:9999}),"review");
+  assert.equal(classifyRemote(local,{...remote,id:"ORDOTHER"}),null);
+  assert.equal(classifyRemote(local,{...remote,version:1}),null);
+  assert.equal(classifyRemote({...local,mp_status:"charged_back"},remote),null);
+  assert.equal(classifyRemote({...local,mp_status:"processed:partially_refunded"},remote),null);
 });
 test("solo acepta enlaces HTTPS de Mercado Pago y conserva privacidad de rutas", () => {
   assert.ok(checkoutUrl("https://www.mercadopago.cl/checkout/v1/redirection"));

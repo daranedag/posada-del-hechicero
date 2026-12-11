@@ -29,6 +29,8 @@ export type ShopOrder = {
   customer_phone: string; items: CartLine[]; total_clp: number; pickup_details: string;
   terms_version: string; terms_snapshot: string; privacy_version: string; accepted_at: string;
   status: string; stock_reserved: boolean; mp_order_id: string | null; mp_checkout_url: string | null;
+  payment_create_started_at: string | null;
+  cancellation_requested_at: string | null;
   approved_at: string | null; approved_by: string | null; decision_note: string | null; decision_sent_at: string | null;
   mp_status: string | null; mp_version: string; paid_at: string | null; fulfilled_at: string | null;
   receipt_sent_at: string | null; created_at: string; updated_at: string;
@@ -101,10 +103,8 @@ export async function approveOrder(id: string, adminId: string): Promise<ShopOrd
     if (quote.issues.length || quote.total !== order.total_clp || quote.lines.length !== order.items.length ||
         quote.lines.some((line,i) => cartKey(line) !== cartKey(order.items[i]) || line.quantity !== order.items[i].quantity || line.unitPrice !== order.items[i].unitPrice || line.name !== order.items[i].name))
       throw new ShopError("Cambió el stock, precio o detalle de un producto. No se puede aprobar. Recházalo para que el cliente vuelva a confirmar un carro actualizado.");
-    for (const line of quote.lines) {
-      const result = await client.query(`UPDATE public.${tableFor(line.type)} SET stock=stock-$2 WHERE id=$1 AND stock >= $2`, [line.id,line.quantity]);
-      if (result.rowCount !== 1) throw new ShopError("Stock insuficiente.");
-    }
+    // The database trigger moves free units into reserved_stock in the same
+    // transaction as the status change. The catalogue rows are already locked.
     const result = await client.query<ShopOrder>("UPDATE public.pdh_orders SET status='creating',stock_reserved=true,approved_at=now(),approved_by=$2,updated_at=now() WHERE id=$1 RETURNING *", [id,adminId]);
     return result.rows[0];
   });
@@ -135,12 +135,35 @@ export function receiptText(order: ShopOrder) {
   ].join("\n\n");
 }
 
-export async function releaseStock(client: PoolClient, order: ShopOrder) {
-  if (!order.stock_reserved) return;
-  for (const line of [...order.items].sort((a,b) => cartKey(a).localeCompare(cartKey(b)))) {
-    // Deleted/archived products are not recreated; a missing or unknown stock needs admin review.
-    const updated = await client.query(`UPDATE public.${tableFor(line.type)} SET stock=stock+$2 WHERE id=$1 AND stock IS NOT NULL`, [line.id, line.quantity]);
-    if (updated.rowCount !== 1) throw new ShopError("No se pudo liberar una unidad reservada. Revisa el catálogo.");
-  }
-  await client.query("UPDATE public.pdh_orders SET stock_reserved=false WHERE id=$1", [order.id]);
+/** Persist the attempt BEFORE contacting Mercado Pago. Cancellation and creation
+ * serialize on the same row; absence of an ID alone is never proof of no charge. */
+export async function beginPaymentCreation(id: string) {
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders
+    SET payment_create_started_at=COALESCE(payment_create_started_at,now()), updated_at=now()
+    WHERE id=$1 AND status IN ('creating','awaiting_payment') AND stock_reserved
+    AND fulfilled_at IS NULL AND mp_checkout_url IS NULL AND cancellation_requested_at IS NULL AND approved_at > now() - interval '24 hours'
+    RETURNING *`, [id]);
+  return rows[0] as ShopOrder | undefined;
+}
+
+/** The database trigger restores stock only on a real cancellation transition. */
+export async function cancelUnstartedOrder(id: string, note: string) {
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders
+    SET status='cancelled', stock_reserved=false, decision_note=$2, cancellation_requested_at=COALESCE(cancellation_requested_at,now()), updated_at=now()
+    WHERE id=$1 AND status IN ('creating','review') AND stock_reserved AND fulfilled_at IS NULL
+      AND paid_at IS NULL AND mp_order_id IS NULL AND payment_create_started_at IS NULL
+    RETURNING *`, [id,note]);
+  return rows[0] as ShopOrder | undefined;
+}
+
+export async function fulfillOrder(id: string) {
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET fulfilled_at=now(),updated_at=now()
+    WHERE id=$1 AND status='paid' AND paid_at IS NOT NULL AND stock_reserved AND fulfilled_at IS NULL AND cancellation_requested_at IS NULL RETURNING *`, [id]);
+  return rows[0] as ShopOrder | undefined;
+}
+
+export async function releaseRefundedStock(id: string) {
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET stock_reserved=false,updated_at=now()
+    WHERE id=$1 AND status='refunded' AND mp_status='refunded:refunded' AND stock_reserved AND fulfilled_at IS NULL RETURNING *`, [id]);
+  return rows[0] as ShopOrder | undefined;
 }

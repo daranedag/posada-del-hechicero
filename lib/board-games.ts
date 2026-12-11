@@ -57,6 +57,7 @@ export interface BoardGameImage {
 
 export interface AdminBoardGame extends Omit<BoardGame, "images"> {
   images: BoardGameImage[];
+  reserved_stock: number;
   version: string;
 }
 
