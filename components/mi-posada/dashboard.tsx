@@ -94,7 +94,7 @@ function Favorites({ account }: { account: CustomerAccount }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">{item.kind}</p>
-          <h3 className="mt-1 break-words text-sm leading-5">{item.href ? <Link href={item.href} className="hover:text-link hover:underline">{item.name}</Link> : item.name}</h3>
+          <h3 className="mt-1 break-words text-sm leading-5">{item.href ? <Link href={item.href} prefetch={false} className="hover:text-link hover:underline">{item.name}</Link> : item.name}</h3>
           <p className="mt-1 text-sm font-bold">{item.price ?? "Consultar precio"}</p>
           <p className="text-xs text-muted-foreground">{item.availability}</p>
         </div>

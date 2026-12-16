@@ -1,5 +1,7 @@
 import "server-only";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
 import { queryDatabase } from "@/lib/db/server";
 import { recentBatch, RECENT_SINCE, type ShowcaseProduct } from "@/lib/store-showcase";
 import { productCatalogs, type AdminBoardGame, type BoardGame, type BoardGameImage, type ProductCatalogKey } from "@/lib/board-games";
@@ -29,29 +31,44 @@ export function adminCatalogProducts(catalog: ProductCatalogKey) {
   return catalogProducts(adminDb, catalog);
 }
 
-/** IDs of the latest published upload batch, shared by every catalog in one request. */
+/** Uncached read for callers already building a cached snapshot. */
+export async function readRecentProductIds(): Promise<string[]> {
+  const { rows } = await queryDatabase("public",
+    "SELECT id, created_at FROM public.pdh_products WHERE status = 'published' AND created_at >= $1::timestamptz ORDER BY created_at DESC LIMIT 500",
+    [RECENT_SINCE]);
+  return [...recentBatch(rows.map(row => ({ id: String(row.id), created_at: new Date(row.created_at as string | Date).toISOString() })))];
+}
+
+const cachedRecent = unstable_cache(readRecentProductIds, publicCacheKey("recent-products"), { tags: [publicCacheTags.products], revalidate: 300 });
+
+/** IDs of the latest published upload batch, shared across requests and catalogs. */
 export const getRecentProductIds = cache(async (): Promise<Set<string>> => {
   try {
-    const { rows } = await queryDatabase("public",
-      "SELECT id, created_at FROM public.pdh_products WHERE status = 'published' AND created_at >= $1::timestamptz ORDER BY created_at DESC LIMIT 500",
-      [RECENT_SINCE]);
-    return recentBatch(rows.map(row => ({ id: String(row.id), created_at: new Date(row.created_at as string | Date).toISOString() })));
+    return new Set(await cachedRecent());
   } catch {
     return new Set();
   }
 });
 
-export async function getBoardGames(catalog: ProductCatalogKey) {
+const cachedCatalog = unstable_cache(async (catalog: ProductCatalogKey) => {
   const { data, error } = await catalogProducts(publicDb, catalog).select(columns)
     .eq("status", "published")
     .order("sort_order").order("name").order("id");
-  const recent = await getRecentProductIds();
-  const games = ((data ?? []) as unknown as BoardGameRow[]).map(row => {
+  if (error) throw new Error("No se pudo cargar el catálogo.");
+  return ((data ?? []) as unknown as BoardGameRow[]).map(row => {
     const { images, ...game } = withImages(row);
-    return { ...game, images: images.map(image => image.image_url), recent: recent.has(game.id) };
+    return { ...game, images: images.map(image => image.image_url) };
   });
-  return { games, error: !!error };
-}
+}, publicCacheKey("catalog-products"), { tags: [publicCacheTags.products], revalidate: 300 });
+
+export const getBoardGames = cache(async (catalog: ProductCatalogKey) => {
+  try {
+    const [games, recent] = await Promise.all([cachedCatalog(catalog), getRecentProductIds()]);
+    return { games: games.map(game => ({ ...game, recent: recent.has(game.id) })), error: false };
+  } catch {
+    return { games: [], error: true };
+  }
+});
 
 export async function getAdminBoardGames(catalog: ProductCatalogKey) {
   const { data, error } = await adminCatalogProducts(catalog).select("id,name,availability,stock").order("name").order("id");
