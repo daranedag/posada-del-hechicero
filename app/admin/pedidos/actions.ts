@@ -5,16 +5,16 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { approveOrder, declineOrder, fulfillOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
-import { cancelApprovedOrder, recoverPayment, refreshOrderPayment, restockVerifiedRefund, searchExistingPayment, sendDecision, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
+import { cancelApprovedOrder, cancelWithoutPaymentOrder, recoverPayment, refreshOrderPayment, restockVerifiedRefund, searchExistingPayment, sendDecision, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
 import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function manageOrder(form: FormData) {
   const admin = await requireAdmin();
-  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","recover","search-payment","restock-refund"]), note: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
-    .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "", remoteId: form.get("remoteId") ?? "" });
+  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","cancel-no-payment","recover","search-payment","restock-refund"]), note: z.string().trim().max(400), evidence: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
+    .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "", evidence: form.get("evidence") ?? "", remoteId: form.get("remoteId") ?? "" });
   if (!parsed.success) redirect("/admin/pedidos?estado=invalido");
-  const { id, action, note, remoteId } = parsed.data;
+  const { id, action, note, evidence, remoteId } = parsed.data;
   let result = "actualizado";
   try {
     if (action === "approve") {
@@ -28,10 +28,14 @@ export async function manageOrder(form: FormData) {
     } else if (action === "cancel") {
       if (!note || form.get("confirm") !== "on") throw new ShopError("Confirma la cancelación e indica el motivo.");
       await cancelApprovedOrder(id,note);
-    } else if (action === "refresh" || action === "recover" || action === "search-payment" || action === "restock-refund") {
+    } else if (action === "refresh" || action === "recover" || action === "search-payment" || action === "restock-refund" || action === "cancel-no-payment") {
       const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
       if (!order) throw new ShopError("Pedido no encontrado.");
-      if (action === "recover") {
+      if (action === "cancel-no-payment") {
+        if (form.get("confirm") !== "on" || !note || evidence.length < 10) throw new ShopError("Confirma la verificación externa e indica el motivo y evidencia.");
+        await cancelWithoutPaymentOrder(order,admin.id,note,evidence);
+        result = "Pedido cancelado sin orden de pago. Stock liberado y cliente notificado.";
+      } else if (action === "recover") {
         if (!remoteId) throw new ShopError("Indica el ID de la orden de Mercado Pago.");
         await recoverPayment(order,remoteId);
       } else if (action === "search-payment") {

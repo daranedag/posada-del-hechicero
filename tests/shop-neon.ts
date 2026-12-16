@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
 import { approveOrder, declineOrder, findOrder, fulfillOrder, quoteCart, requestOrder } from "../lib/data/shop";
-import { applyRemote, cancelApprovedOrder, restockVerifiedRefund, searchExistingPayment, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
+import { applyRemote, cancelApprovedOrder, cancelWithoutPaymentOrder, restockVerifiedRefund, searchExistingPayment, sendCancellationNotice, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
 import type { RemoteOrder } from "../lib/shop-payment";
 import { checkoutSchema, contractVersion, type CartItem } from "../lib/shop";
 
@@ -11,7 +11,7 @@ if (!process.env.PDH_SHOP_TEST_HOST || !process.env.DATABASE_URL || new URL(proc
   throw new Error("Configura PDH_SHOP_TEST_HOST y DATABASE_URL de la rama aislada.");
 
 const product = randomUUID(), single = randomUUID(), user = randomUUID(), admin = randomUUID();
-const ids = Array.from({length:6},()=>randomUUID());
+const ids = Array.from({length:7},()=>randomUUID());
 const account = { id:user, name:"Cliente prueba", email:"cliente@example.invalid" };
 const guest = { guestHash:"a".repeat(64), identity:null };
 const logged = { guestHash:"b".repeat(64), identity:account };
@@ -178,6 +178,30 @@ async function main() {
     const refunded = (await applyRemote(fullReference))!;
     assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
     await restockVerifiedRefund(refunded);
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    const exceptional = await approveOrder((await requestOrder(await payload(ids[6]),guest)).id,admin);
+    lostCreateResponse = true;
+    await assert.rejects(startPayment(exceptional),/No se recibió respuesta/);
+    // Simulate a cancellation request already more than one minute old.
+    await queryDatabase("admin","UPDATE public.pdh_orders SET cancellation_requested_at=now()-interval '2 minutes',status='review' WHERE id=$1",[exceptional.id]);
+    const manual = (await findOrder(exceptional.id,guest))!;
+    const noPaymentNote = "No se pudo crear el pago", evidence = "Verificación independiente de prueba";
+    await assert.rejects(queryDatabase("admin","UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false WHERE id=$1",[manual.id]),/PDH_UNVERIFIED_PAYMENT_CANCELLATION/);
+    await assert.rejects(cancelWithoutPaymentOrder(manual,admin,noPaymentNote,evidence),/búsqueda vacía/);
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    searchMode = "empty";
+    const manuallyCancelled = await cancelWithoutPaymentOrder(manual,admin,noPaymentNote,evidence);
+    assert.equal(manuallyCancelled.status,"cancelled");
+    assert.equal(manuallyCancelled.no_payment_cancelled_by,admin);
+    assert.equal(manuallyCancelled.no_payment_evidence,evidence);
+    assert.ok((await findOrder(manual.id,guest))?.cancellation_sent_at);
+    await sendCancellationNotice(manuallyCancelled);
+    assert.equal(emails.filter(mail=>mail.subject.includes("Tu pedido fue cancelado")).length,1);
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    await assert.rejects(cancelWithoutPaymentOrder(manuallyCancelled,admin,noPaymentNote,evidence));
+    searchMode = "normal";
+    const late = remoteOrders.get("ORDTST"+manual.id.replace(/-/g,""))!;
+    assert.equal((await applyRemote(late))?.status,"review");
     assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     await assert.rejects(queryDatabase("public","SELECT * FROM public.pdh_orders"));
     console.log("Neon: aprobación, concurrencia, límites físicos, eliminación protegida, creación incierta, recuperación, cancelación, entrega, reembolso y RLS verificados; MP y Resend simulados.");

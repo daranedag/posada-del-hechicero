@@ -172,6 +172,31 @@ export async function searchExistingPayment(order: ShopOrder) {
   throw new ShopError("No se pudo verificar la búsqueda. El stock sigue reservado.", 503);
 }
 
+/** Exceptional admin resolution, only with external verification and a fresh empty search.
+ * The cancellation request blocks new POST attempts before this operation. */
+export async function cancelWithoutPaymentOrder(order: ShopOrder, adminId: string, note: string, evidence: string) {
+  assertRecoverable(order);
+  if (order.status !== "review" || !order.cancellation_requested_at || order.mp_checkout_url || order.decision_sent_at || order.no_payment_cancelled_at)
+    throw new ShopError("Primero solicita la cancelación segura. Esta opción solo corresponde a pedidos en revisión sin enlace de pago emitido.");
+  if (Date.now() - Date.parse(order.cancellation_requested_at) < 60_000) throw new ShopError("Espera un minuto desde la solicitud de cancelación antes de volver a verificar.");
+  if (!note.trim() || note.length > 400 || evidence.trim().length < 10 || evidence.length > 400) throw new ShopError("Indica el motivo y cómo verificaste con Mercado Pago que no existe orden ni cobro.");
+  const path = orderSearchPath(order.id, order.payment_create_started_at!);
+  if (!path) throw new ShopError("No se pudo determinar el intervalo de búsqueda. La reserva sigue protegida.");
+  const result = selectOrderSearchResult(await mpJson(path), order.id);
+  if (result.kind !== "none") throw new ShopError("No se pudo confirmar una búsqueda vacía. Usa Buscar orden en Mercado Pago; la reserva sigue protegida.");
+  // The trigger independently checks the same transition and restores inventory atomically.
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false,
+    no_payment_cancelled_at=now(),no_payment_cancelled_by=$2,no_payment_evidence=$3,decision_note=$4,updated_at=now()
+    WHERE id=$1 AND status='review' AND stock_reserved AND paid_at IS NULL AND fulfilled_at IS NULL
+      AND payment_create_started_at IS NOT NULL AND cancellation_requested_at <= now() - interval '1 minute'
+      AND mp_order_id IS NULL AND mp_checkout_url IS NULL AND decision_sent_at IS NULL AND no_payment_cancelled_at IS NULL RETURNING *`,
+    [order.id,adminId,evidence.trim(),note.trim()]);
+  const saved = rows[0] as ShopOrder | undefined;
+  if (!saved) throw new ShopError("El pedido cambió durante la búsqueda. Actualiza el panel antes de continuar.");
+  await sendCancellationNotice(saved);
+  return saved;
+}
+
 /** No release on a timeout, failed request or unverified payment response. */
 export async function cancelApprovedOrder(id: string, note: string) {
   const cancelled = await cancelUnstartedOrder(id,note);
@@ -276,6 +301,24 @@ async function sendStatusEmail(id: string, kind: "request" | "approval_pending")
 export const sendRequestConfirmation = (order: ShopOrder) => sendStatusEmail(order.id, "request");
 const sendApprovalPending = (order: ShopOrder) => sendStatusEmail(order.id, "approval_pending");
 
+export async function sendCancellationNotice(order: ShopOrder) {
+  const current = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [order.id])).rows[0] as ShopOrder | undefined;
+  if (!current?.no_payment_cancelled_at || current.status !== "cancelled" || current.cancellation_sent_at) return;
+  if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) throw new ShopError("Pedido cancelado y stock liberado; falta configurar Resend. Reintenta el correo desde el panel.", 503);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-cancel-no-payment-${current.id}` },
+    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [current.customer_email], reply_to: brand.email,
+      subject: "Tu pedido fue cancelado · Posada del Hechicero",
+      text: [`Hola, ${current.customer_name}.`, "La tienda canceló tu pedido tras verificar que no se encontró una orden de pago. No realices ningún pago. Si observas un cargo, contáctanos para revisarlo.", `Pedido: ${current.id}`, `Motivo: ${current.decision_note}`, `Total: ${clp(current.total_clp)}`, `Consultas: ${brand.email}`].join("\n\n") }),
+    cache: "no-store", signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!response?.ok) {
+    console.error("[Resend] cancelación pendiente de notificar", { orderId: current.id, status: response?.status });
+    throw new ShopError("Pedido cancelado y stock liberado; el correo está pendiente. Reintenta desde el panel.", 503);
+  }
+  await queryDatabase("admin", "UPDATE public.pdh_orders SET cancellation_sent_at=COALESCE(cancellation_sent_at,now()) WHERE id=$1", [current.id]);
+}
+
 export async function sendDecision(order: ShopOrder) {
   // A cancellation may have happened while a previous creation was in flight.
   const current = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [order.id])).rows[0] as ShopOrder | undefined;
@@ -311,6 +354,7 @@ export async function sendDecision(order: ShopOrder) {
 }
 
 export async function refreshOrderPayment(order: ShopOrder) {
+  if (order.status === "cancelled" && order.no_payment_cancelled_at) return sendCancellationNotice(order);
   if (order.status === "awaiting_approval") return sendRequestConfirmation(order);
   if (order.status === "declined") return sendDecision(order);
   if (order.mp_order_id) {
@@ -336,6 +380,7 @@ export async function reconcileOpenOrders() {
     WHERE status IN ('creating','awaiting_payment','pending') OR (status='paid' AND receipt_sent_at IS NULL)
       OR (status='awaiting_approval' AND request_sent_at IS NULL)
       OR (status='declined' AND decision_sent_at IS NULL)
+      OR (status='cancelled' AND no_payment_cancelled_at IS NOT NULL AND cancellation_sent_at IS NULL)
       OR (status='review' AND mp_order_id IS NOT NULL AND paid_at IS NULL AND stock_reserved)
     ORDER BY updated_at ASC LIMIT 64`);
   let checked = 0, errors = 0;

@@ -22,7 +22,8 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
       OR ($1='por-atender' AND (status IN ('awaiting_approval','creating','awaiting_payment','pending','review')
         OR (status='paid' AND (fulfilled_at IS NULL OR receipt_sent_at IS NULL))
         OR (status='refunded' AND stock_reserved AND fulfilled_at IS NULL)
-        OR (status='declined' AND decision_sent_at IS NULL))))
+        OR (status='declined' AND decision_sent_at IS NULL)
+        OR (status='cancelled' AND no_payment_cancelled_at IS NOT NULL AND cancellation_sent_at IS NULL))))
       ORDER BY CASE WHEN status='awaiting_approval' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`, [filter]);
     orders = result.rows as ShopOrder[];
   } catch { dbError = true; }
@@ -79,6 +80,12 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           </form>
         </div> : <div className="flex flex-wrap gap-3 border-t border-border pt-3">
           {order.decision_note && <p className="w-full text-sm">Motivo: {order.decision_note}</p>}
+          {order.no_payment_cancelled_at && <div className="w-full rounded-lg border border-input p-3 text-xs text-muted-foreground">
+            <p className="font-bold">Cancelación excepcional: {formatChileDate(order.no_payment_cancelled_at)}</p>
+            <p>Administrador: {order.no_payment_cancelled_by}</p><p>Evidencia: {order.no_payment_evidence}</p>
+            <p>{order.cancellation_sent_at ? "Correo de cancelación enviado" : "Correo de cancelación pendiente"}</p>
+            {order.status === "review" && <p className="font-bold text-destructive">Mercado Pago informó una orden después de liberar el stock. Contacta al proveedor y no entregues este pedido.</p>}
+          </div>}
           <form action={manageOrder}><input type="hidden" name="id" value={order.id} /><button name="action" value="refresh" className="pdh-button-secondary">Verificar pago / reintentar correo</button></form>
           {order.status==="paid" && !order.fulfilled_at && !order.cancellation_requested_at && <form action={manageOrder}><input type="hidden" name="id" value={order.id} /><button name="action" value="fulfill" className="pdh-button-primary">Registrar entrega</button></form>}
           {order.status==="paid" && order.cancellation_requested_at && !order.fulfilled_at && <p className="w-full text-sm text-destructive">Se acreditó el pago durante la cancelación. Contacta al cliente y revisa el reembolso en Mercado Pago antes de liberar stock.</p>}
@@ -103,6 +110,15 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
                 <label className="pdh-label">Si ya conoces el ID de Mercado Pago<input name="remoteId" required pattern="[A-Za-z0-9_\-]{1,100}" maxLength={100} className="pdh-input mt-1" /></label>
                 <button className="pdh-button-secondary">Recuperar y verificar manualmente</button>
               </form>
+              {order.status === "review" && order.cancellation_requested_at && !order.mp_checkout_url && !order.decision_sent_at && <form action={manageOrder} className="grid gap-3 border-t border-border pt-3">
+                <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="cancel-no-payment" />
+                <p className="text-sm font-semibold">Cancelar pedido sin orden de pago</p>
+                <p className="text-xs text-muted-foreground">Úsalo solo si verificaste independientemente con Mercado Pago que no existe orden ni cobro. Se repetirá la búsqueda antes de liberar el stock.</p>
+                <label className="pdh-label">Motivo para el cliente<textarea name="note" required maxLength={400} className="pdh-input mt-1 min-h-16" defaultValue={order.decision_note ?? ""} /></label>
+                <label className="pdh-label">Evidencia de la verificación (uso interno)<textarea name="evidence" required minLength={10} maxLength={400} className="pdh-input mt-1 min-h-16" placeholder="Referencia de soporte o comprobación en la cuenta de Mercado Pago" /></label>
+                <label className="flex items-start gap-2 text-sm"><input name="confirm" type="checkbox" required /> Confirmo que verifiqué en Mercado Pago que no existe una orden ni un cobro y autorizo liberar las unidades.</label>
+                <button className="pdh-button-secondary border-destructive/40 text-destructive">Cancelar pedido sin orden de pago</button>
+              </form>}
             </div>}
           </div>}
           {order.status === "refunded" && order.stock_reserved && !order.fulfilled_at && <form action={manageOrder} className="grid w-full gap-3 rounded-lg border border-input p-3">

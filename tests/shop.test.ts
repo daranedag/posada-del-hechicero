@@ -67,6 +67,15 @@ test("la búsqueda admite la paginación del SDK de Orders con números como str
   }
 });
 
+test("una orden remota tardía después de cancelar excepcionalmente nunca vuelve a habilitar la entrega", () => {
+  const local = {id:orderId,mp_order_id:null,mp_version:"0",total_clp:10000,status:"cancelled",stock_reserved:false,approved_at:"2026-12-16T17:00:00Z",no_payment_cancelled_at:"2026-12-16T18:00:00Z"};
+  const remote = mpResponse.parse({id:"ORDTSTABC",external_reference:orderId,status:"created",total_amount:"10000",currency:"CLP",total_paid_amount:"0"});
+  assert.equal(classifyRemote(local,remote),"review");
+  assert.equal(classifyRemote(local,{...remote,status:"processed",status_detail:"accredited",total_paid_amount:10000}),"review");
+  assert.equal(classifyRemote(local,{...remote,status:"canceled"}),"cancelled");
+  assert.equal(classifyRemote(local,{...remote,status:"canceled",total_paid_amount:10000}),"review");
+});
+
 test("solo permite comprar productos publicados con stock conocido y precio positivo", () => {
   assert.equal(canBuy(5000, 2), true);
   for (const args of [[5000,null,"disponible"], [5000,0,"disponible"], [null,2,"disponible"], [0,2,"disponible"], [5000,2,"preventa"], [5000,2,"por_encargo"]] as const) {

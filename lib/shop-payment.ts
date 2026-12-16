@@ -64,7 +64,7 @@ export function selectOrderSearchResult(payload: unknown, reference: string):
 
 type LocalOrder = {
   id: string; mp_order_id: string | null; mp_version: string; total_clp: number;
-  status: string; stock_reserved: boolean; approved_at: string | null; paid_at?: string | null; mp_status?: string | null;
+  status: string; stock_reserved: boolean; approved_at: string | null; paid_at?: string | null; mp_status?: string | null; no_payment_cancelled_at?: string | null;
 };
 export function checkoutUrl(value: string | undefined) {
   try {
@@ -86,6 +86,9 @@ export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
   if (remote.external_reference !== order.id || (order.mp_order_id && remote.id !== order.mp_order_id)
     || (remote.version !== undefined && remote.version < Number(order.mp_version))) return null;
   if (remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP")) return "review";
+  // A late provider order after exceptional cancellation must never recreate a
+  // reservation, issue a link or mark the order as deliverable.
+  if (order.no_payment_cancelled_at) return remote.status === "canceled" && remote.total_paid_amount === 0 ? "cancelled" : "review";
   const reversalReview = order.status === "review" && (order.paid_at || order.mp_status?.startsWith("charged_back") || order.mp_status === "processed:partially_refunded");
   if (order.status === "review" && order.mp_status?.split(":")[0] === "canceled" && remote.status !== "canceled") return null;
   if (remote.status === "processed" && remote.status_detail === "accredited") {
