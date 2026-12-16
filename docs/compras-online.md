@@ -2,6 +2,9 @@
 
 ## Flujo funcional
 
+- El botón del carro abre una vista lateral con cantidades editables, disponibilidad y total consultados al servidor. «Revisar pedido» lleva a `/carro`; la vista lateral no crea un pedido, no reserva stock y no inicia un pago.
+- En Admin → Pedidos, «Por atender» incluye solicitudes pendientes, pagos por verificar, entregas pendientes e incidencias que requieren gestión; «Entregados» permite consultar el historial de entregas. Los filtros no cambian el estado ni el inventario.
+
 1. Un visitante agrega productos de los catálogos internos o singles Pokémon al carro. Solo se pueden comprar productos publicados con precio positivo y stock conocido. Preventas, productos por encargo, stock desconocido y Marketplace Scry siguen por consulta.
 2. En `/carro` el cliente modifica cantidades, revisa precios actuales y total CLP con impuestos, elige comprar como invitado o mediante su cuenta de Mi Posada y proporciona datos de contacto. Por ahora, solo está habilitado el retiro gratuito en tienda; los envíos requieren cotización por consulta.
 3. El cliente revisa el pedido y acepta los términos explícitamente. El servidor recalcula cada precio, nombre, cantidad y total y guarda una solicitud inmutable en `pdh_orders`, con fecha, versión y copia de las condiciones. **No crea un cobro ni reserva stock en este paso.**

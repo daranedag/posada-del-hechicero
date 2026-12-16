@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Mail, Phone } from "lucide-react";
 import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { queryDatabase } from "@/lib/db/server";
@@ -13,10 +14,16 @@ export const dynamic = "force-dynamic";
 export default async function AdminOrders({ searchParams }: {searchParams: Promise<{estado?: string; filtro?: string}>}) {
   await requireAdmin();
   const { estado, filtro } = await searchParams;
-  const filter = filtro && Object.hasOwn(orderLabels,filtro) ? filtro : null;
+  const filter = filtro && (Object.hasOwn(orderLabels,filtro) || filtro === "por-atender" || filtro === "entregados") ? filtro : null;
   let orders: ShopOrder[] = [], dbError = false;
   try {
-    const result = await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE ($1::text IS NULL OR status=$1) ORDER BY CASE WHEN status='awaiting_approval' THEN 0 ELSE 1 END, created_at DESC LIMIT 200", [filter]);
+    const result = await queryDatabase("admin", `SELECT * FROM public.pdh_orders WHERE ($1::text IS NULL OR status=$1
+      OR ($1='entregados' AND fulfilled_at IS NOT NULL)
+      OR ($1='por-atender' AND (status IN ('awaiting_approval','creating','awaiting_payment','pending','review')
+        OR (status='paid' AND (fulfilled_at IS NULL OR receipt_sent_at IS NULL))
+        OR (status='refunded' AND stock_reserved AND fulfilled_at IS NULL)
+        OR (status='declined' AND decision_sent_at IS NULL))))
+      ORDER BY CASE WHEN status='awaiting_approval' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`, [filter]);
     orders = result.rows as ShopOrder[];
   } catch { dbError = true; }
   return <section className="pdh-container py-10 sm:py-14">
@@ -27,15 +34,16 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
     {dbError && <p role="alert" className="mt-4 text-destructive">No se pudieron cargar los pedidos. Comprueba la migración de Neon.</p>}
     {estado && <p role="status" className="mt-4 rounded-lg border border-input bg-secondary p-3 text-sm">{estado === "actualizado" ? "Pedido actualizado." : estado}</p>}
     <nav aria-label="Filtrar pedidos" className="mt-6 flex flex-wrap gap-2">
-      <Link className={!filter ? "pdh-button-primary" : "pdh-button-secondary"} href="/admin/pedidos">Todos</Link>
-      {Object.entries(orderLabels).map(([value,label]) => <Link key={value} href={`/admin/pedidos?filtro=${value}`} className={filter===value ? "pdh-button-primary" : "pdh-button-secondary"}>{label}</Link>)}
+      <Link aria-current={!filter ? "page" : undefined} className={!filter ? "pdh-button-primary" : "pdh-button-secondary"} href="/admin/pedidos">Todos</Link>
+      {Object.entries({ "por-atender": "Por atender", entregados: "Entregados", ...orderLabels }).map(([value,label]) => <Link key={value} aria-current={filter===value ? "page" : undefined} href={`/admin/pedidos?filtro=${value}`} className={filter===value ? "pdh-button-primary" : "pdh-button-secondary"}>{label}</Link>)}
     </nav>
     <div className="mt-6 grid gap-4">
       {!orders.length && !dbError && <p className="pdh-panel p-8 text-center">No hay pedidos para mostrar.</p>}
       {orders.map(order => <article key={order.id} id={`pedido-${order.id}`} className="pdh-panel grid scroll-mt-28 gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0"><p className="text-sm font-bold text-link">{orderLabels[order.status]}</p><h2 className="mt-1 text-xl">Pedido {order.id.slice(0,8).toUpperCase()}</h2><p className="break-all text-xs text-muted-foreground">{order.id} · {formatChileDate(order.created_at)}</p>
-            <p className="mt-2 font-bold">{order.customer_name} <span className="text-xs font-normal text-muted-foreground">({order.user_id ? "Mi Posada" : "Invitado"})</span></p><p className="break-all text-sm">{order.customer_email} · {order.customer_phone}</p></div>
+            <p className="mt-2 font-bold">{order.customer_name} <span className="text-xs font-normal text-muted-foreground">({order.user_id ? "Mi Posada" : "Invitado"})</span></p>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm"><a href={`mailto:${encodeURIComponent(order.customer_email)}`} className="inline-flex min-w-0 items-center gap-1.5 break-all text-link hover:underline"><Mail className="size-3.5 shrink-0" aria-hidden="true" />{order.customer_email}</a><a href={`tel:${order.customer_phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1.5 text-link hover:underline"><Phone className="size-3.5 shrink-0" aria-hidden="true" />{order.customer_phone}</a></div></div>
           <div className="text-right"><p className="text-xl font-bold">{clp(order.total_clp)}</p><p className="text-xs text-muted-foreground">Retiro en tienda · $0</p></div>
         </div>
         <ul className="divide-y divide-border rounded-lg border border-input px-3">
