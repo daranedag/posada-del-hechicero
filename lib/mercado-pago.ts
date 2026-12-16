@@ -3,8 +3,8 @@ import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems,
 export { verifySignature } from "@/lib/shop-payment";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
-import { clp } from "@/lib/shop";
 import { brand } from "@/lib/brand";
+import { orderEmail } from "@/lib/order-email";
 
 export function shopEnabled() {
   return process.env.PDH_SHOP_ENABLED === "true" && Boolean(process.env.MERCADO_PAGO_ACCESS_TOKEN
@@ -256,8 +256,7 @@ export async function sendReceipt(order: ShopOrder) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-order-${order.id}` },
-    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email, subject: `Confirmación de compra · Posada del Hechicero · ${order.id.slice(0,8)}`,
-      text: receiptText(order) }),
+    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email, ...orderEmail("receipt", order), text: receiptText(order) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
@@ -273,18 +272,10 @@ async function sendStatusEmail(id: string, kind: "request" | "approval_pending")
   const received = kind === "request";
   if (received ? order.request_sent_at || order.status !== "awaiting_approval" : order.approval_pending_sent_at || order.decision_sent_at || order.mp_checkout_url || !order.stock_reserved || !!order.cancellation_requested_at || !["creating", "awaiting_payment"].includes(order.status)) return;
   if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) throw new ShopError("Falta configurar Resend.", 503);
-  const lines = [
-    `Hola, ${order.customer_name}.`,
-    received ? "Recibimos tu pedido. Está pendiente de aprobación: la tienda revisará el stock y los precios. Todavía no hay reserva ni cobro. Te avisaremos por correo cuando se tome una decisión." : "La tienda aprobó tu pedido y reservó los productos. Estamos preparando el enlace de pago. Te lo enviaremos por correo cuando esté disponible; todavía no necesitas pagar.",
-    `Pedido: ${order.id}`,
-    ...order.items.map(line => `${line.quantity} × ${line.name} - ${clp(line.unitPrice)} c/u = ${clp(line.quantity * line.unitPrice)}`),
-    "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`,
-    `Consultas: ${brand.email}`,
-  ];
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-${kind}-${id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email,
-      subject: received ? "Recibimos tu pedido · Posada del Hechicero" : "Pedido aprobado · Enlace de pago pendiente", text: lines.join("\n\n") }),
+      ...orderEmail(kind, order) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   }).catch(error => {
     console.error("[Resend] fallo de transporte", { orderId: id, kind, type: error instanceof Error ? error.name : "unknown" });
@@ -308,8 +299,7 @@ export async function sendCancellationNotice(order: ShopOrder) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-cancel-no-payment-${current.id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [current.customer_email], reply_to: brand.email,
-      subject: "Tu pedido fue cancelado · Posada del Hechicero",
-      text: [`Hola, ${current.customer_name}.`, "La tienda canceló tu pedido tras verificar que no se encontró una orden de pago. No realices ningún pago. Si observas un cargo, contáctanos para revisarlo.", `Pedido: ${current.id}`, `Motivo: ${current.decision_note}`, `Total: ${clp(current.total_clp)}`, `Consultas: ${brand.email}`].join("\n\n") }),
+      ...orderEmail("cancelled", current) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   }).catch(() => null);
   if (!response?.ok) {
@@ -331,20 +321,10 @@ export async function sendDecision(order: ShopOrder) {
   if ((!approved && !declined) || (approved && !url)) return;
   if (approved && Date.now() - Date.parse(order.payment_create_started_at ?? order.approved_at!) >= 24 * 60 * 60 * 1000) return;
   if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) throw new ShopError("Falta configurar Resend.", 503);
-  const lines = [
-    `Hola, ${order.customer_name}.`,
-    approved ? "La tienda ha confirmado disponibilidad, precio y cantidades de tu pedido. Reservamos las unidades y ya puedes realizar el pago." : "No pudimos aprobar tu pedido. No se ha realizado ningún cargo.",
-    `Pedido: ${order.id}`,
-    ...order.items.map(line => `${line.quantity} × ${line.name} — ${clp(line.unitPrice)} c/u = ${clp(line.quantity * line.unitPrice)}`),
-    "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`,
-    ...(approved ? [order.pickup_details, brand.address, "Paga en Mercado Pago usando este enlace:", url!, "El enlace tiene una vigencia de 24 horas desde su creación. Si vence, contacta a la tienda antes de volver a comprar."] : [`Motivo: ${order.decision_note ?? "Disponibilidad no confirmada."}`]),
-    `Consultas: ${brand.email}`,
-  ];
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-decision-${order.id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email,
-      subject: approved ? `Tu pedido está aprobado · Paga ${clp(order.total_clp)}` : "Tu pedido no pudo ser aprobado · Posada del Hechicero",
-      text: lines.join("\n\n") }), cache: "no-store", signal: AbortSignal.timeout(10000),
+      ...orderEmail(approved ? "approved" : "declined", order, url ?? undefined) }), cache: "no-store", signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     console.error("[Resend] decisión rechazada", { orderId: order.id, status: response.status, codes: providerCodes(await response.json().catch(() => null)) });

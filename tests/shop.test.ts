@@ -6,11 +6,60 @@ import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems,
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
+import { orderEmail } from "../lib/order-email";
+import { brand } from "../lib/brand";
 
 const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
 const orderId = "df14cf62-4ddb-46ad-be76-b6a7d4bcb840";
 const item = { type: "product" as const, id, quantity: 2 };
 const base = { id: orderId, items: [item], expectedPrices: [5000], expectedNames: ["Juego"], expectedTotal: 10000, name: "Cliente prueba", email: "test@example.com", phone: "+56 9 9999 9999", registered: false, accepted: true, version: contractVersion };
+
+const emailOrder = {
+  id: orderId, customer_name: "Cliente <prueba>", customer_email: "test@example.com", customer_phone: "+56 9 9999 9999",
+  items: [{ ...item, name: "Juego & expansión", unitPrice: 5000, stock: 4 }], total_clp: 10000,
+  pickup_details: "Retiro en tienda", decision_note: "Sin stock <confirmado>", accepted_at: "2026-12-16T10:00:00Z",
+  paid_at: "2026-12-16T11:00:00Z", terms_version: contractVersion, terms_snapshot: "Condiciones originales\nTexto <legal> & detalles",
+};
+
+test("los seis correos de compra incluyen el diseño de marca, texto alternativo y estado correspondiente", () => {
+  const kinds = ["request", "approval_pending", "approved", "declined", "cancelled", "receipt"] as const;
+  const statuses = ["Pendiente de aprobación", "Enlace de pago pendiente", "Listo para pagar", "Pedido rechazado", "Pedido cancelado", "Pago confirmado"];
+  for (const [index, kind] of kinds.entries()) {
+    const { html, text, subject } = orderEmail(kind, emailOrder, "https://www.mercadopago.cl/checkout?x=1&y=2");
+    assert.ok(subject.length > 0);
+    assert.ok(html.includes(statuses[index]));
+    assert.ok(html.includes(`https://${brand.website}/images/logo.png`));
+    assert.ok(html.includes(`alt="${brand.name}"`));
+    for (const token of ["#0F0A24", "#E2B860", "Inter", "Archivo Black", emailOrder.id, "Cliente &lt;prueba&gt;"]) assert.ok(html.includes(token), `${kind}: ${token}`);
+    assert.ok(text.includes(emailOrder.id));
+    assert.ok(text.includes(emailOrder.customer_name));
+    assert.equal(html.includes("Pagar con Mercado Pago"), kind === "approved");
+    if (kind !== "approved") assert.ok(!html.includes("https://www.mercadopago.cl/checkout"));
+  }
+});
+
+test("el contenido dinámico de los correos se escapa y solo se permite un enlace de pago válido", () => {
+  const approved = orderEmail("approved", emailOrder, "https://www.mercadopago.cl/checkout?x=1&y=2");
+  assert.ok(approved.html.includes("Juego &amp; expansión"));
+  assert.ok(approved.html.includes('href="https://www.mercadopago.cl/checkout?x=1&amp;y=2"'));
+  assert.ok(approved.text.includes("https://www.mercadopago.cl/checkout?x=1&y=2"));
+  assert.ok(approved.html.includes("24 horas"));
+  for (const url of ["javascript:alert(1)", "https://mercadopago.cl.evil.example/checkout", "http://mercadopago.cl/"]) assert.throws(() => orderEmail("approved", emailOrder, url));
+  const cancelled = orderEmail("cancelled", emailOrder);
+  assert.ok(cancelled.html.includes("Sin stock &lt;confirmado&gt;"));
+  assert.ok(!cancelled.html.includes("Sin stock <confirmado>"));
+  assert.ok(!cancelled.html.includes("Juego &amp; expansión"));
+});
+
+test("el recibo HTML conserva datos de la compra y las condiciones originales aceptadas", () => {
+  const { html, text } = orderEmail("receipt", emailOrder);
+  for (const value of [brand.legalName, brand.rut, emailOrder.customer_email, emailOrder.customer_phone, emailOrder.accepted_at, emailOrder.paid_at, emailOrder.terms_version, brand.hours]) {
+    assert.ok(html.includes(value));
+    assert.ok(text.includes(value));
+  }
+  assert.ok(html.includes("Condiciones originales<br>Texto &lt;legal&gt; &amp; detalles"));
+  assert.ok(text.includes(emailOrder.terms_snapshot));
+});
 
 test("Checkout Pro Orders omite códigos opcionales de artículo demasiado largos y reconoce currency", () => {
   const line = {...item, name:"Juego", unitPrice:5000};
