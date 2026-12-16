@@ -2,8 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
-import { getRecentProductIds } from "@/lib/data/board-games";
-import { getPokemonSingles } from "@/lib/data/pokemon-singles";
+import { readRecentProductIds } from "@/lib/data/board-games";
+import { readPublicPokemonSingles } from "@/lib/data/pokemon-singles";
 import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
 import { queryDatabase } from "@/lib/db/server";
 import { parseCardFilters } from "@/lib/pokemon-singles";
@@ -20,17 +20,17 @@ async function readShowcaseProducts() {
       COALESCE(image_url, gallery_images->0->>'image_url') AS image_url
       FROM public.pdh_products WHERE status = 'published' AND category = ANY($1::text[])
       ORDER BY sort_order, name, id`, [showcaseCatalogs.map(key => productCatalogs[key].category)]),
-    getRecentProductIds(),
+    readRecentProductIds(),
   ]);
-  return groupShowcaseProducts(rows as unknown as ShowcaseRow[], recent);
+  return groupShowcaseProducts(rows as unknown as ShowcaseRow[], new Set(recent));
 }
 
-const cachedProducts = unstable_cache(readShowcaseProducts, publicCacheKey("showcase-products"), { tags: [publicCacheTags.products], revalidate: 60 });
+const cachedProducts = unstable_cache(readShowcaseProducts, publicCacheKey("showcase-products"), { tags: [publicCacheTags.products], revalidate: 300 });
 const cachedSingles = unstable_cache(async () => {
-  const result = await getPokemonSingles(parseCardFilters({ orden: "price-desc", stock: "1" }));
+  const result = await readPublicPokemonSingles(parseCardFilters({ orden: "price-desc", stock: "1" }));
   if (result.error) throw new Error("Singles no disponibles.");
   return result.cards;
-}, publicCacheKey("showcase-singles"), { tags: [publicCacheTags.singles], revalidate: 60 });
+}, publicCacheKey("showcase-singles"), { tags: [publicCacheTags.singles], revalidate: 300 });
 
 /** Public, read-only snapshot for the storefront blocks of the home page. */
 export const getStoreShowcase = cache(async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 import { after } from "next/server";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import type { PoolClient } from "pg";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import type { InstagramPost } from "@/lib/instagram-posts";
@@ -131,7 +132,7 @@ export async function replaceInstagramToken(token: string): Promise<InstagramErr
 export async function getInstagramPosts(): Promise<InstagramPost[]> {
   try {
     const feed = await readFeed();
-    if (!instagramSyncDue(feed.last_attempt_at)) return feed.posts;
+    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD || !instagramSyncDue(feed.last_attempt_at)) return feed.posts;
     if (feed.posts.length) {
       // Serve the last successful snapshot immediately. A single background
       // worker refreshes it at most once every 15 minutes across instances.

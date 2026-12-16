@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { getAdminUser, hasConfiguredAdminEmails } from "@/lib/auth/admin";
 import { loginWithGoogleAction } from "@/app/admin/login/actions";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = { title: "Acceso de administración" };
 
 const errors: Record<string, string> = {

@@ -5,7 +5,7 @@ export const metadata = {
   description: "Cartas Pokémon en Valdivia: sobres, cajas y mazos de Pokémon TCG. Retiro en tienda y envíos a todo Chile. Posada del Hechicero.",
   alternates: { canonical: "/pokemon" },
 };
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default function PokemonCatalogPage() {
   return <ProductCatalogPage catalog="pokemon" />;

@@ -20,7 +20,7 @@ const arrowClass = "grid size-10 place-items-center rounded-full border border-i
 export function ShelfCard({ item, sizes }: { item: ShelfItem; sizes: string }) {
   return (
     <article className="pdh-panel group relative flex h-full flex-col overflow-hidden text-foreground transition hover:-translate-y-1 hover:border-input motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-    <Link href={item.href} className="flex h-full flex-col text-foreground">
+    <Link href={item.href} prefetch={false} className="flex h-full flex-col text-foreground">
       <div className="relative aspect-square bg-secondary">
         {item.image ? (
           <Image src={item.image} alt={item.name} fill sizes={sizes}

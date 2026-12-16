@@ -85,6 +85,12 @@ export function parseCardFilters(params: CardSearchParams) {
 
 export type CardFilters = ReturnType<typeof parseCardFilters>;
 
+// Cache common first pages and stock/sort variants, not arbitrary search strings
+// or combinations of language and condition that could multiply cache entries.
+export function cacheableCardFilters(filters: CardFilters) {
+  return !filters.query && !filters.language && !filters.condition && filters.page <= 5;
+}
+
 export function cardCatalogHref(path: string, filters: CardFilters, page = filters.page, id?: string) {
   const params = new URLSearchParams();
   if (filters.query) params.set("q", filters.query);

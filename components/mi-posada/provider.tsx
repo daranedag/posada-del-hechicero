@@ -4,8 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { usePathname } from "next/navigation";
 import { addConsultItem, createConsultCartStorage, sameConsultItem, type ConsultItem } from "@/lib/consult-cart";
 import { itemKey, itemReferenceSchema, type CustomerAccount, type CustomerMutation, type ItemReference } from "@/lib/mi-posada";
+import { shouldRefreshAccount, type AccountRefreshTrigger } from "@/lib/mi-posada-refresh";
 
 const storageKey = "pdh-consulta";
+const sessionSignalKey = "pdh-session-changed";
+function notifySessionChange() {
+  // Only a signal, never persist identity, session tokens or account data.
+  try { window.localStorage.setItem(sessionSignalKey, crypto.randomUUID()); } catch { /* storage may be disabled */ }
+}
 const listeners = new Set<() => void>();
 const emptyItems: ConsultItem[] = [];
 const guestStorage = createConsultCartStorage(
@@ -76,6 +82,7 @@ export function MiPosadaProvider({ children }: { children: ReactNode }) {
   const guestItems = useSyncExternalStore(subscribe, guestStorage.read, () => emptyItems);
   const currentAccount = useRef<CustomerAccount | null>(null);
   const locked = useRef(false);
+  const lastAttempt = useRef<number | null>(null);
   const mergedUser = useRef<string | null>(null);
   const pathname = usePathname();
 
@@ -99,12 +106,15 @@ export function MiPosadaProvider({ children }: { children: ReactNode }) {
     if (guestStorage.read().length) setNotice("Algunas consultas de este dispositivo no pudieron importarse. Se conservaron en el navegador.");
   }, [apply]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (broadcast = true) => {
     if (locked.current) return;
     locked.current = true;
+    lastAttempt.current = Date.now();
     if (currentAccount.current) setBusy(true);
     try {
       const reply = await requestAccount();
+      const changed = currentAccount.current?.userId !== reply.account?.userId;
+      if (changed && broadcast) notifySessionChange();
       if (reply.account) {
         const newUser = mergedUser.current !== reply.account.userId;
         apply(reply.account);
@@ -130,38 +140,57 @@ export function MiPosadaProvider({ children }: { children: ReactNode }) {
     } finally { locked.current = false; setBusy(false); }
   }, [apply, importGuest]);
 
+  const refreshAutomatically = useCallback((trigger: AccountRefreshTrigger) => {
+    if (shouldRefreshAccount(trigger, lastAttempt.current, !!currentAccount.current, Date.now())) void refresh();
+  }, [refresh]);
+
   useEffect(() => {
-    const initial = window.setTimeout(() => void refresh(), 0);
-    const onFocus = () => { if (document.visibilityState === "visible") void refresh(); };
+    const initial = window.setTimeout(() => refreshAutomatically("mount"), 0);
+    const onFocus = () => { if (document.visibilityState === "visible") refreshAutomatically("focus"); };
+    let sessionRetry: number | undefined;
+    const verifyChangedSession = () => {
+      if (locked.current) sessionRetry = window.setTimeout(verifyChangedSession, 500);
+      else void refresh(false);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== sessionSignalKey) return;
+      window.clearTimeout(sessionRetry);
+      verifyChangedSession();
+    };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onFocus);
     // Refresh active accounts across devices without polling for anonymous visitors.
     const timer = window.setInterval(() => {
-      if (currentAccount.current && document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") refreshAutomatically("poll");
     }, 60_000);
     return () => {
       window.clearTimeout(initial);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("storage", onStorage);
+      window.clearTimeout(sessionRetry);
       document.removeEventListener("visibilitychange", onFocus);
       window.clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, refreshAutomatically]);
 
   useEffect(() => {
     if (pathname !== "/admin/login" && pathname !== "/mi-posada/ingresar" && pathname !== "/mi-posada") return;
-    const timer = window.setTimeout(() => void refresh(), 0);
+    const timer = window.setTimeout(() => refreshAutomatically("navigation"), 0);
     return () => window.clearTimeout(timer);
-  }, [pathname, refresh]);
+  }, [pathname, refreshAutomatically]);
 
   const mutate = useCallback(async (mutation: Mutation) => {
     const userId = currentAccount.current?.userId;
     if (!userId || locked.current) return false;
     locked.current = true;
+    lastAttempt.current = Date.now();
     setBusy(true);
     setNotice("");
     try {
       const reply = await requestAccount({ ...mutation, userId } as CustomerMutation);
       apply(reply.account);
+      if (mutation.action === "logout") notifySessionChange();
       return true;
     } catch (error) {
       if (error instanceof AccountRequestError && (error.status === 401 || error.status === 403)) apply(null);

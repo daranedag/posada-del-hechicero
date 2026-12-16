@@ -5,7 +5,7 @@ export const metadata = {
   description: "Cartas Magic en Valdivia: sobres, mazos Commander y productos de Magic: The Gathering. Tienda WPN con torneos semanales y envíos a todo Chile.",
   alternates: { canonical: "/magic" },
 };
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default function MagicCatalogPage() {
   return <ProductCatalogPage catalog="magic" />;

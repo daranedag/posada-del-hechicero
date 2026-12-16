@@ -4,6 +4,8 @@ import { DeckSubmissionForm } from "@/components/deck-submission-form";
 import { formatChileDate, isFutureDate } from "@/lib/dates";
 import { getTournamentByCode } from "@/lib/data/catalog";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const tournament = await getTournamentByCode(code);

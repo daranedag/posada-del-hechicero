@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
-import { productCatalogKeys } from "@/lib/board-games";
-import { getBoardGames } from "@/lib/data/board-games";
+import { getSitemapProducts } from "@/lib/data/sitemap";
 import { productHref } from "@/lib/store-showcase";
 
 const siteUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://www.posadadelhechicero.cl").replace(/\/$/, "");
@@ -23,7 +22,7 @@ const routes: { path: string; changeFrequency: MetadataRoute.Sitemap[number]["ch
   { path: "/politica-de-privacidad", changeFrequency: "yearly", priority: 0.3 },
 ];
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
@@ -34,12 +33,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority,
   }));
   // Product pages are best effort: the static routes are still served if the catalog is unavailable.
-  const catalogs = await Promise.all(productCatalogKeys.map(catalog => getBoardGames(catalog).catch(() => ({ games: [] }))));
-  const products: MetadataRoute.Sitemap = catalogs.flatMap(({ games }) => games.map(game => ({
+  const catalog = await getSitemapProducts().catch(() => []);
+  const products: MetadataRoute.Sitemap = catalog.map(game => ({
     url: `${siteUrl}${productHref(game)}`,
     lastModified,
     changeFrequency: "weekly" as const,
     priority: 0.6,
-  })));
+  }));
   return [...pages, ...products];
 }
