@@ -11,6 +11,18 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT: imageKitUrl?.href ?? "",
   },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/inicio-calendario", has: [{ type: "query" as const, key: "mes" }] },
+        ...["q", "idioma", "estado", "orden", "stock", "pagina"].map(key => ({
+          source: "/singles/pokemon", destination: "/singles/pokemon/filtrados", has: [{ type: "query" as const, key }],
+        })),
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     return [
       { source: "/eventos", destination: "/#calendario", permanent: true },

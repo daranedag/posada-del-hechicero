@@ -50,7 +50,7 @@ async function readCalendarMonth(month: string, admin = false) {
 // Cache public dates, never the administrator's view or the real-time status of an occurrence.
 const cachedPublicCalendarMonth = cache(unstable_cache(
   (month: string) => readCalendarMonth(month), publicCacheKey("calendar-month"),
-  { tags: [publicCacheTags.calendar], revalidate: 60 },
+  { tags: [publicCacheTags.calendar], revalidate: 300 },
 ));
 
 export async function getCalendarMonth(month: string, admin = false) {

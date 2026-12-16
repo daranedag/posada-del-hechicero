@@ -25,12 +25,12 @@ async function readShowcaseProducts() {
   return groupShowcaseProducts(rows as unknown as ShowcaseRow[], recent);
 }
 
-const cachedProducts = unstable_cache(readShowcaseProducts, publicCacheKey("showcase-products"), { tags: [publicCacheTags.products], revalidate: 60 });
+const cachedProducts = unstable_cache(readShowcaseProducts, publicCacheKey("showcase-products"), { tags: [publicCacheTags.products], revalidate: 300 });
 const cachedSingles = unstable_cache(async () => {
   const result = await getPokemonSingles(parseCardFilters({ orden: "price-desc", stock: "1" }));
   if (result.error) throw new Error("Singles no disponibles.");
   return result.cards;
-}, publicCacheKey("showcase-singles"), { tags: [publicCacheTags.singles], revalidate: 60 });
+}, publicCacheKey("showcase-singles"), { tags: [publicCacheTags.singles], revalidate: 300 });
 
 /** Public, read-only snapshot for the storefront blocks of the home page. */
 export const getStoreShowcase = cache(async () => {

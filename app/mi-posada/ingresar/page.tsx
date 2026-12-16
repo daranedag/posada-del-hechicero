@@ -3,6 +3,8 @@ import { Heart, ClipboardList, Sparkles } from "lucide-react";
 import { loginCustomerAction } from "./actions";
 import { safeCustomerReturn } from "@/lib/mi-posada";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = { title: "Ingresar a Mi Posada", robots: { index: false, follow: false } };
 
 const errors: Record<string, string> = {

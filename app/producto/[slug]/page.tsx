@@ -11,12 +11,17 @@ import { JsonLd } from "@/components/json-ld";
 import { ProductShelf } from "@/components/product-shelf";
 import { boardGameAvailabilityLabels, productCatalogs, stockAvailability } from "@/lib/board-games";
 import { brand } from "@/lib/brand";
-import { getBoardGames, getPublicProduct } from "@/lib/data/board-games";
+import { getRelatedProducts, getPublicProduct } from "@/lib/data/board-games";
 import { catalogForProduct, formatClp, productHref, productIdFromParam, productShelfItems } from "@/lib/store-showcase";
 import { productJsonLd } from "@/lib/structured-data";
 import { productMetaDescription, productMetaTitle } from "@/lib/seo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export function generateStaticParams() {
+  return [];
+}
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -64,8 +69,8 @@ export default async function ProductPage({ params }: Props) {
   const price = formatClp(product.price_clp);
   const isBoardGame = catalog === "juegos-de-mesa";
   const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
-  const { games } = await getBoardGames(catalog);
-  const related = productShelfItems({ [catalog]: games.filter(game => game.id !== product.id) }, 10);
+  const games = await getRelatedProducts(catalog, product.id);
+  const related = productShelfItems({ [catalog]: games }, 10);
 
   return (
     <>

@@ -17,6 +17,18 @@ import { productHref } from "@/lib/store-showcase";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
+
+function invalidatePublicProducts() {
+  updateTag(publicCacheTags.products);
+  revalidatePath("/");
+  // A new upload can change the recent-product badge in every catalog and shelf.
+  for (const key of productCatalogKeys) revalidatePath(productCatalogs[key].href);
+  revalidatePath("/producto/[slug]", "page");
+  revalidatePath("/preventas");
+  revalidatePath("/preventas/magic");
+  revalidatePath("/preventas/pokemon");
+  revalidatePath("/sitemap.xml");
+}
 const deleteSchema = z.object({
   catalog: catalogSchema,
   id: z.string().uuid(),
@@ -102,10 +114,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   if (saved.error) return { message: `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
 
-  updateTag(publicCacheTags.products);
-  revalidatePath("/");
-  revalidatePath(productCatalogs[source].href);
-  revalidatePath(productCatalogs[key].href);
+  invalidatePublicProducts();
   revalidatePath(adminCatalogPath);
   const changed = [productHref({ id: String(saved.data.id), name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
   after(() => submitToIndexNow(changed));
@@ -125,9 +134,7 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   if (error) return { message: `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
   if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
 
-  updateTag(publicCacheTags.products);
-  revalidatePath("/");
-  revalidatePath(productCatalogs[catalog].href);
+  invalidatePublicProducts();
   revalidatePath(adminCatalogPath);
   after(() => submitToIndexNow([productCatalogs[catalog].href]));
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
@@ -154,10 +161,8 @@ export async function importCatalogAction(_previous: BoardGameFormState, form: F
   });
   const { error } = await adminDb.from("pdh_products").insert(entries);
   if (error) return { message: "No se importó ningún producto. Revisa los datos e inténtalo de nuevo." };
-  updateTag(publicCacheTags.products);
-  revalidatePath("/");
+  invalidatePublicProducts();
   const importedCatalogs = [...new Set(preview.products.map(product => product.catalog))];
-  for (const key of importedCatalogs) revalidatePath(productCatalogs[key].href);
   revalidatePath(adminCatalogPath);
   after(() => submitToIndexNow(importedCatalogs.map(key => productCatalogs[key].href)));
   redirect(`${adminCatalogHref(catalog.data)}&estado=importado&cantidad=${entries.length}`);

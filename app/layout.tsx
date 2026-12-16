@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { connection } from "next/server";
 import "./globals.css";
 import "./site-templates.css";
 import { SiteFooter } from "@/components/site-footer";
@@ -35,7 +34,6 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  await connection();
   const { activeTemplate, footerDescription } = await getSiteAppearance();
   return (
     <html lang="es" className="dark" data-theme="oscuro" data-site-template={activeTemplate} suppressHydrationWarning>

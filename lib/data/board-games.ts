@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { queryDatabase } from "@/lib/db/server";
-import { recentBatch, RECENT_SINCE } from "@/lib/store-showcase";
+import { recentBatch, RECENT_SINCE, type ShowcaseProduct } from "@/lib/store-showcase";
 import { productCatalogs, type AdminBoardGame, type BoardGame, type BoardGameImage, type ProductCatalogKey } from "@/lib/board-games";
 import { adminDb } from "@/lib/db/admin";
 import { publicDb } from "@/lib/db/public";
@@ -68,6 +68,32 @@ export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) 
 }
 
 export type PublicProduct = BoardGame & { category: string; game_system: string | null };
+
+/** Only the ten public shelf cards, ordered exactly like productShelfItems. */
+export async function getRelatedProducts(catalog: ProductCatalogKey, excludedId: string): Promise<ShowcaseProduct[]> {
+  const { category, gameSystem } = productCatalogs[catalog];
+  const recent = await getRecentProductIds();
+  const { rows } = await queryDatabase("public", `
+    SELECT id, name, price_clp, stock, availability,
+      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image_url
+    FROM public.pdh_products
+    WHERE status = 'published' AND category = $1
+      AND ($2::text IS NULL OR game_system = $2)
+      AND id <> $3::uuid
+      AND COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') IS NOT NULL
+    ORDER BY (id = ANY($4::uuid[])) DESC,
+      CASE WHEN availability = 'preventa' THEN 0
+           WHEN availability IN ('disponible', 'agotado') AND stock IS NOT NULL THEN CASE WHEN stock = 0 THEN 4 ELSE 1 END
+           WHEN availability = 'disponible' THEN 1
+           WHEN availability = 'por_encargo' THEN 2
+           WHEN availability = 'consultar' THEN 3 ELSE 4 END,
+      sort_order, name, id
+    LIMIT 10`, [category, gameSystem, excludedId, [...recent]]);
+  return rows.map(row => {
+    const { image_url, ...product } = row as unknown as Omit<ShowcaseProduct, "images" | "recent"> & { image_url: string };
+    return { ...product, images: [image_url], recent: recent.has(product.id) };
+  });
+}
 
 /** One published product for its public page; null when missing or unpublished. */
 export async function getPublicProduct(id: string): Promise<PublicProduct | null> {

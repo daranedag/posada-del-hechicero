@@ -1,5 +1,7 @@
 import { MiPosadaDashboard, type MiPosadaPanelId } from "@/components/mi-posada/dashboard";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = { title: "Mi Posada", robots: { index: false, follow: false } };
 
 export default async function MiPosadaPage({searchParams}:{searchParams:Promise<{seccion?:string}>}) {
