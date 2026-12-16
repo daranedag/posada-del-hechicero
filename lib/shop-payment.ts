@@ -21,6 +21,37 @@ export function paymentItems(items: { name: string; quantity: number; unitPrice:
   return items.map(line => ({ title: line.name.slice(0, 120), quantity: line.quantity, unit_price: String(line.unitPrice) }));
 }
 export type RemoteOrder = z.infer<typeof mpResponse>;
+
+// The first create attempt is persisted before POST; subsequent attempts are
+// limited to the 24-hour approval window. Include a margin for clock skew.
+export function orderSearchPath(reference: string, attemptedAt: string, now = Date.now()) {
+  const attempted = Date.parse(attemptedAt);
+  if (!Number.isFinite(attempted) || attempted > now) return null;
+  const day = 24 * 60 * 60 * 1000;
+  const params = new URLSearchParams({ external_reference: reference,
+    begin_date: new Date(attempted - day).toISOString(),
+    end_date: new Date(Math.min(now, attempted + 2 * day)).toISOString(), page_size: "20" });
+  return `/v1/orders?${params}`;
+}
+
+const searchResponse = z.object({
+  data: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), external_reference: z.string() })),
+  paging: z.object({ total: z.number().int().nonnegative().optional(), total_count: z.number().int().nonnegative().optional(),
+    has_more: z.boolean().optional() }).optional(),
+});
+
+/** Never select a candidate when the result is ambiguous or the filter was ignored. */
+export function selectOrderSearchResult(payload: unknown, reference: string):
+  { kind: "found"; id: string } | { kind: "none" | "ambiguous" | "invalid" } {
+  const parsed = searchResponse.safeParse(payload);
+  if (!parsed.success) return { kind: "invalid" };
+  const { data, paging } = parsed.data;
+  if (data.some(row => row.external_reference !== reference)) return { kind: "invalid" };
+  if (data.length > 1 || (paging?.total ?? 0) > 1 || (paging?.total_count ?? 0) > 1 || paging?.has_more) return { kind: "ambiguous" };
+  if ([paging?.total, paging?.total_count].some(total => total !== undefined && total !== data.length)) return { kind: "invalid" };
+  return data.length === 1 ? { kind: "found", id: data[0].id } : { kind: "none" };
+}
+
 type LocalOrder = {
   id: string; mp_order_id: string | null; mp_version: string; total_clp: number;
   status: string; stock_reserved: boolean; approved_at: string | null; paid_at?: string | null; mp_status?: string | null;

@@ -5,13 +5,13 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { approveOrder, declineOrder, fulfillOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
-import { cancelApprovedOrder, recoverPayment, refreshOrderPayment, restockVerifiedRefund, sendDecision, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
+import { cancelApprovedOrder, recoverPayment, refreshOrderPayment, restockVerifiedRefund, searchExistingPayment, sendDecision, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
 import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function manageOrder(form: FormData) {
   const admin = await requireAdmin();
-  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","recover","restock-refund"]), note: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
+  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","recover","search-payment","restock-refund"]), note: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
     .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "", remoteId: form.get("remoteId") ?? "" });
   if (!parsed.success) redirect("/admin/pedidos?estado=invalido");
   const { id, action, note, remoteId } = parsed.data;
@@ -28,12 +28,19 @@ export async function manageOrder(form: FormData) {
     } else if (action === "cancel") {
       if (!note || form.get("confirm") !== "on") throw new ShopError("Confirma la cancelación e indica el motivo.");
       await cancelApprovedOrder(id,note);
-    } else if (action === "refresh" || action === "recover" || action === "restock-refund") {
+    } else if (action === "refresh" || action === "recover" || action === "search-payment" || action === "restock-refund") {
       const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
       if (!order) throw new ShopError("Pedido no encontrado.");
       if (action === "recover") {
         if (!remoteId) throw new ShopError("Indica el ID de la orden de Mercado Pago.");
         await recoverPayment(order,remoteId);
+      } else if (action === "search-payment") {
+        const recovered = await searchExistingPayment(order);
+        result = recovered.status === "cancelled" && !recovered.stock_reserved
+          ? "Orden encontrada: Mercado Pago confirma la cancelación sin cobro. Se liberó la reserva."
+          : recovered.cancellation_requested_at && recovered.stock_reserved && !recovered.paid_at
+            ? "Orden encontrada y asociada. Si aún deseas cancelar, pulsa Reintentar cancelación segura."
+            : "Orden encontrada y asociada. Revisa su estado actualizado en el pedido.";
       } else if (action === "restock-refund") {
         if (form.get("inventory") !== "on") throw new ShopError("Confirma que tienes físicamente todos los productos.");
         await restockVerifiedRefund(order);

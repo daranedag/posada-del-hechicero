@@ -1,5 +1,5 @@
 import "server-only";
-import { checkoutUrl, classifyRemote, mpResponse, paymentItems, type RemoteOrder } from "@/lib/shop-payment";
+import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, type RemoteOrder } from "@/lib/shop-payment";
 export { verifySignature } from "@/lib/shop-payment";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
@@ -12,7 +12,7 @@ export function shopEnabled() {
     && process.env.CRON_SECRET && /^https:\/\//.test(process.env.NEXT_PUBLIC_APP_URL ?? ""));
 }
 
-async function mpRequest(path: string, body?: unknown, idempotencyKey?: string) {
+async function mpJson(path: string, body?: unknown, idempotencyKey?: string) {
   if (!process.env.MERCADO_PAGO_ACCESS_TOKEN) throw new ShopError("Mercado Pago todavía no está configurado.", 503);
   const response = await fetch(`https://api.mercadopago.com${path}`, {
     method: body ? "POST" : "GET",
@@ -31,7 +31,11 @@ async function mpRequest(path: string, body?: unknown, idempotencyKey?: string) 
     const hint = response.status === 401 || response.status === 403 ? " Revisa las credenciales y permisos de Checkout Pro." : response.status === 400 ? " Revisa los parámetros de la orden." : " Revisa el pedido antes de reintentar.";
     throw new ShopError(`Mercado Pago respondió HTTP ${response.status}${codes.length ? ` (${codes.join(", ")})` : ""}.${hint}`, 503);
   }
-  const parsed = mpResponse.safeParse(await response.json().catch(() => null));
+  return response.json().catch(() => null) as Promise<unknown>;
+}
+
+async function mpRequest(path: string, body?: unknown, idempotencyKey?: string) {
+  const parsed = mpResponse.safeParse(await mpJson(path, body, idempotencyKey));
   if (!parsed.success) {
     console.error("[Mercado Pago] respuesta inesperada", { path, fields: parsed.error.issues.map(issue => issue.path.join(".")) });
     throw new ShopError("Mercado Pago devolvió una respuesta inesperada. Verifica la orden antes de reintentar.", 503);
@@ -133,16 +137,33 @@ async function readOrder(id: string) {
 }
 
 /** Recover an uncertain creation without ever creating a new payment. */
-export async function recoverPayment(order: ShopOrder, remoteId: string) {
+function assertRecoverable(order: ShopOrder) {
   if (!order.stock_reserved || order.fulfilled_at || !order.payment_create_started_at || order.paid_at || order.mp_order_id || !["creating","review","awaiting_payment","pending"].includes(order.status))
     throw new ShopError("Este pedido no tiene una creación pendiente de recuperar.");
+}
+
+export async function recoverPayment(order: ShopOrder, remoteId: string, requireCurrency = false) {
+  assertRecoverable(order);
   const remote = await readOrder(remoteId);
-  if (remote.external_reference !== order.id || remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP"))
+  if (remote.external_reference !== order.id || remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP") || (requireCurrency && remote.currency_id !== "CLP"))
     throw new ShopError("La orden de Mercado Pago no corresponde al pedido y monto confirmados.");
   const saved = await applyRemote(remote);
   if (saved?.mp_order_id !== remoteId) throw new ShopError("El pedido cambió durante la recuperación. Actualiza el panel.");
   if (saved.status === "awaiting_payment") await sendDecision(saved);
   return saved;
+}
+
+/** Search by the original reference, then read the unique candidate by ID.
+ * A missing search result is NOT evidence that no payment exists. */
+export async function searchExistingPayment(order: ShopOrder) {
+  assertRecoverable(order);
+  const path = orderSearchPath(order.id, order.payment_create_started_at!);
+  if (!path) throw new ShopError("No se pudo determinar la fecha del intento de pago. Usa el ID manual o contacta a Mercado Pago.");
+  const result = selectOrderSearchResult(await mpJson(path), order.id);
+  if (result.kind === "none") throw new ShopError("No encontramos una orden en Mercado Pago para este pedido. La búsqueda no confirma que no exista un pago: el stock sigue reservado. Reintenta más tarde o contacta a Mercado Pago.");
+  if (result.kind === "ambiguous") throw new ShopError("Mercado Pago devolvió varias órdenes para esta referencia. No se asociará ninguna automáticamente. El stock sigue reservado; revisa las órdenes con Mercado Pago.");
+  if (result.kind !== "found") throw new ShopError("Mercado Pago devolvió una búsqueda inesperada. El stock sigue reservado. Reintenta o verifica el ID manualmente.", 503);
+  return recoverPayment(order, result.id, true);
 }
 
 /** No release on a timeout, failed request or unverified payment response. */

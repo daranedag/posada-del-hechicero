@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHmac } from "node:crypto";
 import { canBuy, cartSchema, checkoutSchema, contractVersion, parseCart, quoteMatches } from "../lib/shop";
-import { checkoutUrl, classifyRemote, mpResponse, paymentItems, verifySignature } from "../lib/shop-payment";
+import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, verifySignature } from "../lib/shop-payment";
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
@@ -18,6 +18,33 @@ test("Checkout Pro Orders omite códigos opcionales de artículo demasiado largo
   const remote = {id:"ORDTSTABC", external_reference:orderId, status:"processed", total_amount:"10000", currency:"CLP"};
   assert.equal(mpResponse.parse(remote).currency_id,"CLP");
   assert.equal(mpResponse.parse({...remote,currency_id:"USD"}).currency_id,"invalid");
+});
+
+test("la búsqueda de órdenes usa la referencia y el intervalo del intento original, incluso para pedidos antiguos", () => {
+  const now = Date.parse("2026-12-16T18:00:00Z");
+  const attempt = "2026-10-01T10:00:00Z";
+  const path = orderSearchPath(orderId, attempt, now)!;
+  const url = new URL(path,"https://api.mercadopago.com");
+  assert.equal(url.pathname,"/v1/orders");
+  assert.equal(url.searchParams.get("external_reference"),orderId);
+  assert.equal(url.searchParams.get("begin_date"),"2026-09-30T10:00:00.000Z");
+  assert.equal(url.searchParams.get("end_date"),"2026-10-03T10:00:00.000Z");
+  assert.equal(new URL(orderSearchPath(orderId,"2026-12-16T17:59:00Z",now)!,url).searchParams.get("end_date"),new Date(now).toISOString());
+  assert.equal(orderSearchPath(orderId,"invalid",now),null);
+  assert.equal(orderSearchPath(orderId,"2026-12-17T00:00:00Z",now),null);
+});
+
+test("solo una orden inequívoca puede recuperarse; ausencia, duplicados y respuestas inválidas no eligen ID", () => {
+  const row = {id:"ORDTSTABC",external_reference:orderId};
+  assert.deepEqual(selectOrderSearchResult({data:[row],paging:{total:1}},orderId),{kind:"found",id:row.id});
+  assert.deepEqual(selectOrderSearchResult({data:[],paging:{total:0}},orderId),{kind:"none"});
+  assert.deepEqual(selectOrderSearchResult({data:[row,{...row,id:"ORDOTHER"}]},orderId),{kind:"ambiguous"});
+  assert.deepEqual(selectOrderSearchResult({data:[row],paging:{total_count:2}},orderId),{kind:"ambiguous"});
+  assert.deepEqual(selectOrderSearchResult({data:[row],paging:{has_more:true}},orderId),{kind:"ambiguous"});
+  assert.deepEqual(selectOrderSearchResult({data:[],paging:{total:1}},orderId),{kind:"invalid"});
+  assert.deepEqual(selectOrderSearchResult({data:[{...row,external_reference:id}]},orderId),{kind:"invalid"});
+  assert.deepEqual(selectOrderSearchResult({data:[{...row,id:"/invalid"}]},orderId),{kind:"invalid"});
+  assert.deepEqual(selectOrderSearchResult({error:"unknown"},orderId),{kind:"invalid"});
 });
 
 test("solo permite comprar productos publicados con stock conocido y precio positivo", () => {

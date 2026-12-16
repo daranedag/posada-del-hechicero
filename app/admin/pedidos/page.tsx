@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Mail, Phone } from "lucide-react";
+import { Mail, Phone, Search } from "lucide-react";
 import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { queryDatabase } from "@/lib/db/server";
@@ -91,13 +91,19 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
               <label className="flex gap-2 text-sm"><input name="confirm" type="checkbox" required /> Confirmo que deseo cancelar el pedido.</label>
               <button className="pdh-button-secondary border-destructive/40 text-destructive">{order.cancellation_requested_at ? "Reintentar cancelación" : "Solicitar cancelación segura"}</button>
             </form>
-            {order.payment_create_started_at && !order.mp_order_id && <form action={manageOrder} className="grid content-start gap-3 rounded-lg border border-input p-3">
-              <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="recover" />
+            {order.payment_create_started_at && !order.mp_order_id && <div className="grid content-start gap-3 rounded-lg border border-input p-3">
               <p className="text-sm font-semibold">Recuperar orden existente</p>
-              <p className="text-xs text-muted-foreground">Busca en Mercado Pago la orden con la referencia completa de este pedido. El servidor verificará su ID, referencia y monto, sin crear otro cobro.</p>
-              <label className="pdh-label">ID de la orden Mercado Pago<input name="remoteId" required pattern="[A-Za-z0-9_\-]{1,100}" maxLength={100} className="pdh-input mt-1" /></label>
-              <button className="pdh-button-secondary">Recuperar y verificar</button>
-            </form>}
+              <p className="text-xs text-muted-foreground">Busca por la referencia del pedido, verifica el monto y el estado, sin crear otro cobro. Si no hay una coincidencia segura, las unidades seguirán reservadas.</p>
+              <form action={manageOrder} className="grid">
+                <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="search-payment" />
+                <button className="pdh-button-primary"><Search className="size-4" aria-hidden="true" /> Buscar orden en Mercado Pago</button>
+              </form>
+              <form action={manageOrder} className="grid gap-3 border-t border-border pt-3">
+                <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="recover" />
+                <label className="pdh-label">Si ya conoces el ID de Mercado Pago<input name="remoteId" required pattern="[A-Za-z0-9_\-]{1,100}" maxLength={100} className="pdh-input mt-1" /></label>
+                <button className="pdh-button-secondary">Recuperar y verificar manualmente</button>
+              </form>
+            </div>}
           </div>}
           {order.status === "refunded" && order.stock_reserved && !order.fulfilled_at && <form action={manageOrder} className="grid w-full gap-3 rounded-lg border border-input p-3">
             <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="restock-refund" />

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
 import { approveOrder, declineOrder, findOrder, fulfillOrder, quoteCart, requestOrder } from "../lib/data/shop";
-import { applyRemote, cancelApprovedOrder, recoverPayment, restockVerifiedRefund, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
+import { applyRemote, cancelApprovedOrder, restockVerifiedRefund, searchExistingPayment, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
 import type { RemoteOrder } from "../lib/shop-payment";
 import { checkoutSchema, contractVersion, type CartItem } from "../lib/shop";
 
@@ -25,6 +25,7 @@ const payload = async (id:string, registered=false, items=refs) => {
 const originalFetch = globalThis.fetch;
 let mpCalls = 0;
 let lostCreateResponse = false;
+let searchMode: "normal" | "empty" | "duplicate" = "normal";
 const remoteOrders = new Map<string,RemoteOrder>();
 const emails: {subject:string;text:string}[] = [];
 process.env.MERCADO_PAGO_ACCESS_TOKEN = "mock-token";
@@ -33,6 +34,14 @@ process.env.PDH_ORDER_FROM_EMAIL = "Posada <ventas@example.invalid>";
 process.env.NEXT_PUBLIC_APP_URL = "https://example.invalid";
 globalThis.fetch = async (input, init) => {
   const url = String(input);
+  if (url.startsWith("https://api.mercadopago.com/v1/orders?")) {
+    assert.equal(init?.method,"GET");
+    const params = new URL(url).searchParams;
+    assert.ok(params.get("begin_date") && params.get("end_date"));
+    const matches = [...remoteOrders.values()].filter(remote => remote.external_reference === params.get("external_reference"));
+    const data = searchMode === "empty" ? [] : searchMode === "duplicate" ? [...matches,...matches.map(row=>({...row,id:row.id+"DUP"}))] : matches;
+    return Response.json({data,paging:{total:data.length}});
+  }
   if (url === "https://api.mercadopago.com/v1/orders") {
     mpCalls++;
     const body = JSON.parse(String(init?.body));
@@ -144,8 +153,17 @@ async function main() {
     assert.equal(reviewing.status,"review"); assert.ok(reviewing.payment_create_started_at); assert.ok(reviewing.cancellation_requested_at);
     assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
     const remoteId = "ORDTST"+uncertain.id.replace(/-/g,"");
-    const recovered = await recoverPayment(reviewing,remoteId);
+    const callsBeforeSearch = mpCalls;
+    searchMode = "empty";
+    await assert.rejects(searchExistingPayment(reviewing),/No encontramos/);
+    searchMode = "duplicate";
+    await assert.rejects(searchExistingPayment(reviewing),/varias órdenes/);
+    assert.equal((await findOrder(uncertain.id,guest))?.mp_order_id,null);
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    searchMode = "normal";
+    const recovered = await searchExistingPayment(reviewing);
     assert.equal(recovered.mp_order_id,remoteId);
+    assert.equal(mpCalls,callsBeforeSearch);
     const sent = emails.length;
     await sendDecision(recovered); assert.equal(emails.length,sent); // no payment link after cancellation requested
     await cancelApprovedOrder(recovered.id,"Cancelar orden recuperada.");
