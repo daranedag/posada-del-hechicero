@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { connection } from "next/server";
 import "./globals.css";
 import "./site-templates.css";
 import { SiteFooter } from "@/components/site-footer";
@@ -13,6 +12,7 @@ import { ThemeInitializer } from "@/components/theme-initializer";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { MiPosadaProvider } from "@/components/mi-posada/provider";
 import { MetricoolTracker } from "@/components/metricool-tracker";
+import { isMetricoolEnabled } from "@/lib/metricool";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -34,7 +34,6 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  await connection();
   const { activeTemplate, footerDescription } = await getSiteAppearance();
   return (
     <html lang="es" className="dark" data-theme="oscuro" data-site-template={activeTemplate} suppressHydrationWarning>
@@ -48,7 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteFooter description={footerDescription} />
         <FloatingContact />
         <JsonLd data={storeJsonLd()} />
-        <MetricoolTracker />
+        {isMetricoolEnabled(process.env.VERCEL_ENV) && <MetricoolTracker />}
       </body>
     </html>
   );

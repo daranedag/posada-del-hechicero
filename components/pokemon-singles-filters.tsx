@@ -31,9 +31,9 @@ export function PokemonSinglesPagination({ path, filters, hasMore }: { path: str
   if (filters.page === 1 && !hasMore) return null;
   return (
     <nav aria-label="Páginas del catálogo" className="mt-6 flex flex-wrap items-center justify-center gap-3">
-      {filters.page > 1 && <Link href={cardCatalogHref(path, filters, filters.page - 1)} className="pdh-button-secondary"><ChevronLeft className="size-4" aria-hidden="true" /> Anterior</Link>}
+      {filters.page > 1 && <Link href={cardCatalogHref(path, filters, filters.page - 1)} prefetch={false} className="pdh-button-secondary"><ChevronLeft className="size-4" aria-hidden="true" /> Anterior</Link>}
       <span className="text-sm font-semibold">Página {filters.page}</span>
-      {hasMore && <Link href={cardCatalogHref(path, filters, filters.page + 1)} className="pdh-button-secondary">Siguiente <ChevronRight className="size-4" aria-hidden="true" /></Link>}
+      {hasMore && <Link href={cardCatalogHref(path, filters, filters.page + 1)} prefetch={false} className="pdh-button-secondary">Siguiente <ChevronRight className="size-4" aria-hidden="true" /></Link>}
     </nav>
   );
 }

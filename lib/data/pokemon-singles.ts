@@ -1,4 +1,7 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
+import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
+import { cacheableCardFilters } from "@/lib/pokemon-singles";
 import { adminDb } from "@/lib/db/admin";
 import { queryDatabase, type DatabaseAccess } from "@/lib/db/server";
 import type { AdminPokemonSingle, PokemonSingle, CardFilters } from "@/lib/pokemon-singles";
@@ -33,9 +36,21 @@ async function listCards(access: DatabaseAccess, filters: CardFilters) {
   }
 }
 
-export async function getPokemonSingles(filters: CardFilters) {
+export async function readPublicPokemonSingles(filters: CardFilters) {
   const { rows, ...result } = await listCards("public", filters);
   return { ...result, cards: rows as unknown as PokemonSingle[] };
+}
+
+const cachedCards = unstable_cache(async (filters: CardFilters) => {
+  const result = await readPublicPokemonSingles(filters);
+  if (result.error) throw new Error("Singles no disponibles.");
+  return result;
+}, publicCacheKey("catalog-singles"), { tags: [publicCacheTags.singles], revalidate: 300 });
+
+export async function getPokemonSingles(filters: CardFilters) {
+  if (!cacheableCardFilters(filters)) return readPublicPokemonSingles(filters);
+  try { return await cachedCards(filters); }
+  catch { return { cards: [], hasMore: false, error: true }; }
 }
 
 export async function searchPokemonSingles(words: string[], requestedPage: number, size: number) {

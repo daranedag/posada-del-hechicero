@@ -1,3 +1,8 @@
+// Track only production deployments, even when preview changes are merged into main.
+export function isMetricoolEnabled(environment: string | undefined): boolean {
+  return environment === "production";
+}
+
 export function shouldTrackMetricoolPath(pathname: string | null): boolean {
   if (!pathname) return false;
 

@@ -13,11 +13,17 @@ import { JsonLd } from "@/components/json-ld";
 import { ProductShelf } from "@/components/product-shelf";
 import { boardGameAvailabilityLabels, productCatalogs, stockAvailability } from "@/lib/board-games";
 import { brand } from "@/lib/brand";
-import { getBoardGames, getPublicProduct } from "@/lib/data/board-games";
+import { getRelatedProducts, getPublicProduct } from "@/lib/data/board-games";
 import { catalogForProduct, formatClp, productHref, productIdFromParam, productShelfItems } from "@/lib/store-showcase";
 import { productJsonLd } from "@/lib/structured-data";
+import { productMetaDescription, productMetaTitle } from "@/lib/seo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export function generateStaticParams() {
+  return [];
+}
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -42,12 +48,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = await loadProduct((await params).slug);
   if (!found) return { title: "Producto no encontrado" };
   const { product, catalog } = found;
-  const description = (product.description || `${product.name} en ${brand.name}, ${productCatalogs[catalog].title} en Valdivia.`).slice(0, 160);
+  const description = productMetaDescription(product.description, product.name, productCatalogs[catalog].title);
+  const canonical = productHref(product);
   return {
-    title: product.name,
+    title: productMetaTitle(product.name),
     description,
-    alternates: { canonical: productHref(product) },
-    openGraph: { title: product.name, description, images: product.images.slice(0, 1), type: "website" },
+    alternates: { canonical },
+    openGraph: { title: product.name, description, url: canonical, siteName: brand.name, locale: "es_CL", images: product.images.slice(0, 1), type: "website" },
   };
 }
 
@@ -64,12 +71,12 @@ export default async function ProductPage({ params }: Props) {
   const price = formatClp(product.price_clp);
   const isBoardGame = catalog === "juegos-de-mesa";
   const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
-  const { games } = await getBoardGames(catalog);
-  const related = productShelfItems({ [catalog]: games.filter(game => game.id !== product.id) }, 10);
+  const games = await getRelatedProducts(catalog, product.id);
+  const related = productShelfItems({ [catalog]: games }, 10);
 
   return (
     <>
-      <JsonLd data={productJsonLd(product, canonical, availability)} />
+      <JsonLd data={productJsonLd(product, canonical, availability, catalog)} />
       <nav aria-label="Ruta de navegación" className="pdh-container pt-6 text-sm">
         <ol className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
           <li><Link href="/" className="hover:text-foreground hover:underline">Inicio</Link></li>

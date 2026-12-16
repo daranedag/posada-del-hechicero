@@ -6,7 +6,7 @@ export const metadata = {
   description: "Protectores, carpetas, deck boxes y dados para Magic, Pokémon y más, en Valdivia.",
   alternates: { canonical: "/accesorios/tcg" },
 };
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default function TcgAccessoriesCatalogPage() {
   return <ProductCatalogPage catalog="accesorios" />;

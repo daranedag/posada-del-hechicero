@@ -6,7 +6,7 @@ export const metadata = {
   description: "Explora los accesorios de imprimantes de Posada del Hechicero en Valdivia.",
   alternates: { canonical: "/accesorios/imprimantes" },
 };
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default function PrinterAccessoriesCatalogPage() {
   return <ProductCatalogPage catalog="imprimantes" />;
