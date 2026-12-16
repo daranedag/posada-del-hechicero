@@ -1,6 +1,8 @@
 import { BoardGameCatalog } from "@/components/board-game-catalog";
 import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
 import { getBoardGames } from "@/lib/data/board-games";
+import { productHref } from "@/lib/store-showcase";
+import Link from "next/link";
 
 // Texto de presentación de cada catálogo: ayuda a que Google entienda qué se vende y dónde.
 const catalogIntros: Partial<Record<ProductCatalogKey, string>> = {
@@ -32,6 +34,27 @@ export async function ProductCatalogPage({ catalog }: { catalog: ProductCatalogK
       ) : (
         <p className="pdh-panel mt-7 p-6 text-muted-foreground">Todavía no hay {items} publicados en el catálogo.</p>
       )}
+      {!error && games.length > 0 && <CatalogIndex games={games} items={items} />}
     </section>
+  );
+}
+
+/**
+ * A–Z index rendered on the server. The visible grid loads in batches in the browser, so
+ * without this list search engines only reach the first products of each catalog.
+ */
+function CatalogIndex({ games, items }: { games: { id: string; name: string }[]; items: string }) {
+  const sorted = [...games].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+  return (
+    <details className="pdh-panel mt-10 p-5 sm:p-6">
+      <summary className="cursor-pointer font-semibold">Índice de {items} de la A a la Z ({sorted.length})</summary>
+      <ul className="mt-4 columns-1 gap-6 text-sm sm:columns-2 lg:columns-3">
+        {sorted.map(game => (
+          <li key={game.id} className="break-inside-avoid py-1">
+            <Link href={productHref(game)} prefetch={false} className="text-muted-foreground hover:text-link hover:underline">{game.name}</Link>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

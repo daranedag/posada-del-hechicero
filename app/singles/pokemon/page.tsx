@@ -6,9 +6,21 @@ import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { formatClp } from "@/lib/store-showcase";
 import { PokemonSinglesFilters, PokemonSinglesPagination } from "@/components/pokemon-singles-filters";
 import { getPokemonSingles } from "@/lib/data/pokemon-singles";
-import { cardConditions, cardLanguages, parseCardFilters, pokemonSinglesPath, type CardSearchParams, type PokemonSingle } from "@/lib/pokemon-singles";
+import { cardCatalogHref, cardConditions, cardLanguages, parseCardFilters, pokemonSinglesPath, type CardSearchParams, type PokemonSingle } from "@/lib/pokemon-singles";
 
-export const metadata = { title: "Singles Pokémon", description: "Encuentra cartas individuales de Pokémon disponibles en Posada del Hechicero, Valdivia." };
+const singlesDescription = "Cartas individuales (singles) de Pokémon TCG en Posada del Hechicero, Valdivia: busca por nombre, idioma y estado, y retira en tienda o pide envío a todo Chile.";
+
+// Search and filter results are not separate pages for Google: they point to the catalog.
+export async function generateMetadata({ searchParams }: { searchParams: Promise<CardSearchParams> }) {
+  const filters = parseCardFilters(await searchParams);
+  const filtered = Boolean(filters.query || filters.language || filters.condition || filters.inStock || filters.sort !== "name");
+  return {
+    title: filters.page > 1 && !filtered ? `Singles Pokémon · página ${filters.page}` : "Singles Pokémon",
+    description: singlesDescription,
+    alternates: { canonical: filtered ? pokemonSinglesPath : cardCatalogHref(pokemonSinglesPath, filters) },
+    ...(filtered ? { robots: { index: false, follow: true } } : {}),
+  };
+}
 export const dynamic = "force-dynamic";
 const price = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
 
