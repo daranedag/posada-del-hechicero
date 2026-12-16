@@ -30,26 +30,36 @@ export function orderSearchPath(reference: string, attemptedAt: string, now = Da
   const day = 24 * 60 * 60 * 1000;
   const params = new URLSearchParams({ external_reference: reference,
     begin_date: new Date(attempted - day).toISOString(),
-    end_date: new Date(Math.min(now, attempted + 2 * day)).toISOString(), page_size: "20" });
+    end_date: new Date(Math.min(now, attempted + 2 * day)).toISOString(), limit: "20", offset: "0" });
   return `/v1/orders?${params}`;
 }
 
+// The official Orders SDK represents paging.total/total_pages/offset/limit
+// as strings. Accept digit strings as well as numbers, not null/blank/booleans.
+const pagingInteger = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+  .pipe(z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));
 const searchResponse = z.object({
-  data: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), external_reference: z.string() })),
-  paging: z.object({ total: z.number().int().nonnegative().optional(), total_count: z.number().int().nonnegative().optional(),
+  data: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), external_reference: z.string() })).nullish(),
+  paging: z.object({ total: pagingInteger.optional(), total_count: pagingInteger.optional(),
+    total_pages: pagingInteger.optional(), offset: pagingInteger.optional(), limit: pagingInteger.optional(),
     has_more: z.boolean().optional() }).optional(),
 });
 
 /** Never select a candidate when the result is ambiguous or the filter was ignored. */
 export function selectOrderSearchResult(payload: unknown, reference: string):
-  { kind: "found"; id: string } | { kind: "none" | "ambiguous" | "invalid" } {
+  { kind: "found"; id: string } | { kind: "none" | "ambiguous" } | { kind: "invalid"; reason: string } {
   const parsed = searchResponse.safeParse(payload);
-  if (!parsed.success) return { kind: "invalid" };
+  if (!parsed.success) return { kind: "invalid", reason: `formato: ${parsed.error.issues.map(issue => issue.path.join(".") || "respuesta").slice(0, 5).join(", ")}` };
   const { data, paging } = parsed.data;
-  if (data.some(row => row.external_reference !== reference)) return { kind: "invalid" };
-  if (data.length > 1 || (paging?.total ?? 0) > 1 || (paging?.total_count ?? 0) > 1 || paging?.has_more) return { kind: "ambiguous" };
-  if ([paging?.total, paging?.total_count].some(total => total !== undefined && total !== data.length)) return { kind: "invalid" };
-  return data.length === 1 ? { kind: "found", id: data[0].id } : { kind: "none" };
+  const totals = [paging?.total, paging?.total_count].filter((total): total is number => total !== undefined);
+  if (data?.some(row => row.external_reference !== reference)) return { kind: "invalid", reason: "referencia distinta" };
+  if ((data?.length ?? 0) > 1 || totals.some(total => total > 1) || (paging?.total_pages ?? 0) > 1 || paging?.has_more) return { kind: "ambiguous" };
+  // An empty or omitted list is only meaningful with an explicit zero count.
+  if (!data && (!totals.length || totals.some(total => total !== 0))) return { kind: "invalid", reason: "lista de órdenes ausente" };
+  const rows = data ?? [];
+  if ((paging?.offset ?? 0) !== 0 || totals.some(total => total !== rows.length) || (paging?.total_pages === 0 && rows.length > 0) || (paging?.limit !== undefined && paging.limit < rows.length))
+    return { kind: "invalid", reason: "paginación inconsistente" };
+  return rows.length === 1 ? { kind: "found", id: rows[0].id } : { kind: "none" };
 }
 
 type LocalOrder = {

@@ -160,10 +160,16 @@ export async function searchExistingPayment(order: ShopOrder) {
   const path = orderSearchPath(order.id, order.payment_create_started_at!);
   if (!path) throw new ShopError("No se pudo determinar la fecha del intento de pago. Usa el ID manual o contacta a Mercado Pago.");
   const result = selectOrderSearchResult(await mpJson(path), order.id);
+  if (result.kind === "invalid") {
+    // Only report schema paths and a fixed explanation, never the response body.
+    console.warn("[Mercado Pago] búsqueda de órdenes no reconocida", { orderId: order.id, reason: result.reason });
+    throw new ShopError(`Mercado Pago devolvió una búsqueda inesperada (${result.reason}). El stock sigue reservado. Reintenta o verifica el ID manualmente.`, 503);
+  }
+  console.info("[Mercado Pago] búsqueda de órdenes", { orderId: order.id, result: result.kind });
   if (result.kind === "none") throw new ShopError("No encontramos una orden en Mercado Pago para este pedido. La búsqueda no confirma que no exista un pago: el stock sigue reservado. Reintenta más tarde o contacta a Mercado Pago.");
   if (result.kind === "ambiguous") throw new ShopError("Mercado Pago devolvió varias órdenes para esta referencia. No se asociará ninguna automáticamente. El stock sigue reservado; revisa las órdenes con Mercado Pago.");
-  if (result.kind !== "found") throw new ShopError("Mercado Pago devolvió una búsqueda inesperada. El stock sigue reservado. Reintenta o verifica el ID manualmente.", 503);
-  return recoverPayment(order, result.id, true);
+  if (result.kind === "found") return recoverPayment(order, result.id, true);
+  throw new ShopError("No se pudo verificar la búsqueda. El stock sigue reservado.", 503);
 }
 
 /** No release on a timeout, failed request or unverified payment response. */

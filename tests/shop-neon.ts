@@ -40,7 +40,9 @@ globalThis.fetch = async (input, init) => {
     assert.ok(params.get("begin_date") && params.get("end_date"));
     const matches = [...remoteOrders.values()].filter(remote => remote.external_reference === params.get("external_reference"));
     const data = searchMode === "empty" ? [] : searchMode === "duplicate" ? [...matches,...matches.map(row=>({...row,id:row.id+"DUP"}))] : matches;
-    return Response.json({data,paging:{total:data.length}});
+    assert.equal(params.get("limit"),"20");
+    assert.equal(params.get("offset"),"0");
+    return Response.json({data: data.length ? data : null,paging:{total:String(data.length),total_pages:data.length ? "1" : "0",offset:"0",limit:"20"}});
   }
   if (url === "https://api.mercadopago.com/v1/orders") {
     mpCalls++;

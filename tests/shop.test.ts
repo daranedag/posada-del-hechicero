@@ -27,6 +27,9 @@ test("la búsqueda de órdenes usa la referencia y el intervalo del intento orig
   const url = new URL(path,"https://api.mercadopago.com");
   assert.equal(url.pathname,"/v1/orders");
   assert.equal(url.searchParams.get("external_reference"),orderId);
+  assert.equal(url.searchParams.get("limit"),"20");
+  assert.equal(url.searchParams.get("offset"),"0");
+  assert.equal(url.searchParams.has("page_size"),false);
   assert.equal(url.searchParams.get("begin_date"),"2026-09-30T10:00:00.000Z");
   assert.equal(url.searchParams.get("end_date"),"2026-10-03T10:00:00.000Z");
   assert.equal(new URL(orderSearchPath(orderId,"2026-12-16T17:59:00Z",now)!,url).searchParams.get("end_date"),new Date(now).toISOString());
@@ -41,10 +44,27 @@ test("solo una orden inequívoca puede recuperarse; ausencia, duplicados y respu
   assert.deepEqual(selectOrderSearchResult({data:[row,{...row,id:"ORDOTHER"}]},orderId),{kind:"ambiguous"});
   assert.deepEqual(selectOrderSearchResult({data:[row],paging:{total_count:2}},orderId),{kind:"ambiguous"});
   assert.deepEqual(selectOrderSearchResult({data:[row],paging:{has_more:true}},orderId),{kind:"ambiguous"});
-  assert.deepEqual(selectOrderSearchResult({data:[],paging:{total:1}},orderId),{kind:"invalid"});
-  assert.deepEqual(selectOrderSearchResult({data:[{...row,external_reference:id}]},orderId),{kind:"invalid"});
-  assert.deepEqual(selectOrderSearchResult({data:[{...row,id:"/invalid"}]},orderId),{kind:"invalid"});
-  assert.deepEqual(selectOrderSearchResult({error:"unknown"},orderId),{kind:"invalid"});
+  assert.equal(selectOrderSearchResult({data:[],paging:{total:1}},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:[{...row,external_reference:id}]},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:[{...row,id:"/invalid"}]},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({error:"unknown"},orderId).kind,"invalid");
+});
+
+test("la búsqueda admite la paginación del SDK de Orders con números como strings", () => {
+  const row = {id:"ORDTSTABC",external_reference:orderId};
+  const paging = {total:"1",total_pages:"1",offset:"0",limit:"20"};
+  assert.deepEqual(selectOrderSearchResult({data:[row],paging},orderId),{kind:"found",id:row.id});
+  assert.deepEqual(selectOrderSearchResult({data:[],paging:{...paging,total:"0",total_pages:"0"}},orderId),{kind:"none"});
+  assert.deepEqual(selectOrderSearchResult({data:null,paging:{...paging,total:"0",total_pages:"0"}},orderId),{kind:"none"});
+  assert.deepEqual(selectOrderSearchResult({paging:{total:"0"}},orderId),{kind:"none"});
+  assert.equal(selectOrderSearchResult({data:null,paging:{total:"1"}},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:null},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:[row],paging:{...paging,total:"2"}},orderId).kind,"ambiguous");
+  assert.equal(selectOrderSearchResult({data:[row],paging:{...paging,total_pages:"2"}},orderId).kind,"ambiguous");
+  assert.equal(selectOrderSearchResult({data:[row],paging:{...paging,offset:"1"}},orderId).kind,"invalid");
+  for (const total of [null,"",false,"1.5","-1","no válido"]) {
+    assert.equal(selectOrderSearchResult({data:[],paging:{total}},orderId).kind,"invalid");
+  }
 });
 
 test("solo permite comprar productos publicados con stock conocido y precio positivo", () => {

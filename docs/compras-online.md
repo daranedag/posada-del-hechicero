@@ -63,6 +63,8 @@ Si la generación del enlace falla, **la falta del ID remoto no demuestra que no
 
 En Vercel hay una conciliación diaria (compatible con cron de frecuencia diaria); los webhooks son la vía inmediata. La conciliación toma hasta 64 pedidos por ejecución en lotes pequeños, respeta un presupuesto de tiempo y prioriza los más antiguos. El administrador también puede actualizar manualmente. No se aplican reembolsos automáticos. Si el pago no está verificado o se solicitó cancelar, no entregar.
 
+La búsqueda usa `limit` y `offset`, y admite los contadores de paginación de Orders tanto numéricos como en formato de texto. Si la respuesta es incompatible, el panel y los logs del servidor muestran el campo no reconocido o la inconsistencia, sin registrar el contenido completo de las órdenes ni las credenciales. El HTTP 200 de la acción del administrador solo indica que Next.js devolvió una respuesta; no implica que Mercado Pago haya confirmado el pedido.
+
 Los pedidos registrados se vinculan al UUID estable de Mi Posada. Los de invitados se consultan desde el navegador original, mediante una cookie aleatoria HttpOnly; el enlace de Mercado Pago y la confirmación de compra se reciben por correo y pueden abrirse en otro dispositivo. 
 
 ## Migraciones y pruebas
