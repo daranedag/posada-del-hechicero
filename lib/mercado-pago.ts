@@ -1,5 +1,5 @@
 import "server-only";
-import { checkoutUrl, classifyRemote, mpResponse, type RemoteOrder } from "@/lib/shop-payment";
+import { checkoutUrl, classifyRemote, mpResponse, paymentItems, type RemoteOrder } from "@/lib/shop-payment";
 export { verifySignature } from "@/lib/shop-payment";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
@@ -20,9 +20,31 @@ async function mpRequest(path: string, body?: unknown, idempotencyKey?: string) 
       Accept: "application/json", ...(body ? { "Content-Type": "application/json", "X-Idempotency-Key": idempotencyKey! } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(15000), cache: "no-store",
+  }).catch(error => {
+    console.error("[Mercado Pago] fallo de transporte", { path, type: error instanceof Error ? error.name : "unknown" });
+    throw new ShopError("No se recibió respuesta de Mercado Pago. Verifica la orden antes de reintentar.", 503);
   });
-  if (!response.ok) throw new ShopError("No pudimos conectar con Mercado Pago. Revisa tu pedido antes de volver a intentar.", 503);
-  return mpResponse.parse(await response.json());
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const codes = providerCodes(body);
+    console.error("[Mercado Pago] solicitud rechazada", { path, status: response.status, codes });
+    const hint = response.status === 401 || response.status === 403 ? " Revisa las credenciales y permisos de Checkout Pro." : response.status === 400 ? " Revisa los parámetros de la orden." : " Revisa el pedido antes de reintentar.";
+    throw new ShopError(`Mercado Pago respondió HTTP ${response.status}${codes.length ? ` (${codes.join(", ")})` : ""}.${hint}`, 503);
+  }
+  const parsed = mpResponse.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    console.error("[Mercado Pago] respuesta inesperada", { path, fields: parsed.error.issues.map(issue => issue.path.join(".")) });
+    throw new ShopError("Mercado Pago devolvió una respuesta inesperada. Verifica la orden antes de reintentar.", 503);
+  }
+  return parsed.data;
+}
+
+// Log only machine-readable provider codes, never payloads, customer data or credentials.
+function providerCodes(value: unknown): string[] {
+  if (!value || typeof value !== "object") return [];
+  const body = value as { error?: unknown; code?: unknown; name?: unknown; errors?: unknown[]; cause?: unknown[] };
+  const entries = [body.error, body.code, body.name, ...[body.errors, body.cause].flatMap(list => Array.isArray(list) ? list.slice(0, 8).map(entry => entry && typeof entry === "object" && "code" in entry ? entry.code : undefined) : [])];
+  return [...new Set(entries.filter((code): code is string => typeof code === "string" && /^[a-zA-Z][a-zA-Z0-9_.-]{0,60}$/.test(code) && !/^(APP_USR|TEST)-/i.test(code)))];
 }
 
 export async function applyRemote(remote: RemoteOrder) {
@@ -68,19 +90,29 @@ export async function startPayment(order: ShopOrder) {
   const creating = await beginPaymentCreation(order.id);
   if (!creating) return order; // cancelled, paid or already linked while waiting for the row lock
   order = creating;
-  const remote = await mpRequest("/v1/orders", {
-    type: "online", processing_mode: "manual", capture_mode: "automatic",
-    external_reference: order.id, total_amount: String(order.total_clp),
-    expiration_time: "P1D",
-    payer: { email: order.customer_email },
-    items: order.items.map(line => ({ title: line.name.slice(0, 120), quantity: line.quantity, unit_price: String(line.unitPrice), external_code: line.id })),
-    config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: "all" } },
-  }, order.id);
+  let remote: RemoteOrder;
+  try {
+    remote = await mpRequest("/v1/orders", {
+      type: "online", processing_mode: "manual", capture_mode: "automatic_async",
+      external_reference: order.id, total_amount: String(order.total_clp),
+      expiration_time: "P1D",
+      payer: { email: order.customer_email },
+      items: paymentItems(order.items),
+      config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: "all" } },
+    }, order.id);
+  } catch (error) {
+    // The shop already approved and reserved the order, even if the payment API failed.
+    await sendApprovalPending(order).catch(() => undefined);
+    throw error;
+  }
   if (remote.external_reference !== order.id || (order.mp_order_id && remote.id !== order.mp_order_id)) throw new ShopError("No pudimos verificar el identificador del pago.", 503);
   // Persist even a response without a usable link; an existing provider ID is
   // essential for safe cancellation/recovery and must never be discarded.
   const saved = (await applyRemote(remote)) ?? order;
-  if (saved.status === "awaiting_payment" && !saved.mp_checkout_url) throw new ShopError("Mercado Pago creó una orden sin enlace válido. Verifica el pedido o cancélalo desde el panel.", 503);
+  if (saved.status === "awaiting_payment" && !saved.mp_checkout_url) {
+    await sendApprovalPending(saved).catch(() => undefined);
+    throw new ShopError("Mercado Pago creó una orden sin enlace válido. Verifica el pedido o cancélalo desde el panel.", 503);
+  }
   if (saved.status === "awaiting_payment") await sendDecision(saved);
   return saved;
 }
@@ -109,6 +141,7 @@ export async function recoverPayment(order: ShopOrder, remoteId: string) {
     throw new ShopError("La orden de Mercado Pago no corresponde al pedido y monto confirmados.");
   const saved = await applyRemote(remote);
   if (saved?.mp_order_id !== remoteId) throw new ShopError("El pedido cambió durante la recuperación. Actualiza el panel.");
+  if (saved.status === "awaiting_payment") await sendDecision(saved);
   return saved;
 }
 
@@ -175,9 +208,46 @@ export async function sendReceipt(order: ShopOrder) {
       text: receiptText(order) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new ShopError("No se pudo enviar la confirmación escrita. Se reintentará.", 503);
+  if (!response.ok) {
+    console.error("[Resend] confirmación de compra rechazada", { orderId: order.id, status: response.status, codes: providerCodes(await response.json().catch(() => null)) });
+    throw new ShopError("No se pudo enviar la confirmación escrita. Se reintentará.", 503);
+  }
   await queryDatabase("admin", "UPDATE public.pdh_orders SET receipt_sent_at=COALESCE(receipt_sent_at,now()) WHERE id=$1", [order.id]);
 }
+
+async function sendStatusEmail(id: string, kind: "request" | "approval_pending") {
+  const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
+  if (!order) return;
+  const received = kind === "request";
+  if (received ? order.request_sent_at || order.status !== "awaiting_approval" : order.approval_pending_sent_at || order.decision_sent_at || order.mp_checkout_url || !order.stock_reserved || !!order.cancellation_requested_at || !["creating", "awaiting_payment"].includes(order.status)) return;
+  if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) throw new ShopError("Falta configurar Resend.", 503);
+  const lines = [
+    `Hola, ${order.customer_name}.`,
+    received ? "Recibimos tu pedido. Está pendiente de aprobación: la tienda revisará el stock y los precios. Todavía no hay reserva ni cobro. Te avisaremos por correo cuando se tome una decisión." : "La tienda aprobó tu pedido y reservó los productos. Estamos preparando el enlace de pago. Te lo enviaremos por correo cuando esté disponible; todavía no necesitas pagar.",
+    `Pedido: ${order.id}`,
+    ...order.items.map(line => `${line.quantity} × ${line.name} - ${clp(line.unitPrice)} c/u = ${clp(line.quantity * line.unitPrice)}`),
+    "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`,
+    `Consultas: ${brand.email}`,
+  ];
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-${kind}-${id}` },
+    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email,
+      subject: received ? "Recibimos tu pedido · Posada del Hechicero" : "Pedido aprobado · Enlace de pago pendiente", text: lines.join("\n\n") }),
+    cache: "no-store", signal: AbortSignal.timeout(10000),
+  }).catch(error => {
+    console.error("[Resend] fallo de transporte", { orderId: id, kind, type: error instanceof Error ? error.name : "unknown" });
+    throw new ShopError("No se pudo enviar el correo de estado. Se reintentará.", 503);
+  });
+  if (!response.ok) {
+    console.error("[Resend] correo de estado rechazado", { orderId: id, kind, status: response.status, codes: providerCodes(await response.json().catch(() => null)) });
+    throw new ShopError("No se pudo enviar el correo de estado. Se reintentará.", 503);
+  }
+  const column = received ? "request_sent_at" : "approval_pending_sent_at";
+  await queryDatabase("admin", `UPDATE public.pdh_orders SET ${column}=COALESCE(${column},now()) WHERE id=$1`, [id]);
+}
+
+export const sendRequestConfirmation = (order: ShopOrder) => sendStatusEmail(order.id, "request");
+const sendApprovalPending = (order: ShopOrder) => sendStatusEmail(order.id, "approval_pending");
 
 export async function sendDecision(order: ShopOrder) {
   // A cancellation may have happened while a previous creation was in flight.
@@ -206,11 +276,15 @@ export async function sendDecision(order: ShopOrder) {
       subject: approved ? `Tu pedido está aprobado · Paga ${clp(order.total_clp)}` : "Tu pedido no pudo ser aprobado · Posada del Hechicero",
       text: lines.join("\n\n") }), cache: "no-store", signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new ShopError("No se pudo enviar el correo. Reintenta desde el panel.", 503);
+  if (!response.ok) {
+    console.error("[Resend] decisión rechazada", { orderId: order.id, status: response.status, codes: providerCodes(await response.json().catch(() => null)) });
+    throw new ShopError(`Resend respondió HTTP ${response.status}. El pedido fue actualizado; reintenta el correo desde el panel.`, 503);
+  }
   await queryDatabase("admin", "UPDATE public.pdh_orders SET decision_sent_at=COALESCE(decision_sent_at,now()) WHERE id=$1", [order.id]);
 }
 
 export async function refreshOrderPayment(order: ShopOrder) {
+  if (order.status === "awaiting_approval") return sendRequestConfirmation(order);
   if (order.status === "declined") return sendDecision(order);
   if (order.mp_order_id) {
     const updated = await reconcilePayment(order.mp_order_id);
@@ -233,6 +307,7 @@ export async function refreshOrderPayment(order: ShopOrder) {
 export async function reconcileOpenOrders() {
   const { rows } = await queryDatabase("admin", `SELECT * FROM public.pdh_orders
     WHERE status IN ('creating','awaiting_payment','pending') OR (status='paid' AND receipt_sent_at IS NULL)
+      OR (status='awaiting_approval' AND request_sent_at IS NULL)
       OR (status='declined' AND decision_sent_at IS NULL)
       OR (status='review' AND mp_order_id IS NOT NULL AND paid_at IS NULL AND stock_reserved)
     ORDER BY updated_at ASC LIMIT 64`);

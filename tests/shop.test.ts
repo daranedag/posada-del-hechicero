@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHmac } from "node:crypto";
 import { canBuy, cartSchema, checkoutSchema, contractVersion, parseCart, quoteMatches } from "../lib/shop";
-import { checkoutUrl, classifyRemote, mpResponse, verifySignature } from "../lib/shop-payment";
+import { checkoutUrl, classifyRemote, mpResponse, paymentItems, verifySignature } from "../lib/shop-payment";
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
@@ -11,6 +11,14 @@ const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
 const orderId = "df14cf62-4ddb-46ad-be76-b6a7d4bcb840";
 const item = { type: "product" as const, id, quantity: 2 };
 const base = { id: orderId, items: [item], expectedPrices: [5000], expectedNames: ["Juego"], expectedTotal: 10000, name: "Cliente prueba", email: "test@example.com", phone: "+56 9 9999 9999", registered: false, accepted: true, version: contractVersion };
+
+test("Checkout Pro Orders omite códigos opcionales de artículo demasiado largos y reconoce currency", () => {
+  const line = {...item, name:"Juego", unitPrice:5000};
+  assert.deepEqual(paymentItems([line]), [{title:"Juego",quantity:2,unit_price:"5000"}]);
+  const remote = {id:"ORDTSTABC", external_reference:orderId, status:"processed", total_amount:"10000", currency:"CLP"};
+  assert.equal(mpResponse.parse(remote).currency_id,"CLP");
+  assert.equal(mpResponse.parse({...remote,currency_id:"USD"}).currency_id,"invalid");
+});
 
 test("solo permite comprar productos publicados con stock conocido y precio positivo", () => {
   assert.equal(canBuy(5000, 2), true);

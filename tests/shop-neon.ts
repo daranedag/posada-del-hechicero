@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
 import { approveOrder, declineOrder, findOrder, fulfillOrder, quoteCart, requestOrder } from "../lib/data/shop";
-import { applyRemote, cancelApprovedOrder, recoverPayment, restockVerifiedRefund, sendDecision, startPayment } from "../lib/mercado-pago";
+import { applyRemote, cancelApprovedOrder, recoverPayment, restockVerifiedRefund, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
 import type { RemoteOrder } from "../lib/shop-payment";
 import { checkoutSchema, contractVersion, type CartItem } from "../lib/shop";
 
@@ -38,6 +38,8 @@ globalThis.fetch = async (input, init) => {
     const body = JSON.parse(String(init?.body));
     assert.equal(body.expiration_time,"P1D");
     assert.equal(body.processing_mode,"manual");
+    assert.equal(body.capture_mode,"automatic_async");
+    assert.ok(body.items.every((item: {external_code?:string}) => !item.external_code || item.external_code.length <= 30));
     assert.equal(body.total_amount,"10500");
     assert.equal(new Headers(init?.headers).get("X-Idempotency-Key"),body.external_reference);
     const remote: RemoteOrder = {id:"ORDTST"+body.external_reference.replace(/-/g,""),external_reference:body.external_reference,status:"created",total_amount:Number(body.total_amount),currency_id:"CLP",checkout_url:"https://www.mercadopago.cl/checkout/v1/mock",version:1};
@@ -73,6 +75,11 @@ async function main() {
     const input = await payload(ids[0]);
     const first = await requestOrder(input,guest);
     assert.equal(first.status,"awaiting_approval"); assert.equal(first.stock_reserved,false); assert.equal(await stock(),3);
+    await sendRequestConfirmation(first);
+    await sendRequestConfirmation(first);
+    assert.equal(emails.length,1);
+    assert.ok(emails[0].text.includes("pendiente de aprobación"));
+    assert.ok((await findOrder(first.id,guest))?.request_sent_at);
     await startPayment(first); assert.equal(mpCalls,0);
     assert.equal((await requestOrder(input,guest)).id,first.id);
     assert.equal(await findOrder(first.id,logged),undefined);
@@ -93,12 +100,12 @@ async function main() {
     const rejected = approved.id===first.id?second:first;
     await assert.rejects(approveOrder(rejected.id,admin),/Cambió/);
     await sendDecision(await declineOrder(rejected.id,admin,"Stock insuficiente."));
-    assert.ok(emails[0].text.includes("No se ha realizado ningún cargo"));
+    assert.ok(emails[1].text.includes("No se ha realizado ningún cargo"));
     const awaiting = await startPayment(approved);
     assert.equal(awaiting.status,"awaiting_payment"); assert.equal(mpCalls,1);
     assert.ok(awaiting.payment_create_started_at);
-    assert.ok(emails[1].text.includes("https://www.mercadopago.cl/checkout/v1/mock"));
-    assert.ok(emails[1].text.includes("2 × Juego prueba"));
+    assert.ok(emails[2].text.includes("https://www.mercadopago.cl/checkout/v1/mock"));
+    assert.ok(emails[2].text.includes("2 × Juego prueba"));
     const remote = {id:awaiting.mp_order_id!,external_reference:awaiting.id,total_amount:10500,currency_id:"CLP",version:2};
     await applyRemote({...remote,status:"canceled"});
     await applyRemote({...remote,status:"canceled"});
@@ -128,7 +135,9 @@ async function main() {
     assert.equal(mpCalls,beforeCalls);
     const uncertain = await approveOrder((await requestOrder(await payload(ids[4]),guest)).id,admin);
     lostCreateResponse = true;
-    await assert.rejects(startPayment(uncertain),/timeout/);
+    await assert.rejects(startPayment(uncertain),/No se recibió respuesta/);
+    assert.ok((await findOrder(uncertain.id,guest))?.approval_pending_sent_at);
+    assert.ok(emails.some(mail=>mail.subject.includes("Enlace de pago pendiente")));
     assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
     await assert.rejects(cancelApprovedOrder(uncertain.id,"Cancelar tras error de conexión."),/Recupera su ID/);
     const reviewing = (await findOrder(uncertain.id,guest))!;

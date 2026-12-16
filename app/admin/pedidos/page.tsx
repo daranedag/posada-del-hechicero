@@ -56,12 +56,17 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           {order.payment_create_started_at && !order.mp_order_id && order.stock_reserved && <strong className="text-destructive">Creación de pago sin confirmar: el stock sigue apartado.</strong>}
           {order.cancellation_requested_at && order.stock_reserved && !order.fulfilled_at && <strong className="text-destructive">Cancelación solicitada; no entregar ni reenviar el enlace.</strong>}
           {order.decision_sent_at && <span>Correo de decisión enviado</span>}
+          {order.request_sent_at && <span>Correo de recepción enviado</span>}
+          {order.approval_pending_sent_at && <span>Aprobación sin enlace notificada</span>}
+          {order.status === "awaiting_approval" && !order.request_sent_at && <strong className="text-destructive">Correo de recepción pendiente</strong>}
+          {order.status === "declined" && !order.decision_sent_at && <strong className="text-destructive">Correo de rechazo pendiente</strong>}
           {order.status==="awaiting_payment" && !order.decision_sent_at && <strong className="text-destructive">Correo de pago pendiente</strong>}
           {order.paid_at && <span>Pago: {formatChileDate(order.paid_at)}</span>}
           {order.status==="paid" && <span>{order.receipt_sent_at ? "Confirmación enviada" : "Confirmación pendiente de envío"}</span>}
           {order.fulfilled_at && <span className="font-bold text-success">Entregado: {formatChileDate(order.fulfilled_at)}</span>}
         </div>
         {order.status === "awaiting_approval" ? <div className="grid gap-4 border-t border-border pt-4 md:grid-cols-2">
+          {!order.request_sent_at && <form action={manageOrder} className="md:col-span-2"><input type="hidden" name="id" value={order.id}/><button name="action" value="refresh" className="pdh-button-secondary">Reintentar correo de recepción</button></form>}
           <form action={manageOrder} className="grid gap-3 rounded-lg bg-secondary p-3">
             <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="approve" />
             <label className="flex items-start gap-2 text-sm"><input name="inventory" type="checkbox" required className="mt-1 size-4" /> Confirmo que revisé las unidades físicas, el detalle y el precio de este pedido y puedo entregarlo.</label>

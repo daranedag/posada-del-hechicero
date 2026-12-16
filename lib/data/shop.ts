@@ -32,6 +32,7 @@ export type ShopOrder = {
   payment_create_started_at: string | null;
   cancellation_requested_at: string | null;
   approved_at: string | null; approved_by: string | null; decision_note: string | null; decision_sent_at: string | null;
+  request_sent_at: string | null; approval_pending_sent_at: string | null;
   mp_status: string | null; mp_version: string; paid_at: string | null; fulfilled_at: string | null;
   receipt_sent_at: string | null; created_at: string; updated_at: string;
 };
