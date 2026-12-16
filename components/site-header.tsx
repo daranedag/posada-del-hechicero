@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ConsultCartButton } from "@/components/consult-cart";
+import { ShoppingCartButton } from "@/components/shop/cart";
 import { preorderLinks } from "@/lib/preorders";
 import { productCatalogs } from "@/lib/board-games";
 import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
@@ -161,7 +162,8 @@ export function SiteHeader() {
 
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/buscar" aria-label="Buscar en la tienda" className={iconButton}><Search className="size-5" aria-hidden="true" /></Link>
-          <ConsultCartButton />
+          <ConsultCartButton className="hidden sm:grid" />
+          <ShoppingCartButton />
           <Link href="/mi-posada" prefetch={false} title="Mi Posada" aria-label="Mi Posada" className={`${iconButton} hidden sm:grid`}>
             {account ? <CustomerAvatar avatar={account.profile.avatar} name={account.profile.displayName} className="!size-7 !text-xs" /> : <UserRound className="size-5" aria-hidden="true" />}
           </Link>
@@ -176,6 +178,8 @@ export function SiteHeader() {
                 <SheetDescription>{brand.address}</SheetDescription>
               </SheetHeader>
               <nav className="px-4 py-3" aria-label="Navegación móvil">
+                <div className="mb-2 flex items-center gap-3 sm:hidden"><ConsultCartButton /><span className="text-sm">Mi lista de consultas</span></div>
+                <Link href="/compras" onClick={() => setMenuOpen(false)} className="mb-2 block rounded-lg border border-input p-3 text-sm font-bold hover:bg-secondary">Mis pedidos</Link>
                 <Link href="/mi-posada" prefetch={false} onClick={() => setMenuOpen(false)} className="mb-2 flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-3 text-sm font-bold hover:bg-secondary">
                   {account ? <CustomerAvatar avatar={account.profile.avatar} name={account.profile.displayName} className="!size-9 !text-sm" /> : <UserRound className="size-5" aria-hidden="true" />}
                   <span>{account ? account.profile.nickname || account.profile.displayName : "Mi Posada"}<span className="block text-xs font-normal text-muted-foreground">{account ? "Mi perfil y favoritos" : "Inicia sesión y guarda tus favoritos"}</span></span>

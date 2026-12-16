@@ -61,6 +61,7 @@ export interface PokemonSingle {
 }
 
 export interface AdminPokemonSingle extends PokemonSingle {
+  reserved_stock: number;
   image_key: string | null;
   status: keyof typeof cardStatuses;
   version: string;

@@ -2,6 +2,7 @@ import { AtSign, CheckCircle2, ExternalLink, TriangleAlert } from "lucide-react"
 import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { requireAdmin } from "@/lib/auth/admin";
+import { shopEnabled } from "@/lib/mercado-pago";
 import { readInstagramIntegrationStatus } from "@/lib/data/instagram";
 import { instagramErrorMessage, instagramUsername } from "@/lib/instagram-integration";
 import { formatChileDate } from "@/lib/dates";
@@ -34,6 +35,14 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
     <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">Supervisa los servicios externos de la Posada, sus credenciales y la sincronización de contenido.</p>
 
     {feedback && <p role="status" className={`mt-6 break-words rounded-lg border p-4 text-sm ${success ? "border-emerald-500/40 bg-emerald-500/10" : "border-destructive/40 bg-destructive/10"}`}>{feedback}</p>}
+    <article className="pdh-panel mt-6 grid gap-3 p-5 sm:p-6">
+      <h2 className="text-2xl">Mercado Pago y Resend</h2>
+      <p className="text-sm text-muted-foreground">Checkout Pro (Orders API) · Aprobación manual y enlace de pago por correo.</p>
+      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        {[["Compras online",shopEnabled()],["Access Token",!!process.env.MERCADO_PAGO_ACCESS_TOKEN],["Firma de notificaciones",!!process.env.MERCADO_PAGO_WEBHOOK_SECRET],["Resend",!!process.env.RESEND_API_KEY && !!process.env.PDH_ORDER_FROM_EMAIL],["Cron de conciliación",!!process.env.CRON_SECRET]].map(([label, ready]) => <div key={String(label)} className="rounded-lg border border-input p-3"><dt className="font-bold">{label}</dt><dd className="text-muted-foreground">{ready ? "Configurado" : "Pendiente"}</dd></div>)}
+      </dl>
+      <p className="break-all text-xs text-muted-foreground">Webhook: {process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/,"")}/api/compras/webhook · Tópico orders_v2. Las credenciales se gestionan mediante variables privadas de entorno.</p>
+    </article>
 
     <article className="pdh-panel mt-8 grid min-w-0 grid-cols-1 gap-6 p-4 sm:p-6 lg:p-8">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">

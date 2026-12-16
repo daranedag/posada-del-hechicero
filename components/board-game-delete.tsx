@@ -6,7 +6,7 @@ import { deleteBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { productCatalogs, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 
 export function BoardGameDelete({ game, catalog }: {
-  game: Pick<AdminBoardGame, "id" | "name" | "version">;
+  game: Pick<AdminBoardGame, "id" | "name" | "version" | "reserved_stock">;
   catalog: ProductCatalogKey;
 }) {
   const { item, title } = productCatalogs[catalog];
@@ -14,6 +14,7 @@ export function BoardGameDelete({ game, catalog }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  if (game.reserved_stock > 0) return <p className="text-xs font-semibold text-muted-foreground">No se puede eliminar: {game.reserved_stock} unidades reservadas.</p>;
 
   return (
     <>

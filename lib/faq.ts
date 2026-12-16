@@ -16,7 +16,19 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Puedo comprar directamente en la web?",
-        answer: "La web funciona como catálogo: ahí ves productos, precios y disponibilidad, pero el pago no se hace en línea. Para comprar, envíanos tu consulta por Instagram o visítanos en la tienda y te confirmamos el pedido por escrito.",
+        answer: "Cuando las compras online están habilitadas, agrega productos con precio y stock al [carro de compras](/carro). Revisa y confirma tu pedido. La tienda verifica el stock y, si lo aprueba, te envía por correo el detalle y enlace de Mercado Pago. No hay cargo antes de la aprobación.",
+      },
+      {
+        question: "¿Por qué mi pedido necesita aprobación de la tienda?",
+        answer: "Para evitar cobrar por productos que puedan haberse agotado en la tienda física. La tienda comprueba disponibilidad y precio antes de reservar tus unidades y enviarte el enlace. Si no puede aprobar tu pedido tal como lo confirmaste, recibirás un correo y no se realizará ningún cobro.",
+      },
+      {
+        question: "¿Cómo pago después de confirmar mi pedido?",
+        answer: "Revisa tu correo (incluido spam). Si tu pedido fue aprobado, recibirás el detalle, total y enlace de Mercado Pago, válido por 24 horas desde su creación. Paga solo desde ese enlace; cuando el pago sea aprobado te enviaremos la confirmación escrita de la compra.",
+      },
+      {
+        question: "¿Cómo reviso el estado de mi pedido?",
+        answer: "En [Mis pedidos](/compras) puedes verificar si está pendiente, aprobado, pagado o rechazado. Si compraste como invitado, usa el mismo navegador o consulta a la tienda con el número indicado en tu correo. Si el pago aparece pendiente, no vuelvas a pagar sin consultar su estado.",
       },
       {
         question: "¿Cómo consulto por un producto?",
@@ -24,11 +36,11 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿El stock de la web está actualizado?",
-        answer: "Lo actualizamos con frecuencia, pero una unidad puede venderse en la tienda mientras la ves en la web. Por eso confirmamos la disponibilidad al responder tu consulta.",
+        answer: "Lo actualizamos con frecuencia, pero una unidad puede venderse en la tienda mientras está en tu carro. La tienda confirma y reserva el stock al aprobar el pedido antes de habilitar el pago.",
       },
       {
         question: "¿Qué medios de pago aceptan?",
-        answer: "Aceptamos pago electrónico, transferencia y efectivo. El efectivo es solo para compras presenciales en la tienda.",
+        answer: "Para el carro online usamos Mercado Pago Checkout Pro mediante el enlace enviado por correo. También aceptamos pago electrónico, transferencia y efectivo en otros canales; el efectivo es solo para compras presenciales.",
       },
     ],
   },
@@ -38,7 +50,7 @@ export const faqCategories: FaqCategory[] = [
     items: [
       {
         question: "¿Hacen envíos?",
-        answer: "Sí, enviamos a todo Chile por pagar, vía Starken o Chilexpress: el costo del envío lo pagas al recibir o al retirar en la sucursal del courier.",
+        answer: "Sí, enviamos a todo Chile por pagar vía Starken o Chilexpress, previa consulta y confirmación del costo y plazo. El carro online solo admite retiro gratuito en tienda.",
       },
       {
         question: "¿Cuándo despachan mi compra?",
@@ -46,7 +58,7 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Puedo retirar en la tienda?",
-        answer: `Sí, puedes retirar tu compra en ${brand.address}, dentro de nuestro horario de atención.`,
+        answer: `Sí, puedes retirar tu compra sin costo en ${brand.address}, durante nuestro horario de atención desde el siguiente día hábil de apertura tras la aprobación del pago.`,
       },
       {
         question: "¿Qué hago si mi pedido llega dañado?",
@@ -72,11 +84,11 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Cuánto tiempo tengo para retirar mi preventa?",
-        answer: "Tienes 7 días corridos desde que te avisamos que llegó para pagar el saldo, si lo hay, y retirar o coordinar el envío. Pasado ese plazo, la reserva se anula y el abono no se devuelve.",
+        answer: "Tienes 7 días corridos desde que te avisamos que llegó para pagar el saldo, si lo hay, y retirar o coordinar el envío. Pasado ese plazo, se aplicarán las condiciones de reserva compatibles con tus derechos legales.",
       },
       {
         question: "¿Puedo cancelar una preventa?",
-        answer: "Si cancelas una reserva confirmada antes de recibir el producto, el abono no se devuelve. Esto no limita tu derecho a retracto: si compraste a distancia, puedes arrepentirte dentro de los 10 días siguientes a la recepción del producto y te devolvemos lo pagado, siempre que esté sin uso y sellado. Revisa los [Términos y condiciones](/terminos-y-condiciones#preventas).",
+        answer: "Si cancelas una reserva, se aplican las condiciones que se informaron al reservar, siempre que sean compatibles con la ley. Esto no limita tu derecho a retracto en compras a distancia. Revisa los [Términos y condiciones](/terminos-y-condiciones#preventas).",
       },
       {
         question: "¿Qué pasa si la preventa se cancela o no alcanza?",
@@ -90,7 +102,7 @@ export const faqCategories: FaqCategory[] = [
     items: [
       {
         question: "¿Puedo arrepentirme de una compra?",
-        answer: "En las compras a distancia (por Instagram, correo o la web) tienes 10 días desde que recibes el producto para retractarte, siempre que esté sin uso, con sus sellos y su embalaje original. Revisa los detalles en nuestros [Términos y condiciones](/terminos-y-condiciones#cambios-devoluciones).",
+        answer: "En las compras a distancia tienes 10 días desde que recibes el producto para retractarte, conforme a las condiciones legales. Si no recibes la confirmación escrita, el plazo legal se extiende a 90 días. Revisa los [Términos y condiciones](/terminos-y-condiciones#cambios-devoluciones).",
       },
       {
         question: "¿Qué pasa si un producto viene con una falla?",
@@ -98,7 +110,7 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Puedo cambiar sobres abiertos?",
-        answer: "No. El contenido de los sobres es aleatorio, y los sobres, cajas o mazos sellados que se abrieron ya no se consideran sin uso.",
+        answer: "Los sobres contienen cartas aleatorias; no hay cambio por preferencia de contenido. Esto no restringe tus derechos legales por defectos del producto ni el retracto cuando corresponda.",
       },
     ],
   },
@@ -148,7 +160,7 @@ export const faqCategories: FaqCategory[] = [
       },
       {
         question: "¿Necesito una cuenta para comprar?",
-        answer: "No. Puedes navegar, armar tu consulta y comprar sin registrarte. La cuenta solo agrega comodidades.",
+        answer: "No. Puedes agregar productos al carro, confirmar tu pedido y recibir el enlace de pago en tu correo como invitado. Si compras iniciando sesión, tus pedidos quedarán vinculados a tu cuenta de Mi Posada.",
       },
       {
         question: "¿Cómo elimino mi cuenta o mis datos?",
