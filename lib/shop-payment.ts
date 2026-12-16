@@ -9,9 +9,17 @@ export const mpResponse = z.object({
   total_amount: z.coerce.number(),
   total_paid_amount: z.coerce.number().optional(),
   currency_id: z.string().optional(),
+  currency: z.string().optional(),
   checkout_url: z.string().optional(),
   version: z.coerce.number().int().nonnegative().optional(),
-});
+}).transform(({ currency, ...order }) => ({ ...order,
+  currency_id: order.currency_id && currency && order.currency_id !== currency ? "invalid" : order.currency_id ?? currency,
+}));
+
+export function paymentItems(items: { name: string; quantity: number; unitPrice: number }[]) {
+  // external_code is optional and limited to 30 characters; catalogue UUIDs have 36.
+  return items.map(line => ({ title: line.name.slice(0, 120), quantity: line.quantity, unit_price: String(line.unitPrice) }));
+}
 export type RemoteOrder = z.infer<typeof mpResponse>;
 type LocalOrder = {
   id: string; mp_order_id: string | null; mp_version: string; total_clp: number;

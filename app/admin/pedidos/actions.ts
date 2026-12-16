@@ -46,7 +46,10 @@ export async function manageOrder(form: FormData) {
       if (!await verifyForFulfillment(order)) throw new ShopError("El pago requiere revisión.");
       if (!await fulfillOrder(id)) throw new ShopError("El pedido cambió antes de registrar la entrega. Revisa su estado.");
     }
-  } catch (error) { result = error instanceof ShopError ? error.message : "No pudimos completar la operación. Revisa el estado y reintenta."; }
+  } catch (error) {
+    console.error("[Pedidos] operación no completada", { id, action, type: error instanceof Error ? error.name : "unknown", ...(error instanceof ShopError ? { status: error.status } : {}) });
+    result = error instanceof ShopError ? error.message : "No pudimos completar la operación. Revisa el estado y reintenta.";
+  }
   revalidatePath("/admin/pedidos"); revalidatePath(`/compras/${id}`);
   revalidateTag(publicCacheTags.products, { expire: 0 });
   revalidateTag(publicCacheTags.singles, { expire: 0 });
