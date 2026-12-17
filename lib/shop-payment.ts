@@ -96,7 +96,7 @@ export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
     if (order.status === "refunded" || reversalReview) return null;
     return "paid";
   }
-  if (remote.status === "refunded") return "refunded";
+  if (remote.status === "refunded") return remote.status_detail === "refunded" && remote.currency_id === "CLP" ? "refunded" : "review";
   if (remote.status === "charged_back" || (remote.status === "processed" && remote.status_detail === "partially_refunded")) return "review";
   if (["paid", "refunded", "cancelled"].includes(order.status) || order.paid_at || reversalReview) return null;
   if (remote.status === "canceled") return (remote.total_paid_amount ?? 0) === 0 ? "cancelled" : "review";

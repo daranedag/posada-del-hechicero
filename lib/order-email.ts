@@ -105,3 +105,22 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
   const text = [greeting, intro, reference, ...(cancelled ? [...details, `Total: ${clp(order.total_clp)}`] : [...itemText(order, kind === "request" || kind === "approval_pending" ? "-" : "—"), "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`, ...textDetails]), contact].join("\n\n");
   return { subject, text, html: layout(title, status, accent, [greeting, intro], summary(order, cancelled ? "Total" : "Total con impuestos", !cancelled, !cancelled), details.map(paragraph).join(""), paymentUrl) };
 }
+
+export type LifecycleNotice = "cancel-request" | "cancel-admin" | "cancel-denied" | "cancel-confirmed" | "refund-started" | "refund-confirmed";
+
+export function lifecycleEmail(kind: LifecycleNotice, order: EmailOrder, reason?: string | null) {
+  const content: Record<LifecycleNotice, { title: string; status: string; intro: string; accent: string }> = {
+    "cancel-request": { title: "Recibimos tu solicitud de cancelación", status: "Solicitud recibida", intro: "Recibimos tu solicitud. La tienda revisará el estado del pedido y del pago. No intentes realizar otro pago ni retirar el pedido hasta recibir una respuesta.", accent: color.gold },
+    "cancel-admin": { title: "Nueva solicitud de cancelación", status: "Requiere revisión", intro: "Un cliente solicitó cancelar su pedido. Revisa Pedidos online en el panel de administración para verificar el pago y resolver la solicitud.", accent: color.gold },
+    "cancel-denied": { title: "Respuesta a tu solicitud de cancelación", status: "Solicitud rechazada", intro: "La tienda revisó tu solicitud y no pudo autorizarla. El pedido conserva su estado de pago. Si tienes dudas, contáctanos.", accent: color.alert },
+    "cancel-confirmed": { title: "Tu pedido fue cancelado", status: "Cancelación confirmada", intro: "Tu pedido fue cancelado sin un cobro acreditado. No realices ningún pago. Si observas un cargo, contáctanos para revisarlo.", accent: color.alert },
+    "refund-started": { title: "Tu reembolso está en gestión", status: "Reembolso en revisión", intro: "La tienda autorizó la gestión del reembolso total. Estamos verificando el resultado en Mercado Pago; todavía no podemos confirmar que el dinero haya sido devuelto.", accent: color.gold },
+    "refund-confirmed": { title: "Tu reembolso fue confirmado", status: "Reembolso total confirmado", intro: "Mercado Pago confirmó el reembolso total de tu compra. La disponibilidad del dinero depende del medio de pago y de tu entidad emisora.", accent: color.success },
+  };
+  const {title,status,intro,accent} = content[kind];
+  const greeting = kind === "cancel-admin" ? `Cliente: ${order.customer_name}` : `Hola, ${order.customer_name}.`;
+  const label = kind === "refund-confirmed" ? "Monto reembolsado" : "Total del pedido";
+  const details = reason ? [`Motivo: ${reason}`] : [];
+  return { subject: `${title} · ${brand.name}`, text: [greeting,intro,`Pedido: ${order.id}`,`${label}: ${clp(order.total_clp)}`,...details,`Consultas: ${brand.email}`].join("\n\n"),
+    html: layout(title,status,accent,[greeting,intro],summary(order,label,false,false),details.map(paragraph).join("")) };
+}

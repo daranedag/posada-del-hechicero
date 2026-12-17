@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
-import { approveOrder, declineOrder, findOrder, fulfillOrder, quoteCart, requestOrder } from "../lib/data/shop";
-import { applyRemote, cancelApprovedOrder, cancelWithoutPaymentOrder, restockVerifiedRefund, searchExistingPayment, sendCancellationNotice, sendDecision, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
+import { approveOrder, declineOrder, denyCustomerCancellation, findOrder, fulfillOrder, quoteCart, requestCustomerCancellation, requestOrder } from "../lib/data/shop";
+import { applyRemote, cancelApprovedOrder, cancelWithoutPaymentOrder, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendCancellationNotice, sendDecision, sendLifecycleNotices, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
 import type { RemoteOrder } from "../lib/shop-payment";
 import { checkoutSchema, contractVersion, type CartItem } from "../lib/shop";
 
@@ -11,7 +11,7 @@ if (!process.env.PDH_SHOP_TEST_HOST || !process.env.DATABASE_URL || new URL(proc
   throw new Error("Configura PDH_SHOP_TEST_HOST y DATABASE_URL de la rama aislada.");
 
 const product = randomUUID(), single = randomUUID(), user = randomUUID(), admin = randomUUID();
-const ids = Array.from({length:7},()=>randomUUID());
+const ids = Array.from({length:10},()=>randomUUID());
 const account = { id:user, name:"Cliente prueba", email:"cliente@example.invalid" };
 const guest = { guestHash:"a".repeat(64), identity:null };
 const logged = { guestHash:"b".repeat(64), identity:account };
@@ -25,6 +25,8 @@ const payload = async (id:string, registered=false, items=refs) => {
 const originalFetch = globalThis.fetch;
 let mpCalls = 0;
 let lostCreateResponse = false;
+let refundCalls = 0;
+let lostRefundResponse = false;
 let searchMode: "normal" | "empty" | "duplicate" = "normal";
 const remoteOrders = new Map<string,RemoteOrder>();
 const emails: {subject:string;text:string}[] = [];
@@ -58,11 +60,18 @@ globalThis.fetch = async (input, init) => {
     if (lostCreateResponse) { lostCreateResponse = false; throw new Error("Simulated connection timeout after create"); }
     return Response.json(remoteOrders.get(remote.id));
   }
-  const mpPath = url.match(/^https:\/\/api\.mercadopago\.com\/v1\/orders\/([A-Za-z0-9_-]+)(\/cancel)?$/);
+  const mpPath = url.match(/^https:\/\/api\.mercadopago\.com\/v1\/orders\/([A-Za-z0-9_-]+)(\/cancel|\/refund)?$/);
   if (mpPath) {
     const remote = remoteOrders.get(mpPath[1]);
     if (!remote) return new Response(null,{status:404});
-    if (mpPath[2]) {
+    if (mpPath[2] === "/refund") {
+      refundCalls++; assert.equal(init?.method,"POST"); assert.deepEqual(JSON.parse(String(init.body)),{});
+      assert.equal(new Headers(init.headers).get("X-Idempotency-Key"),`pdh-full-refund-${remote.external_reference}`);
+      assert.equal(remote.status,"processed"); remote.status="refunded"; remote.status_detail="refunded"; remote.version=(remote.version??0)+1;
+      if(lostRefundResponse) { lostRefundResponse=false; throw new Error("Simulated timeout after refund"); }
+      return Response.json({id:remote.id,status:"refunded"},{status:201});
+    }
+    if (mpPath[2] === "/cancel") {
       assert.equal(init?.method,"POST"); assert.ok(new Headers(init.headers).has("X-Idempotency-Key"));
       if (remote.status !== "created") return new Response(null,{status:409});
       remote.status = "canceled"; remote.status_detail = "canceled"; remote.total_paid_amount = 0; remote.version = (remote.version ?? 0)+1;
@@ -196,21 +205,51 @@ async function main() {
     assert.equal(manuallyCancelled.no_payment_evidence,evidence);
     assert.ok((await findOrder(manual.id,guest))?.cancellation_sent_at);
     await sendCancellationNotice(manuallyCancelled);
-    assert.equal(emails.filter(mail=>mail.subject.includes("Tu pedido fue cancelado")).length,1);
+    assert.equal(emails.filter(mail=>mail.subject.includes("Tu pedido fue cancelado") && mail.text.includes(manuallyCancelled.id)).length,1);
     assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     await assert.rejects(cancelWithoutPaymentOrder(manuallyCancelled,admin,noPaymentNote,evidence));
     searchMode = "normal";
     const late = remoteOrders.get("ORDTST"+manual.id.replace(/-/g,""))!;
     assert.equal((await applyRemote(late))?.status,"review");
     assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    const pre = await requestOrder(await payload(ids[7]),guest);
+    await assert.rejects(requestCustomerCancellation(pre.id,logged,"Prueba"));
+    assert.equal((await requestCustomerCancellation(pre.id,guest,"Ya no lo necesito")).status,"cancelled");
+    await sendLifecycleNotices(pre.id); await sendLifecycleNotices(pre.id);
+    assert.equal(emails.filter(mail=>mail.subject.includes("Tu pedido fue cancelado") && mail.text.includes(pre.id)).length,1);
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    const pendingCancel = await approveOrder((await requestOrder(await payload(ids[8]),guest)).id,admin);
+    await requestCustomerCancellation(pendingCancel.id,guest,"Cancelar solicitud aprobada");
+    const count = mpCalls; await startPayment(pendingCancel); assert.equal(mpCalls,count);
+    await sendLifecycleNotices(pendingCancel.id); await sendLifecycleNotices(pendingCancel.id);
+    assert.equal(emails.filter(mail=>mail.subject.includes("Nueva solicitud de cancelación") && mail.text.includes(pendingCancel.id)).length,1);
+    await denyCustomerCancellation(pendingCancel.id,admin,"Coordinar con la tienda");
+    await sendLifecycleNotices(pendingCancel.id);
+    assert.ok(emails.some(mail=>mail.subject.includes("Respuesta a tu solicitud") && mail.text.includes(pendingCancel.id)));
+    await cancelApprovedOrder(pendingCancel.id,"Cancelar de común acuerdo",admin);
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    const refundTarget = await startPayment(await approveOrder((await requestOrder(await payload(ids[9]),guest)).id,admin));
+    const refundRemote = remoteOrders.get(refundTarget.mp_order_id!)!;
+    refundRemote.status="processed"; refundRemote.status_detail="accredited"; refundRemote.total_paid_amount=10500; refundRemote.version=2;
+    await applyRemote(refundRemote);
+    await requestCustomerCancellation(refundTarget.id,guest,"Solicito devolución total");
+    assert.equal(await fulfillOrder(refundTarget.id),undefined);
+    lostRefundResponse=true;
+    const attempts=await Promise.allSettled([refundPaidOrder(refundTarget.id,admin,"Reembolso total"),refundPaidOrder(refundTarget.id,admin,"Reembolso total")]);
+    assert.ok(attempts.some(result=>result.status==="fulfilled")); assert.equal(refundCalls,1);
+    const confirmedRefund=(await findOrder(refundTarget.id,guest))!;
+    assert.equal(confirmedRefund.status,"refunded"); assert.ok(confirmedRefund.refund_confirmed_at); assert.ok(confirmedRefund.refund_started_by); assert.ok(confirmedRefund.refund_sent_at);
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    await assert.rejects(refundPaidOrder(refundTarget.id,admin,"Otro reembolso")); assert.equal(refundCalls,1);
+    await restockVerifiedRefund(confirmedRefund); assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     await assert.rejects(queryDatabase("public","SELECT * FROM public.pdh_orders"));
     console.log("Neon: aprobación, concurrencia, límites físicos, eliminación protegida, creación incierta, recuperación, cancelación, entrega, reembolso y RLS verificados; MP y Resend simulados.");
   } finally {
     globalThis.fetch = originalFetch;
     await withDatabaseTransaction("admin",async client=>{
       // Test fixtures only: an assertion may fail while a mock order is held.
-      await client.query("UPDATE public.pdh_orders SET status='paid' WHERE id=ANY($1::uuid[]) AND stock_reserved AND fulfilled_at IS NULL AND paid_at IS NOT NULL",[ids]);
-      await client.query("UPDATE public.pdh_orders SET fulfilled_at=now() WHERE id=ANY($1::uuid[]) AND stock_reserved AND fulfilled_at IS NULL AND status='paid'",[ids]);
+      await client.query("UPDATE public.pdh_orders SET status='refunded',mp_status='refunded:refunded' WHERE id=ANY($1::uuid[]) AND stock_reserved AND fulfilled_at IS NULL AND paid_at IS NOT NULL",[ids]);
+      await client.query("UPDATE public.pdh_orders SET stock_reserved=false WHERE id=ANY($1::uuid[]) AND stock_reserved AND fulfilled_at IS NULL AND status='refunded'",[ids]);
       await client.query("UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false,mp_order_id=COALESCE(mp_order_id,'ORDTST'||replace(id::text,'-','')),mp_status='canceled:canceled' WHERE id=ANY($1::uuid[]) AND stock_reserved AND fulfilled_at IS NULL AND paid_at IS NULL",[ids]);
       await client.query("DELETE FROM public.pdh_orders WHERE id=ANY($1::uuid[])",[ids]);
       await client.query("DELETE FROM public.pdh_products WHERE id=$1",[product]);

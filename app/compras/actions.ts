@@ -2,9 +2,9 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
-import { findOrder, shopVisitor } from "@/lib/data/shop";
-import { reconcilePayment } from "@/lib/mercado-pago";
-import { queryDatabase } from "@/lib/db/server";
+import { findOrder, requestCustomerCancellation, shopVisitor } from "@/lib/data/shop";
+import { reconcilePayment, sendLifecycleNotices } from "@/lib/mercado-pago";
+import { redirect } from "next/navigation";
 import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function refreshOrder(form: FormData) {
@@ -21,13 +21,17 @@ export async function refreshOrder(form: FormData) {
 }
 
 export async function cancelPendingRequest(form: FormData) {
-  const id = z.string().uuid().safeParse(form.get("id"));
-  if (!id.success) return;
+  const input = z.object({id:z.string().uuid(),reason:z.string().trim().min(1).max(400)}).safeParse({id:form.get("id"),reason:form.get("reason")});
+  if (!input.success || form.get("confirm") !== "on") return;
+  const {id,reason} = input.data;
   const visitor = await shopVisitor();
-  // An approved order must be cancelled/verified in the payment provider instead.
-  await queryDatabase("admin", `UPDATE public.pdh_orders SET status='cancelled', decision_note='Solicitud cancelada por el cliente antes de la aprobación.', updated_at=now()
-    WHERE id=$1 AND status='awaiting_approval' AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3))`,
-    [id.data, visitor.identity?.id ?? null, visitor.guestHash]);
+  let outcome = "solicitud-recibida";
+  try {
+    const order = await requestCustomerCancellation(id,visitor,reason);
+    if (order.status === "cancelled") outcome = "cancelado";
+    await sendLifecycleNotices(id).catch(() => undefined);
+  } catch { outcome = "solicitud-no-registrada"; }
   revalidatePath("/compras");
-  revalidatePath(`/compras/${id.data}`);
+  revalidatePath(`/compras/${id}`);
+  redirect(`/compras/${id}?resultado=${outcome}`);
 }

@@ -6,7 +6,7 @@ import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems,
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
-import { orderEmail } from "../lib/order-email";
+import { lifecycleEmail, orderEmail } from "../lib/order-email";
 import { brand } from "../lib/brand";
 
 const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
@@ -59,6 +59,27 @@ test("el recibo HTML conserva datos de la compra y las condiciones originales ac
   }
   assert.ok(html.includes("Condiciones originales<br>Texto &lt;legal&gt; &amp; detalles"));
   assert.ok(text.includes(emailOrder.terms_snapshot));
+});
+
+test("las notificaciones de cancelación y reembolso no emiten enlaces de pago y distinguen gestión de confirmación", () => {
+  const notices = ["cancel-request","cancel-admin","cancel-denied","cancel-confirmed","refund-started","refund-confirmed"] as const;
+  for (const notice of notices) {
+    const mail=lifecycleEmail(notice,emailOrder,"Motivo <prueba>");
+    assert.ok(mail.html.includes("Motivo &lt;prueba&gt;"));
+    assert.ok(mail.text.includes(emailOrder.id));
+    assert.ok(!mail.html.includes("Pagar con Mercado Pago"));
+  }
+  assert.ok(lifecycleEmail("refund-started",emailOrder).text.includes("todavía no podemos confirmar"));
+  assert.ok(lifecycleEmail("refund-confirmed",emailOrder).text.includes("Monto reembolsado"));
+});
+
+test("solo una orden con reembolso total inequívoco en CLP se considera reembolsada", () => {
+  const local={id:orderId,mp_order_id:"ORDTEST",mp_version:"1",total_clp:10000,status:"paid",stock_reserved:true,approved_at:"2026-12-16T10:00:00Z",paid_at:"2026-12-16T11:00:00Z"};
+  const remote={id:"ORDTEST",external_reference:orderId,total_amount:10000,currency_id:"CLP",status:"refunded",status_detail:"refunded",version:2};
+  assert.equal(classifyRemote(local,remote),"refunded");
+  assert.equal(classifyRemote(local,{...remote,status_detail:undefined}),"review");
+  assert.equal(classifyRemote(local,{...remote,currency_id:undefined}),"review");
+  assert.equal(classifyRemote(local,{...remote,status:"processed",status_detail:"partially_refunded"}),"review");
 });
 
 test("Checkout Pro Orders omite códigos opcionales de artículo demasiado largos y reconoce currency", () => {

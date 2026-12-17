@@ -36,6 +36,11 @@ export type ShopOrder = {
   request_sent_at: string | null; approval_pending_sent_at: string | null;
   mp_status: string | null; mp_version: string; paid_at: string | null; fulfilled_at: string | null;
   receipt_sent_at: string | null; created_at: string; updated_at: string;
+  customer_cancel_requested_at: string | null; customer_cancel_reason: string | null;
+  customer_cancel_denied_at: string | null; customer_cancel_denial_reason: string | null; customer_cancel_denied_by: string | null;
+  customer_cancel_sent_at: string | null; customer_cancel_admin_sent_at: string | null; customer_cancel_denial_sent_at: string | null;
+  cancelled_at: string | null; cancellation_admin_id: string | null;
+  refund_started_at: string | null; refund_started_by: string | null; refund_reason: string | null; refund_started_sent_at: string | null; refund_confirmed_at: string | null; refund_sent_at: string | null;
 };
 const tableFor = (type: CartItem["type"]) => type === "product" ? "pdh_products" : "pdh_pokemon_singles";
 function owns(order: ShopOrder, visitor: Visitor) {
@@ -120,6 +125,28 @@ export async function findOrder(id: string, visitor: Visitor) {
   const { rows } = await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3))", [id, visitor.identity?.id ?? null, visitor.guestHash]);
   return rows[0] as ShopOrder | undefined;
 }
+
+/** Ownership and eligibility are checked within the mutation, including concurrent approval/delivery. */
+export async function requestCustomerCancellation(id: string, visitor: Visitor, reason: string) {
+  if (!reason.trim() || reason.length > 400) throw new ShopError("Indica el motivo de la solicitud.");
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET customer_cancel_requested_at=now(), customer_cancel_reason=$4,
+    status=CASE WHEN status='awaiting_approval' THEN 'cancelled' ELSE status END,
+    decision_note=CASE WHEN status='awaiting_approval' THEN $4 ELSE decision_note END, updated_at=now()
+    WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3)) AND customer_cancel_requested_at IS NULL
+      AND cancellation_requested_at IS NULL AND fulfilled_at IS NULL AND status IN ('awaiting_approval','creating','awaiting_payment','pending','review','paid')
+    RETURNING *`, [id,visitor.identity?.id ?? null,visitor.guestHash,reason.trim()]);
+  if (!rows[0]) throw new ShopError("No se pudo registrar la solicitud. Revisa el estado del pedido.");
+  return rows[0] as ShopOrder;
+}
+
+export async function denyCustomerCancellation(id: string, adminId: string, reason: string) {
+  if (!reason.trim() || reason.length > 400) throw new ShopError("Indica el motivo del rechazo.");
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET customer_cancel_denied_at=now(),customer_cancel_denial_reason=$3,customer_cancel_denied_by=$2,updated_at=now()
+    WHERE id=$1 AND customer_cancel_requested_at IS NOT NULL AND customer_cancel_denied_at IS NULL AND cancellation_requested_at IS NULL
+      AND refund_started_at IS NULL AND fulfilled_at IS NULL AND status IN ('creating','awaiting_payment','pending','review','paid') RETURNING *`,[id,adminId,reason.trim()]);
+  if (!rows[0]) throw new ShopError("Ya no se puede rechazar esta solicitud.");
+  return rows[0] as ShopOrder;
+}
 export async function listOrders(visitor: Visitor) {
   const { rows } = await queryDatabase("admin", "SELECT id, status, total_clp, created_at, fulfilled_at FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND guest_hash=$2) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash]);
   return rows as Pick<ShopOrder, "id" | "status" | "total_clp" | "created_at" | "fulfilled_at">[];
@@ -143,7 +170,7 @@ export async function beginPaymentCreation(id: string) {
   const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders
     SET payment_create_started_at=COALESCE(payment_create_started_at,now()), updated_at=now()
     WHERE id=$1 AND status IN ('creating','awaiting_payment') AND stock_reserved
-    AND fulfilled_at IS NULL AND mp_checkout_url IS NULL AND cancellation_requested_at IS NULL AND approved_at > now() - interval '24 hours'
+    AND fulfilled_at IS NULL AND mp_checkout_url IS NULL AND cancellation_requested_at IS NULL AND (customer_cancel_requested_at IS NULL OR customer_cancel_denied_at IS NOT NULL) AND approved_at > now() - interval '24 hours'
     RETURNING *`, [id]);
   return rows[0] as ShopOrder | undefined;
 }
@@ -160,7 +187,7 @@ export async function cancelUnstartedOrder(id: string, note: string) {
 
 export async function fulfillOrder(id: string) {
   const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET fulfilled_at=now(),updated_at=now()
-    WHERE id=$1 AND status='paid' AND paid_at IS NOT NULL AND stock_reserved AND fulfilled_at IS NULL AND cancellation_requested_at IS NULL RETURNING *`, [id]);
+    WHERE id=$1 AND status='paid' AND paid_at IS NOT NULL AND stock_reserved AND fulfilled_at IS NULL AND cancellation_requested_at IS NULL AND (customer_cancel_requested_at IS NULL OR customer_cancel_denied_at IS NOT NULL) RETURNING *`, [id]);
   return rows[0] as ShopOrder | undefined;
 }
 

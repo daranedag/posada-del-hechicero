@@ -4,7 +4,7 @@ export { verifySignature } from "@/lib/shop-payment";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
 import { brand } from "@/lib/brand";
-import { orderEmail } from "@/lib/order-email";
+import { lifecycleEmail, orderEmail, type LifecycleNotice } from "@/lib/order-email";
 
 export function shopEnabled() {
   return process.env.PDH_SHOP_ENABLED === "true" && Boolean(process.env.MERCADO_PAGO_ACCESS_TOKEN
@@ -81,6 +81,7 @@ export async function applyRemote(remote: RemoteOrder) {
     }
   });
   if (order?.status === "paid" && !order.receipt_sent_at) await sendReceipt(order);
+  if (order) await sendLifecycleNotices(order.id);
   return order;
 }
 
@@ -198,9 +199,10 @@ export async function cancelWithoutPaymentOrder(order: ShopOrder, adminId: strin
 }
 
 /** No release on a timeout, failed request or unverified payment response. */
-export async function cancelApprovedOrder(id: string, note: string) {
+export async function cancelApprovedOrder(id: string, note: string, adminId?: string) {
+  if (adminId) await queryDatabase("admin", `UPDATE public.pdh_orders SET cancellation_admin_id=COALESCE(cancellation_admin_id,$2) WHERE id=$1 AND stock_reserved AND paid_at IS NULL AND fulfilled_at IS NULL AND status IN ('creating','awaiting_payment','pending','review')`,[id,adminId]);
   const cancelled = await cancelUnstartedOrder(id,note);
-  if (cancelled) return cancelled;
+  if (cancelled) { await sendLifecycleNotices(id); return cancelled; }
   const order = (await queryDatabase("admin", `UPDATE public.pdh_orders SET cancellation_requested_at=COALESCE(cancellation_requested_at,now()),decision_note=$2,updated_at=now()
     WHERE id=$1 AND paid_at IS NULL AND fulfilled_at IS NULL AND stock_reserved AND status IN ('creating','awaiting_payment','pending','review') RETURNING *`, [id,note])).rows[0] as ShopOrder | undefined;
   if (!order)
@@ -225,6 +227,36 @@ export async function cancelApprovedOrder(id: string, note: string) {
   return (rows[0] as ShopOrder | undefined) ?? saved;
 }
 
+/** Initiate at most one full refund POST. An ambiguous response is reconciled by GET,
+ * never by issuing a second refund. Only an authorized admin may call this function. */
+export async function refundPaidOrder(id: string, adminId: string, reason: string) {
+  if (!reason.trim() || reason.length > 400) throw new ShopError("Indica el motivo del reembolso.");
+  const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
+  if (!order?.mp_order_id || order.status !== "paid" || !order.paid_at || !order.stock_reserved || order.fulfilled_at) throw new ShopError("Solo se puede iniciar un reembolso total de un pedido pagado y no entregado.");
+  const remote = await readOrder(order.mp_order_id);
+  if (remote.external_reference !== id || remote.total_amount !== order.total_clp || remote.currency_id !== "CLP" || (remote.version !== undefined && remote.version < Number(order.mp_version))) throw new ShopError("No pudimos verificar la referencia, monto o moneda del pago.");
+  if (remote.status === "refunded" && remote.status_detail === "refunded") {
+    const existing = await applyRemote(remote);
+    if (existing?.id === id && existing.status === "refunded" && existing.mp_status === "refunded:refunded") return;
+    throw new ShopError("El reembolso requiere conciliación manual.");
+  }
+  if (remote.status !== "processed" || remote.status_detail !== "accredited" || remote.total_paid_amount !== order.total_clp) throw new ShopError("El pago no está acreditado por el total. Verifica el estado en Mercado Pago antes de reembolsar.");
+  if (order.refund_started_at) throw new ShopError("Ya existe un intento de reembolso. Verifica el pago o contacta a Mercado Pago; no se enviará otro reembolso automáticamente.");
+  // Persist the attempt and block delivery atomically BEFORE calling the provider.
+  const claim = await queryDatabase("admin", `UPDATE public.pdh_orders SET refund_started_at=now(),refund_started_by=$2,refund_reason=$3,
+    cancellation_requested_at=COALESCE(cancellation_requested_at,now()),updated_at=now()
+    WHERE id=$1 AND status='paid' AND paid_at IS NOT NULL AND stock_reserved AND fulfilled_at IS NULL AND refund_started_at IS NULL AND mp_order_id=$4 AND mp_version=$5 RETURNING id`,[id,adminId,reason.trim(),order.mp_order_id,order.mp_version]);
+  if (!claim.rows[0]) throw new ShopError("El pedido cambió o el reembolso ya fue iniciado. Actualiza el panel.");
+  try { await mpJson(`/v1/orders/${encodeURIComponent(order.mp_order_id)}/refund`, {}, `pdh-full-refund-${id}`); }
+  catch { /* Provider may have processed the operation despite the error. */ }
+  try {
+    const verified = await reconcilePayment(order.mp_order_id);
+    if (verified?.id === id && verified.status === "refunded" && verified.mp_status === "refunded:refunded") return;
+  } catch { /* Retain reservation and refund attempt for reconciliation. */ }
+  await sendLifecycleNotices(id);
+  throw new ShopError("Reembolso solicitado; Mercado Pago aún no confirma el resultado. No entregues ni liberes el stock. Usa Verificar pago o contacta al proveedor.",503);
+}
+
 /** The operator has confirmed the merchandise is still physically present.
  * Never restock partial refunds, chargebacks or already delivered purchases. */
 export async function restockVerifiedRefund(order: ShopOrder) {
@@ -232,7 +264,7 @@ export async function restockVerifiedRefund(order: ShopOrder) {
     throw new ShopError("No hay una reserva de un pedido reembolsado pendiente de liberar.");
   const remote = await readOrder(order.mp_order_id);
   if (remote.external_reference !== order.id || remote.total_amount !== order.total_clp ||
-      (remote.currency_id && remote.currency_id !== "CLP") || remote.status !== "refunded" || remote.status_detail !== "refunded")
+      remote.currency_id !== "CLP" || remote.status !== "refunded" || remote.status_detail !== "refunded")
     throw new ShopError("Mercado Pago no confirma el reembolso total de este pedido.");
   await applyRemote(remote);
   const released = await releaseRefundedStock(order.id);
@@ -270,7 +302,7 @@ async function sendStatusEmail(id: string, kind: "request" | "approval_pending")
   const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
   if (!order) return;
   const received = kind === "request";
-  if (received ? order.request_sent_at || order.status !== "awaiting_approval" : order.approval_pending_sent_at || order.decision_sent_at || order.mp_checkout_url || !order.stock_reserved || !!order.cancellation_requested_at || !["creating", "awaiting_payment"].includes(order.status)) return;
+  if (received ? order.request_sent_at || order.status !== "awaiting_approval" : order.approval_pending_sent_at || order.decision_sent_at || order.mp_checkout_url || !order.stock_reserved || !!order.cancellation_requested_at || (!!order.customer_cancel_requested_at && !order.customer_cancel_denied_at) || !["creating", "awaiting_payment"].includes(order.status)) return;
   if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) throw new ShopError("Falta configurar Resend.", 503);
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-${kind}-${id}` },
@@ -315,7 +347,7 @@ export async function sendDecision(order: ShopOrder) {
   if (!current) return;
   order = current;
   if (order.decision_sent_at) return;
-  const approved = order.status === "awaiting_payment" && !!order.approved_at && order.stock_reserved && !order.cancellation_requested_at;
+  const approved = order.status === "awaiting_payment" && !!order.approved_at && order.stock_reserved && !order.cancellation_requested_at && (!order.customer_cancel_requested_at || !!order.customer_cancel_denied_at);
   const declined = order.status === "declined";
   const url = checkoutUrl(order.mp_checkout_url ?? undefined);
   if ((!approved && !declined) || (approved && !url)) return;
@@ -334,6 +366,7 @@ export async function sendDecision(order: ShopOrder) {
 }
 
 export async function refreshOrderPayment(order: ShopOrder) {
+  await sendLifecycleNotices(order.id);
   if (order.status === "cancelled" && order.no_payment_cancelled_at) return sendCancellationNotice(order);
   if (order.status === "awaiting_approval") return sendRequestConfirmation(order);
   if (order.status === "declined") return sendDecision(order);
@@ -355,12 +388,40 @@ export async function refreshOrderPayment(order: ShopOrder) {
   } else if (order.status === "creating" && !order.cancellation_requested_at && shopEnabled()) await startPayment(order);
 }
 
+/** Event-specific, durable mail markers. Failed notifications do not roll back the payment. */
+export async function sendLifecycleNotices(id: string) {
+  if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) return;
+  const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1",[id])).rows[0] as ShopOrder | undefined;
+  if (!order) return;
+  type Notice = {kind: LifecycleNotice; column: keyof ShopOrder; reason?: string | null; admin?: boolean};
+  const notices: Notice[] = [];
+  const active = !!order.customer_cancel_requested_at && !order.customer_cancel_denied_at && !["cancelled","refunded"].includes(order.status);
+  if (active && !order.customer_cancel_sent_at) notices.push({kind:"cancel-request",column:"customer_cancel_sent_at",reason:order.customer_cancel_reason});
+  if (active && !order.customer_cancel_admin_sent_at) notices.push({kind:"cancel-admin",column:"customer_cancel_admin_sent_at",reason:order.customer_cancel_reason,admin:true});
+  if (order.customer_cancel_denied_at && !order.customer_cancel_denial_sent_at) notices.push({kind:"cancel-denied",column:"customer_cancel_denial_sent_at",reason:order.customer_cancel_denial_reason});
+  if (order.status === "cancelled" && order.cancelled_at && !order.no_payment_cancelled_at && !order.cancellation_sent_at) notices.push({kind:"cancel-confirmed",column:"cancellation_sent_at",reason:order.decision_note});
+  if (order.refund_started_at && !order.refund_confirmed_at && !order.refund_started_sent_at) notices.push({kind:"refund-started",column:"refund_started_sent_at",reason:order.refund_reason});
+  if (order.status === "refunded" && order.refund_confirmed_at && !order.refund_sent_at) notices.push({kind:"refund-confirmed",column:"refund_sent_at",reason:order.refund_reason});
+  await Promise.all(notices.map(async notice => {
+    try {
+      const response = await fetch("https://api.resend.com/emails", {method:"POST",headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,"Content-Type":"application/json","Idempotency-Key":`pdh-${notice.kind}-${id}`},body:JSON.stringify({from:process.env.PDH_ORDER_FROM_EMAIL,to:[notice.admin ? brand.email : order.customer_email],reply_to:brand.email,...lifecycleEmail(notice.kind,order,notice.reason)}),cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await queryDatabase("admin", `UPDATE public.pdh_orders SET ${notice.column}=COALESCE(${notice.column},now()) WHERE id=$1`,[id]);
+    } catch { console.error("[Resend] Notificación de pedido pendiente",{orderId:id,kind:notice.kind}); }
+  }));
+}
+
 export async function reconcileOpenOrders() {
   const { rows } = await queryDatabase("admin", `SELECT * FROM public.pdh_orders
     WHERE status IN ('creating','awaiting_payment','pending') OR (status='paid' AND receipt_sent_at IS NULL)
       OR (status='awaiting_approval' AND request_sent_at IS NULL)
       OR (status='declined' AND decision_sent_at IS NULL)
       OR (status='cancelled' AND no_payment_cancelled_at IS NOT NULL AND cancellation_sent_at IS NULL)
+      OR (status='cancelled' AND cancelled_at IS NOT NULL AND cancellation_sent_at IS NULL)
+      OR (customer_cancel_requested_at IS NOT NULL AND customer_cancel_denied_at IS NULL AND status NOT IN ('cancelled','refunded') AND (customer_cancel_sent_at IS NULL OR customer_cancel_admin_sent_at IS NULL))
+      OR (customer_cancel_denied_at IS NOT NULL AND customer_cancel_denial_sent_at IS NULL)
+      OR (refund_started_at IS NOT NULL AND refund_confirmed_at IS NULL AND status IN ('paid','review'))
+      OR (status='refunded' AND refund_confirmed_at IS NOT NULL AND refund_sent_at IS NULL)
       OR (status='review' AND mp_order_id IS NOT NULL AND paid_at IS NULL AND stock_reserved)
     ORDER BY updated_at ASC LIMIT 64`);
   let checked = 0, errors = 0;
