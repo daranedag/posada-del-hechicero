@@ -19,6 +19,8 @@ function escapeHtml(value: string | number) {
 }
 const multiline = (value: string) => escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
 const paragraph = (value: string) => `<p style="margin:0 0 16px;line-height:1.6;overflow-wrap:anywhere;">${multiline(value)}</p>`;
+const trackingHtml = (url?: string) => url ? `<p style="margin:24px 0 0;"><a href="${escapeHtml(url)}" style="color:${color.lavender};font-weight:bold;">Ver estado de mi pedido</a></p><p style="font-size:12px;color:${color.muted};">Enlace personal: no lo compartas. Si compraste con tu cuenta, inicia sesión.</p>` : "";
+const trackingText = (url?: string) => url ? `\n\nVer estado de mi pedido (enlace personal, no compartir): ${url}` : "";
 const itemText = (order: EmailOrder, dash = "—") => order.items.map(line => `${line.quantity} × ${line.name} ${dash} ${clp(line.unitPrice)} c/u = ${clp(line.quantity * line.unitPrice)}`);
 
 function summary(order: EmailOrder, totalLabel: string, showItems = true, showPickup = true) {
@@ -55,7 +57,7 @@ ${paymentUrl ? `<table role="presentation" width="100%" cellspacing="0" cellpadd
 }
 
 /** Content is shared between the plain-text fallback and HTML. No provider side effects. */
-export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
+export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string, tracking?: string) {
   const greeting = `Hola, ${order.customer_name}.`;
   const contact = `Consultas: ${brand.email}`;
   const reference = `Pedido: ${order.id}`;
@@ -69,7 +71,7 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
     const terms = `Condiciones aceptadas: ${order.terms_version}`;
     const text = [...seller, "Confirmación de pedido " + order.id, ...buyer, ...itemText(order), "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), ...fulfillment, terms, order.terms_snapshot].join("\n\n");
     const receiptDetails = `<h2 style="font-size:16px;color:${color.gold};margin:0 0 12px;">Datos de la compra</h2>${[...buyer, ...fulfillment, ...seller].map(paragraph).join("")}<h2 style="font-size:16px;color:${color.gold};margin:24px 0 12px;">${escapeHtml(terms)}</h2><div style="font-size:13px;line-height:1.7;color:${color.muted};overflow-wrap:anywhere;">${multiline(order.terms_snapshot)}</div>`;
-    return { subject, text, html: layout("¡Compra confirmada!", "Pago confirmado", color.success, [greeting, "Hemos recibido la confirmación de tu pago. Aquí tienes el detalle y las condiciones de tu compra."], summary(order, "Total (impuestos incluidos)"), receiptDetails) };
+    return { subject, text: text + trackingText(tracking), html: layout("¡Compra confirmada!", "Pago confirmado", color.success, [greeting, "Hemos recibido la confirmación de tu pago. Aquí tienes el detalle y las condiciones de tu compra."], summary(order, "Total (impuestos incluidos)"), receiptDetails + trackingHtml(tracking)) };
   }
   switch (kind) {
     case "request":
@@ -103,12 +105,12 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
   const cancelled = kind === "cancelled";
   const textDetails = paymentUrl ? [...details.slice(0,2), "Paga en Mercado Pago usando este enlace:", paymentUrl, details[2]] : details;
   const text = [greeting, intro, reference, ...(cancelled ? [...details, `Total: ${clp(order.total_clp)}`] : [...itemText(order, kind === "request" || kind === "approval_pending" ? "-" : "—"), "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`, ...textDetails]), contact].join("\n\n");
-  return { subject, text, html: layout(title, status, accent, [greeting, intro], summary(order, cancelled ? "Total" : "Total con impuestos", !cancelled, !cancelled), details.map(paragraph).join(""), paymentUrl) };
+  return { subject, text: text + trackingText(tracking), html: layout(title, status, accent, [greeting, intro], summary(order, cancelled ? "Total" : "Total con impuestos", !cancelled, !cancelled), details.map(paragraph).join("") + trackingHtml(tracking), paymentUrl) };
 }
 
 export type LifecycleNotice = "cancel-request" | "cancel-admin" | "cancel-denied" | "cancel-confirmed" | "refund-started" | "refund-confirmed";
 
-export function lifecycleEmail(kind: LifecycleNotice, order: EmailOrder, reason?: string | null) {
+export function lifecycleEmail(kind: LifecycleNotice, order: EmailOrder, reason?: string | null, tracking?: string) {
   const content: Record<LifecycleNotice, { title: string; status: string; intro: string; accent: string }> = {
     "cancel-request": { title: "Recibimos tu solicitud de cancelación", status: "Solicitud recibida", intro: "Recibimos tu solicitud. La tienda revisará el estado del pedido y del pago. No intentes realizar otro pago ni retirar el pedido hasta recibir una respuesta.", accent: color.gold },
     "cancel-admin": { title: "Nueva solicitud de cancelación", status: "Requiere revisión", intro: "Un cliente solicitó cancelar su pedido. Revisa Pedidos online en el panel de administración para verificar el pago y resolver la solicitud.", accent: color.gold },
@@ -121,6 +123,6 @@ export function lifecycleEmail(kind: LifecycleNotice, order: EmailOrder, reason?
   const greeting = kind === "cancel-admin" ? `Cliente: ${order.customer_name}` : `Hola, ${order.customer_name}.`;
   const label = kind === "refund-confirmed" ? "Monto reembolsado" : "Total del pedido";
   const details = reason ? [`Motivo: ${reason}`] : [];
-  return { subject: `${title} · ${brand.name}`, text: [greeting,intro,`Pedido: ${order.id}`,`${label}: ${clp(order.total_clp)}`,...details,`Consultas: ${brand.email}`].join("\n\n"),
-    html: layout(title,status,accent,[greeting,intro],summary(order,label,false,false),details.map(paragraph).join("")) };
+  return { subject: `${title} · ${brand.name}`, text: [greeting,intro,`Pedido: ${order.id}`,`${label}: ${clp(order.total_clp)}`,...details,`Consultas: ${brand.email}`].join("\n\n") + trackingText(kind === "cancel-admin" ? undefined : tracking),
+    html: layout(title,status,accent,[greeting,intro],summary(order,label,false,false),details.map(paragraph).join("") + trackingHtml(kind === "cancel-admin" ? undefined : tracking)) };
 }

@@ -28,9 +28,14 @@ test("valida la carta, sus variantes, precio entero y stock; permite precio e im
 
 test("los filtros están acotados y la paginación mantiene los criterios sin aceptar órdenes SQL", () => {
   const filters = parseCardFilters({ q: " Pikachu 151 ", idioma: "es", estado: "NM", stock: "1", orden: "price-desc", pagina: "2" });
-  assert.deepEqual(filters, { query: "Pikachu 151", language: "es", condition: "NM", inStock: true, sort: "price-desc", page: 2 });
+  assert.deepEqual(filters, { query: "Pikachu 151", language: "es", condition: "NM", inStock: true, onlineOnly: false, min: null, max: null, sort: "price-desc", page: 2 });
   assert.equal(cardCatalogHref(pokemonSinglesPath, filters, 3), "/singles/pokemon?q=Pikachu+151&idioma=es&estado=NM&stock=1&orden=price-desc&pagina=3");
   assert.deepEqual(parseCardFilters({ q: ["one", "two"], idioma: "bad", orden: "name; DROP TABLE", pagina: "-2" }), parseCardFilters({}));
+  const online = parseCardFilters({ online: "1", min: "12000", max: "5000" });
+  assert.equal(online.onlineOnly, true);
+  assert.equal(online.min, 5000);
+  assert.equal(online.max, 12000);
+  assert.equal(cardCatalogHref(pokemonSinglesPath, online, 2), "/singles/pokemon?online=1&min=5000&max=12000&pagina=2");
 });
 
 test("eliminación requiere UUID, versión y confirmación explícita", () => {

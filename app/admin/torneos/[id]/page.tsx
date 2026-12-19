@@ -3,7 +3,6 @@ import { CalendarClock, Clipboard, Download, ExternalLink, Save, Users } from "l
 import { notFound } from "next/navigation";
 import { deleteTournamentAction, deleteTournamentPlayerAction, saveStandingsAction, updateTournamentDeadlineAction, updateTournamentStartAction, updateTournamentStatusAction } from "@/app/admin/actions";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { TournamentDateTimeFields } from "@/components/tournament-date-time-fields";
@@ -53,7 +52,6 @@ export default async function TournamentAdminPage({
   const standingsFormId = `standings-${id}`;
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       {estado && (
         <p className={`mb-6 rounded-lg border p-3 text-sm font-semibold ${operationSucceeded ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200" : "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"}`}>
           {operationMessages[estado] ?? "No pudimos actualizar el estado del torneo. Inténtalo nuevamente."}

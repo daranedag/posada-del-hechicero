@@ -5,6 +5,8 @@ import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
 import { brand } from "@/lib/brand";
 import { lifecycleEmail, orderEmail, type LifecycleNotice } from "@/lib/order-email";
+import { orderTrackingUrl, recoverySecret } from "@/lib/order-access";
+const trackingFor = (order: ShopOrder) => orderTrackingUrl(order, process.env.NEXT_PUBLIC_APP_URL ?? "", recoverySecret());
 
 export function shopEnabled() {
   return process.env.PDH_SHOP_ENABLED === "true" && Boolean(process.env.MERCADO_PAGO_ACCESS_TOKEN
@@ -285,10 +287,11 @@ export async function verifyForFulfillment(order: ShopOrder) {
 export async function sendReceipt(order: ShopOrder) {
   if (order.receipt_sent_at || !order.paid_at || !process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) return;
   // Same immutable contract + idempotency key on webhook/cron retry.
+  const tracking = trackingFor(order);
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-order-${order.id}` },
-    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email, ...orderEmail("receipt", order), text: receiptText(order) }),
+    body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email, ...orderEmail("receipt", order, undefined, tracking), text: receiptText(order) + (tracking ? `\n\nVer estado de mi pedido (enlace personal): ${tracking}` : "") }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
@@ -307,7 +310,7 @@ async function sendStatusEmail(id: string, kind: "request" | "approval_pending")
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-${kind}-${id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email,
-      ...orderEmail(kind, order) }),
+      ...orderEmail(kind, order, undefined, trackingFor(order)) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   }).catch(error => {
     console.error("[Resend] fallo de transporte", { orderId: id, kind, type: error instanceof Error ? error.name : "unknown" });
@@ -331,7 +334,7 @@ export async function sendCancellationNotice(order: ShopOrder) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-cancel-no-payment-${current.id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [current.customer_email], reply_to: brand.email,
-      ...orderEmail("cancelled", current) }),
+      ...orderEmail("cancelled", current, undefined, trackingFor(current)) }),
     cache: "no-store", signal: AbortSignal.timeout(10000),
   }).catch(() => null);
   if (!response?.ok) {
@@ -356,7 +359,7 @@ export async function sendDecision(order: ShopOrder) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `pdh-decision-${order.id}` },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [order.customer_email], reply_to: brand.email,
-      ...orderEmail(approved ? "approved" : "declined", order, url ?? undefined) }), cache: "no-store", signal: AbortSignal.timeout(10000),
+      ...orderEmail(approved ? "approved" : "declined", order, url ?? undefined, trackingFor(order)) }), cache: "no-store", signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     console.error("[Resend] decisión rechazada", { orderId: order.id, status: response.status, codes: providerCodes(await response.json().catch(() => null)) });
@@ -404,7 +407,7 @@ export async function sendLifecycleNotices(id: string) {
   if (order.status === "refunded" && order.refund_confirmed_at && !order.refund_sent_at) notices.push({kind:"refund-confirmed",column:"refund_sent_at",reason:order.refund_reason});
   await Promise.all(notices.map(async notice => {
     try {
-      const response = await fetch("https://api.resend.com/emails", {method:"POST",headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,"Content-Type":"application/json","Idempotency-Key":`pdh-${notice.kind}-${id}`},body:JSON.stringify({from:process.env.PDH_ORDER_FROM_EMAIL,to:[notice.admin ? brand.email : order.customer_email],reply_to:brand.email,...lifecycleEmail(notice.kind,order,notice.reason)}),cache:"no-store",signal:AbortSignal.timeout(10000)});
+      const response = await fetch("https://api.resend.com/emails", {method:"POST",headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,"Content-Type":"application/json","Idempotency-Key":`pdh-${notice.kind}-${id}`},body:JSON.stringify({from:process.env.PDH_ORDER_FROM_EMAIL,to:[notice.admin ? brand.email : order.customer_email],reply_to:brand.email,...lifecycleEmail(notice.kind,order,notice.reason,notice.admin ? undefined : trackingFor(order))}),cache:"no-store",signal:AbortSignal.timeout(10000)});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       await queryDatabase("admin", `UPDATE public.pdh_orders SET ${notice.column}=COALESCE(${notice.column},now()) WHERE id=$1`,[id]);
     } catch { console.error("[Resend] Notificación de pedido pendiente",{orderId:id,kind:notice.kind}); }

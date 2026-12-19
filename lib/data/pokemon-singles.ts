@@ -16,6 +16,7 @@ const sortSql = {
 } as const;
 
 async function listCards(access: DatabaseAccess, filters: CardFilters) {
+  const size = access === "admin" ? 12 : pageSize;
   const conditions: string[] = [];
   const params: unknown[] = [];
   const param = (value: unknown) => { params.push(value); return `$${params.length}`; };
@@ -24,13 +25,16 @@ async function listCards(access: DatabaseAccess, filters: CardFilters) {
   if (filters.language) conditions.push(`language = ${param(filters.language)}`);
   if (filters.condition) conditions.push(`condition = ${param(filters.condition)}`);
   if (filters.inStock) conditions.push("stock > 0");
+  if (filters.onlineOnly) conditions.push("stock > 0 AND price_clp > 0");
+  if (filters.min !== null) conditions.push(`price_clp >= ${param(filters.min)}`);
+  if (filters.max !== null) conditions.push(`price_clp <= ${param(filters.max)}`);
   const projection = access === "admin" ? adminColumns : columns;
   const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
-  const limit = param(pageSize + 1);
-  const offset = param((filters.page - 1) * pageSize);
+  const limit = param(size + 1);
+  const offset = param((filters.page - 1) * size);
   try {
     const result = await queryDatabase(access, `SELECT ${projection} FROM public.pdh_pokemon_singles${where} ORDER BY ${sortSql[filters.sort]} LIMIT ${limit} OFFSET ${offset}`, params);
-    return { rows: result.rows.slice(0, pageSize), hasMore: result.rows.length > pageSize, error: false };
+    return { rows: result.rows.slice(0, size), hasMore: result.rows.length > size, error: false };
   } catch {
     return { rows: [], hasMore: false, error: true };
   }
@@ -53,12 +57,18 @@ export async function getPokemonSingles(filters: CardFilters) {
   catch { return { cards: [], hasMore: false, error: true }; }
 }
 
-export async function searchPokemonSingles(words: string[], requestedPage: number, size: number) {
+export const getPublicPokemonSingle = unstable_cache(async (id: string) => {
+  const { rows } = await queryDatabase("public", `SELECT ${columns} FROM public.pdh_pokemon_singles WHERE id=$1 AND status='published'`, [id]);
+  return (rows[0] as unknown as PokemonSingle | undefined) ?? null;
+}, publicCacheKey("single-detail"), { tags: [publicCacheTags.singles], revalidate: 300 });
+
+export async function searchPokemonSingles(words: string[], requestedPage: number, size: number, filters?: Pick<CardFilters, "min" | "max" | "onlineOnly" | "sort">) {
   try {
     const { rows: [result] } = await queryDatabase("public", `
       WITH matches AS (
         SELECT ${columns} FROM public.pdh_pokemon_singles AS card
-        WHERE status = 'published' AND stock > 0 AND NOT EXISTS (
+        WHERE status = 'published' AND (NOT $5::boolean OR (stock > 0 AND price_clp > 0))
+          AND ($6::int IS NULL OR price_clp >= $6) AND ($7::int IS NULL OR price_clp <= $7) AND NOT EXISTS (
           SELECT 1 FROM unnest($1::text[]) AS query(word)
           WHERE strpos(lower(regexp_replace(normalize(concat_ws(' ', card.name, card.set_name, card.collector_number), NFD), $2, '', 'g')), word) = 0
         )
@@ -68,9 +78,9 @@ export async function searchPokemonSingles(words: string[], requestedPage: numbe
         FROM matches
       )
       SELECT total, page, ARRAY(
-        SELECT to_jsonb(card) FROM matches AS card ORDER BY ${sortSql.name}
+        SELECT to_jsonb(card) FROM matches AS card ORDER BY ${sortSql[filters?.sort ?? "name"]}
         LIMIT $3 OFFSET (pages.page - 1) * $3
-      ) AS cards FROM pages`, [words, "[\u0300-\u036f]", size, requestedPage]);
+      ) AS cards FROM pages`, [words, "[\u0300-\u036f]", size, requestedPage, !!filters?.onlineOnly, filters?.min ?? null, filters?.max ?? null]);
     return { cards: result.cards as PokemonSingle[], total: Number(result.total), page: Number(result.page), error: false };
   } catch {
     return { cards: [], total: 0, page: 1, error: true };

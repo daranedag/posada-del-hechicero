@@ -1,18 +1,53 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHmac } from "node:crypto";
-import { canBuy, cartSchema, checkoutSchema, contractVersion, parseCart, quoteMatches } from "../lib/shop";
+import { canBuy, cartSchema, checkoutContactSchema, checkoutSchema, contractVersion, parseCart, quoteMatches, sameOrderRequest } from "../lib/shop";
+import { createOrderAccess, orderTrackingUrl, verifyOrderAccess, recoveryDuration } from "../lib/order-access";
+import { orderStatusView, orderMilestones, type OrderStatusInput } from "../lib/order-status";
 import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, verifySignature } from "../lib/shop-payment";
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
 import { lifecycleEmail, orderEmail } from "../lib/order-email";
 import { brand } from "../lib/brand";
+import { cartEstimate } from "../lib/cart-estimate";
 
 const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
 const orderId = "df14cf62-4ddb-46ad-be76-b6a7d4bcb840";
 const item = { type: "product" as const, id, quantity: 2 };
+
+test("el carro conserva los datos visibles al cambiar cantidades mientras se verifica", () => {
+  const quote = { lines: [{ ...item, name: "Juego", unitPrice: 5000, stock: 4 }], total: 10000, issues: [], products: [{ type: item.type, id, name: "Juego", image: "/juego.jpg", href: "/producto/juego", stock: 4, issue: null }] };
+  const result = cartEstimate([{ ...item, quantity: 3 }], quote);
+  assert.equal(result.rows[0].line?.name, "Juego");
+  assert.equal(result.rows[0].product?.image, "/juego.jpg");
+  assert.equal(result.rows[0].item.quantity, 3);
+  assert.equal(result.total, 15000);
+  assert.equal(result.complete, true);
+  assert.equal(quote.total, 10000);
+  assert.equal(cartEstimate([], quote).total, 0);
+});
+
+test("el carro no presenta una estimación completa si hay artículos aún sin cotizar", () => {
+  const quote = { lines: [{ ...item, name: "Juego", unitPrice: 5000, stock: 4 }], total: 10000, issues: [] };
+  const unknown = { ...item, id: orderId, quantity: 1 };
+  const result = cartEstimate([item, unknown], quote);
+  assert.equal(result.complete, false);
+  assert.equal(result.rows[1].line, undefined);
+  assert.equal(cartEstimate([item]).complete, false);
+});
 const base = { id: orderId, items: [item], expectedPrices: [5000], expectedNames: ["Juego"], expectedTotal: 10000, name: "Cliente prueba", email: "test@example.com", phone: "+56 9 9999 9999", registered: false, accepted: true, version: contractVersion };
+
+test("un reintento solo recupera el pedido si coincide el contenido y los datos originales", () => {
+  const input = checkoutSchema.parse(base);
+  const order = { user_id: null, customer_name: input.name, customer_email: input.email, customer_phone: input.phone, items: [{ ...item, name: "Juego", unitPrice: 5000, stock: 4 }], total_clp: 10000, terms_version: contractVersion };
+  assert.equal(sameOrderRequest(order, input, null, input.email), true);
+  for (const changes of [{ name: "Otro cliente" }, { phone: "123456789" }, { expectedPrices: [6000] }, { expectedNames: ["Otro juego"] }, { expectedTotal: 20000 }, { items: [{ ...item, quantity: 1 }] }]) {
+    assert.equal(sameOrderRequest(order, { ...input, ...changes }, null, input.email), false);
+  }
+  assert.equal(sameOrderRequest(order, input, null, "other@example.com"), false);
+  assert.equal(sameOrderRequest(order, { ...input, registered: true }, id, input.email), false);
+});
 
 const emailOrder = {
   id: orderId, customer_name: "Cliente <prueba>", customer_email: "test@example.com", customer_phone: "+56 9 9999 9999",
@@ -20,6 +55,47 @@ const emailOrder = {
   pickup_details: "Retiro en tienda", decision_note: "Sin stock <confirmado>", accepted_at: "2026-12-16T10:00:00Z",
   paid_at: "2026-12-16T11:00:00Z", terms_version: contractVersion, terms_snapshot: "Condiciones originales\nTexto <legal> & detalles",
 };
+
+test("el contacto del checkout usa las mismas reglas que la confirmación", () => {
+  assert.equal(checkoutContactSchema.safeParse(base).success, true);
+  for (const changes of [{ name: " " }, { email: "no-email" }, { phone: "(  )   " }]) {
+    assert.equal(checkoutContactSchema.safeParse({...base,...changes}).success, false);
+    assert.equal(checkoutSchema.safeParse({...base,...changes}).success, false);
+  }
+});
+
+test("el enlace recupera solo un pedido invitado, no admite alteraciones y vence", () => {
+  const secret = "order-test-secret-32-characters-long";
+  const date = "2026-12-16T10:00:00Z", now = Date.parse(date) / 1000;
+  const token = createOrderAccess(orderId,date,secret)!;
+  assert.deepEqual(verifyOrderAccess(token,secret,now),{id:orderId,expires:now+recoveryDuration});
+  assert.equal(verifyOrderAccess(token.replace(orderId,id),secret,now),null);
+  assert.equal(verifyOrderAccess(token,secret+"x",now),null);
+  assert.equal(verifyOrderAccess(token,secret,now+recoveryDuration),null);
+  assert.equal(createOrderAccess(orderId,date,"short"),null);
+  const guestLink = new URL(orderTrackingUrl({id:orderId,user_id:null,created_at:date},"https://example.com",secret)!);
+  assert.equal(guestLink.pathname,`/compras/${orderId}`);
+  assert.equal(guestLink.search,"");
+  assert.equal(guestLink.hash,`#acceso=${token}`);
+  assert.equal(new URL(orderTrackingUrl({id:orderId,user_id:id,created_at:date},"https://example.com",secret)!).hash,"");
+  assert.equal(orderTrackingUrl({id:orderId,user_id:null,created_at:date},"http://example.com",secret),undefined);
+  assert.ok(orderEmail("request",emailOrder,undefined,guestLink.href).text.includes(guestLink.href));
+  assert.ok(orderEmail("request",emailOrder,undefined,guestLink.href).html.includes(guestLink.href));
+  assert.ok(!lifecycleEmail("cancel-admin",emailOrder,undefined,guestLink.href).html.includes(token));
+});
+
+test("seguimiento solo permite pagar una orden aprobada con reserva y enlace vigente", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z");
+  const state: OrderStatusInput = {status:"awaiting_payment",fulfilled_at:null,customer_cancel_requested_at:null,customer_cancel_denied_at:null,cancellation_requested_at:null,refund_started_at:null,payment_create_started_at:"2026-12-16T10:00:00Z",approved_at:"2026-12-16T09:00:00Z",decision_sent_at:"2026-12-16T10:01:00Z",mp_order_id:"mock-id",paid_at:null,stock_reserved:true,mp_checkout_url:"https://www.mercadopago.cl/checkout"};
+  assert.equal(orderStatusView(state,now).paymentUrl,state.mp_checkout_url);
+  assert.equal(orderStatusView({...state,decision_sent_at:null},now).paymentUrl,null);
+  assert.equal(orderStatusView({...state,mp_order_id:null},now).paymentUrl,null);
+  for(const fields of [{stock_reserved:false},{approved_at:null},{status:"pending"},{status:"paid"},{status:"review"},{status:"cancelled"},{status:"refunded"},{mp_checkout_url:"https://example.com"},{customer_cancel_requested_at:"2026-12-16T11:00:00Z"},{refund_started_at:"2026-12-16T11:00:00Z"},{cancellation_requested_at:"2026-12-16T11:00:00Z"},{paid_at:"2026-12-16T11:00:00Z"}]) assert.equal(orderStatusView({...state,...fields},now).paymentUrl,null);
+  assert.equal(orderStatusView(state,now+86400000).paymentUrl,null);
+  assert.equal(orderStatusView({...state,status:"paid",fulfilled_at:"2026-12-16T11:00:00Z"},now).group,"cerrados");
+  assert.equal(orderStatusView({...state,status:"awaiting_approval"},now).group,"seguimiento");
+  assert.deepEqual(orderMilestones({...state,created_at:"2026-12-16T08:00:00Z",cancelled_at:null,refund_confirmed_at:null}).map(event=>event.label),["Solicitud recibida","Pedido aprobado","Enlace de pago enviado"]);
+});
 
 test("los seis correos de compra incluyen el diseño de marca, texto alternativo y estado correspondiente", () => {
   const kinds = ["request", "approval_pending", "approved", "declined", "cancelled", "receipt"] as const;

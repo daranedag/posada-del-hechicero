@@ -6,12 +6,15 @@ import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { getCustomerIdentity } from "@/lib/auth/customer";
 import { brand } from "@/lib/brand";
 import { termsDocument, legalUpdatedAt } from "@/lib/legal";
-import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, type CartItem, type Checkout, type Quote, type CartLine } from "@/lib/shop";
+import { recoverySecret, verifyOrderAccess } from "@/lib/order-access";
+import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, sameOrderRequest, type CartItem, type Checkout, type Quote, type CartLine, type QuoteProduct } from "@/lib/shop";
+import { productHref } from "@/lib/store-showcase";
 
 export class ShopError extends Error {
-  constructor(message: string, readonly status = 409) { super(message); }
+  constructor(message: string, readonly status = 409, readonly existingOrderId?: string) { super(message); }
 }
 const guestCookie = "pdh_shop_session";
+const recoveredCookie = "pdh_order_access";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 export async function shopVisitor(create = false) {
   const jar = await cookies();
@@ -21,7 +24,17 @@ export async function shopVisitor(create = false) {
     token = randomBytes(32).toString("hex");
     jar.set(guestCookie, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 90 });
   }
-  return { guestHash: token ? hash(token) : null, identity: await getCustomerIdentity() };
+  const recovered = verifyOrderAccess(jar.get(recoveredCookie)?.value ?? "", recoverySecret());
+  return { guestHash: token ? hash(token) : null, identity: await getCustomerIdentity(), recoveredId: recovered?.id ?? null };
+}
+export async function recoverGuestOrder(id: string, token: string) {
+  const access = verifyOrderAccess(token, recoverySecret());
+  if (!access || access.id !== id) return false;
+  const { rows } = await queryDatabase("admin", "SELECT id FROM public.pdh_orders WHERE id=$1 AND user_id IS NULL", [id]);
+  if (!rows[0]) return false;
+  const jar = await cookies();
+  jar.set(recoveredCookie, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/compras", expires: new Date(access.expires * 1000) });
+  return true;
 }
 type Visitor = Awaited<ReturnType<typeof shopVisitor>>;
 export type ShopOrder = {
@@ -49,25 +62,28 @@ function owns(order: ShopOrder, visitor: Visitor) {
 
 async function quoteWith(client: PoolClient, items: CartItem[], lock = false): Promise<Quote> {
   const lines: CartLine[] = [], issues: string[] = [];
+  const products: QuoteProduct[] = [];
   // Consistent lock order prevents races and deadlocks between multi-product purchases.
   for (const item of [...items].sort((a,b) => cartKey(a).localeCompare(cartKey(b)))) {
     const product = item.type === "product";
     const { rows } = await client.query(
-      `SELECT name, price_clp, stock, ${product ? "availability" : "'disponible' AS availability, set_name, collector_number, condition, language, variant"}
+      `SELECT name, price_clp, stock, ${product ? "availability, COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image_url" : "image_url, 'disponible' AS availability, set_name, collector_number, condition, language, variant"}
        FROM public.${tableFor(item.type)} WHERE id=$1 AND status='published'${lock ? " FOR UPDATE" : ""}`, [item.id]);
     const row = rows[0];
-    if (!row) { issues.push("Un producto ya no está publicado. Quítalo del carro."); continue; }
+    if (!row) { const issue = "Un producto ya no está publicado. Quítalo del carro."; issues.push(issue); products.push({ type: item.type, id: item.id, name: "Producto no publicado", image: null, href: null, stock: null, issue }); continue; }
     const name = product ? row.name : `${row.name} · ${row.set_name} #${row.collector_number} · ${row.condition} · ${row.language} · ${row.variant}`;
     const availability = product && row.availability === "agotado" && row.stock > 0 ? "disponible" : row.availability;
-    if (!canBuy(row.price_clp, row.stock, availability)) { issues.push(`${name}: no disponible para compra online.`); continue; }
+    const preview: QuoteProduct = { type: item.type, id: item.id, name, image: row.image_url ?? null, href: product ? productHref({id: item.id, name}) : `/singles/pokemon/${item.id}`, stock: row.stock, issue: null };
+    products.push(preview);
+    if (!canBuy(row.price_clp, row.stock, availability)) { preview.issue = "No disponible para compra online. Quita el producto o consulta a la tienda."; issues.push(`${name}: no disponible para compra online.`); continue; }
     const line = { ...item, name: String(name), unitPrice: Number(row.price_clp), stock: Number(row.stock) };
-    if (item.quantity > line.stock) issues.push(`${name}: quedan ${line.stock} unidades.`);
+    if (item.quantity > line.stock) { preview.issue = `Quedan ${line.stock} unidades. Ajusta la cantidad.`; issues.push(`${name}: quedan ${line.stock} unidades.`); }
     lines.push(line);
   }
   lines.sort((a,b) => items.findIndex(i => cartKey(i) === cartKey(a)) - items.findIndex(i => cartKey(i) === cartKey(b)));
   const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
   if (total > 2147483647) issues.push("El total supera el límite de compra online.");
-  return { lines, total, issues };
+  return { lines, total, issues, products };
 }
 export const quoteCart = (items: CartItem[]) => withDatabaseTransaction("public", client => quoteWith(client, items));
 
@@ -83,6 +99,9 @@ export async function requestOrder(input: Checkout, visitor: Visitor): Promise<S
     const existing = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1", [input.id])).rows[0];
     if (existing) {
       if (!owns(existing, visitor)) throw new ShopError("Pedido no encontrado.", 404);
+      if (!sameOrderRequest(existing, input, input.registered ? visitor.identity!.id : null, input.registered ? visitor.identity!.email : input.email)) {
+        throw new ShopError("Ya existe un pedido de este intento con otros datos. Revísalo antes de crear otro.", 409, existing.id);
+      }
       return existing;
     }
     // Bound abandoned reservations from a single browser/account.
@@ -122,7 +141,7 @@ export async function declineOrder(id: string, adminId: string, reason: string):
   return rows[0] as ShopOrder;
 }
 export async function findOrder(id: string, visitor: Visitor) {
-  const { rows } = await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3))", [id, visitor.identity?.id ?? null, visitor.guestHash]);
+  const { rows } = await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND (guest_hash=$3 OR id=$4)))", [id, visitor.identity?.id ?? null, visitor.guestHash, visitor.recoveredId]);
   return rows[0] as ShopOrder | undefined;
 }
 
@@ -132,9 +151,9 @@ export async function requestCustomerCancellation(id: string, visitor: Visitor, 
   const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET customer_cancel_requested_at=now(), customer_cancel_reason=$4,
     status=CASE WHEN status='awaiting_approval' THEN 'cancelled' ELSE status END,
     decision_note=CASE WHEN status='awaiting_approval' THEN $4 ELSE decision_note END, updated_at=now()
-    WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND guest_hash=$3)) AND customer_cancel_requested_at IS NULL
+    WHERE id=$1 AND (user_id=$2 OR (user_id IS NULL AND (guest_hash=$3 OR id=$5))) AND customer_cancel_requested_at IS NULL
       AND cancellation_requested_at IS NULL AND fulfilled_at IS NULL AND status IN ('awaiting_approval','creating','awaiting_payment','pending','review','paid')
-    RETURNING *`, [id,visitor.identity?.id ?? null,visitor.guestHash,reason.trim()]);
+    RETURNING *`, [id,visitor.identity?.id ?? null,visitor.guestHash,reason.trim(),visitor.recoveredId]);
   if (!rows[0]) throw new ShopError("No se pudo registrar la solicitud. Revisa el estado del pedido.");
   return rows[0] as ShopOrder;
 }
@@ -148,8 +167,8 @@ export async function denyCustomerCancellation(id: string, adminId: string, reas
   return rows[0] as ShopOrder;
 }
 export async function listOrders(visitor: Visitor) {
-  const { rows } = await queryDatabase("admin", "SELECT id, status, total_clp, created_at, fulfilled_at FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND guest_hash=$2) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash]);
-  return rows as Pick<ShopOrder, "id" | "status" | "total_clp" | "created_at" | "fulfilled_at">[];
+  const { rows } = await queryDatabase("admin", "SELECT id, status, total_clp, created_at, fulfilled_at, customer_cancel_requested_at, customer_cancel_denied_at, cancellation_requested_at, refund_started_at, payment_create_started_at, approved_at, paid_at, stock_reserved, mp_checkout_url, decision_sent_at, mp_order_id FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND (guest_hash=$2 OR id=$3)) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash, visitor.recoveredId]);
+  return rows as Pick<ShopOrder, "id" | "status" | "total_clp" | "created_at" | "fulfilled_at" | "customer_cancel_requested_at" | "customer_cancel_denied_at" | "cancellation_requested_at" | "refund_started_at" | "payment_create_started_at" | "approved_at" | "paid_at" | "stock_reserved" | "mp_checkout_url" | "decision_sent_at" | "mp_order_id">[];
 }
 
 export function receiptText(order: ShopOrder) {

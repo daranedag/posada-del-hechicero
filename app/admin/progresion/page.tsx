@@ -1,4 +1,3 @@
-import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { requireAdmin } from "@/lib/auth/admin";
 import { readXpRules } from "@/lib/data/player-portal";
@@ -18,7 +17,6 @@ export default async function ProgressionPage({searchParams}:{searchParams:Promi
   await requireAdmin();
   const [rules,{estado}]=await Promise.all([readXpRules(),searchParams]);
   return <section className="pdh-container py-10">
-    <AdminNav/>
     <p className="pdh-kicker">Comunidad</p><h1 className="mt-3 text-4xl">Experiencia del gremio</h1>
     <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Define los valores de XP. Los cambios recalculan la experiencia histórica de todos los miembros, sin duplicar participaciones. No son puntos canjeables.</p>
     {estado && <p role="status" className="pdh-panel mt-5 p-3 text-sm">{estado==="guardado"?"Reglas actualizadas.":"No pudimos guardar las reglas. Revisa que todos los valores sean enteros no negativos."}</p>}

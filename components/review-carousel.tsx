@@ -44,8 +44,8 @@ export function ReviewCarousel({ children, count }: { children: ReactNode; count
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col">
       {count > 1 && (
-        <div className="mb-3 flex items-center justify-between gap-2 sm:hidden">
-          <p className="text-xs font-semibold text-muted-foreground">Desliza para ver más</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-muted-foreground">Opiniones destacadas</p>
           <div className="flex shrink-0 items-center gap-2">
             <button type="button" className={arrowClass} aria-label="Opinión anterior" aria-controls={trackId} disabled={index === 0} onClick={() => step(-1)}>
               <ChevronLeft className="size-5" aria-hidden="true" />
@@ -58,7 +58,7 @@ export function ReviewCarousel({ children, count }: { children: ReactNode; count
         </div>
       )}
       <ul id={trackId} ref={track} onScroll={update} aria-label="Opiniones destacadas de Google"
-        className="pdh-shelf-track flex w-full min-w-0 max-w-full flex-1 snap-x snap-mandatory gap-4 overflow-x-auto pb-2 max-sm:[contain:inline-size] sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-3">
+        className="pdh-shelf-track flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [contain:inline-size]">
         {children}
       </ul>
     </div>

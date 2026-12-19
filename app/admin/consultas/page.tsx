@@ -1,6 +1,5 @@
 import { Archive, Mail, MessageSquareText } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { adminDb } from "@/lib/db/admin";
@@ -31,7 +30,6 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
 
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div><p className="pdh-kicker">Historial</p><h1 className="mt-4 text-5xl leading-none">Historial de consultas</h1></div>
         <p className="max-w-md text-sm leading-6 text-muted-foreground">Consultas recibidas antes del cambio a Instagram. Los mensajes nuevos se atienden directamente en Instagram.</p>

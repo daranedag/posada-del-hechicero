@@ -1,4 +1,3 @@
-import { AdminNav } from "@/components/admin-nav";
 import { createTournamentAction } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth/admin";
 import { TournamentDateTimeFields } from "@/components/tournament-date-time-fields";
@@ -12,7 +11,6 @@ export default async function NewTournamentPage({ searchParams }: { searchParams
   const { error } = await searchParams;
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <div className="mx-auto max-w-3xl"><p className="pdh-kicker">Nuevo evento competitivo</p><h1 className="mt-4 text-5xl leading-none">Crear torneo</h1><p className="mt-4 text-sm leading-6 text-muted-foreground">Al guardarlo quedará abierto y recibirás un código único para compartir.</p>
         {error && <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{errors[error] ?? errors.guardar}</p>}
         <form action={createTournamentAction} className="pdh-panel mt-8 grid gap-5 p-6 sm:p-8">

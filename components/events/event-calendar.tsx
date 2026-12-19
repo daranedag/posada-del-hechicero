@@ -20,7 +20,7 @@ export function EventCalendar({ month, events, initialNow, admin = false }: { mo
     document.addEventListener("visibilitychange", update);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update); };
   }, []);
-  const monthHref = (value: string) => admin ? `/admin/eventos?mes=${value}` : `/?mes=${value}#calendario`;
+  const monthHref = (value: string) => admin ? `/admin/eventos?mes=${value}` : `/calendario?mes=${value}#calendario`;
   const { first, last } = monthRange(month);
   const leading = (new Date(`${first}T12:00:00Z`).getUTCDay() + 6) % 7;
   const days: string[] = [];

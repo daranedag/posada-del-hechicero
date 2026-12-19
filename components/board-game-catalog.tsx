@@ -3,34 +3,37 @@
 import { Slider } from "@base-ui/react/slider";
 import { ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BoardGameGallery } from "@/components/board-game-gallery";
-import Link from "next/link";
-import { AddToConsultButton } from "@/components/consult-cart";
-import { AddToCartButton } from "@/components/shop/cart";
-import { canBuy } from "@/lib/shop";
-import { FavoriteButton } from "@/components/mi-posada/favorite-button";
-import { InstagramMessageButton } from "@/components/instagram-message-button";
-import { formatClp, productHref } from "@/lib/store-showcase";
-import {
-  boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, stockAvailability, type BoardGame, type BoardGameSort, type ProductCatalogKey,
-} from "@/lib/board-games";
-
+import { ShelfCard } from "@/components/product-shelf";
+import { toShelfItem } from "@/lib/store-showcase";
+import { boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, type BoardGame, type BoardGameSort, type ProductCatalogKey } from "@/lib/board-games";
 const desktopQuery = "(min-width: 640px)";
 const mobileBatchSize = 4;
 const currencyFormat = { style: "currency", currency: "CLP" } as const;
 const price = new Intl.NumberFormat("es-CL", currencyFormat);
 type PriceRange = [min: number, max: number];
-const initialFilters = { name: "", prices: null as PriceRange | null, sort: "name" as BoardGameSort };
+const initialFilters = { name: "", prices: null as PriceRange | null, sort: "recent" as BoardGameSort, availability: "", recentOnly: false };
 
+function readFilters(search: string): typeof initialFilters {
+  const params = new URLSearchParams(search);
+  const sort = params.get("orden") ?? "", availability = params.get("disponibilidad") ?? "";
+  const from = params.get("min"), to = params.get("max"), low = Number(from), high = Number(to);
+  return { name: (params.get("q") ?? "").slice(0, 160), sort: Object.hasOwn(boardGameSortOptions, sort) ? sort as BoardGameSort : "recent", availability: Object.hasOwn(boardGameAvailabilityLabels, availability) ? availability : "", recentOnly: params.get("recientes") === "1", prices: from !== null && to !== null && Number.isSafeInteger(low) && Number.isSafeInteger(high) && low >= 0 && high >= low ? [low, high] : null };
+}
+function subscribeToFilters(callback: () => void) {
+  window.addEventListener("popstate", callback); window.addEventListener("pdh-catalog-filters", callback);
+  return () => { window.removeEventListener("popstate", callback); window.removeEventListener("pdh-catalog-filters", callback); };
+}
+function writeFilters(filters: typeof initialFilters) {
+  const url = new URL(window.location.href);
+  for (const key of ["q", "orden", "disponibilidad", "recientes", "min", "max"]) url.searchParams.delete(key);
+  if (filters.name) url.searchParams.set("q", filters.name);
+  if (filters.sort !== "recent") url.searchParams.set("orden", filters.sort);
+  if (filters.availability) url.searchParams.set("disponibilidad", filters.availability);
+  if (filters.recentOnly) url.searchParams.set("recientes", "1");
+  if (filters.prices) { url.searchParams.set("min", String(filters.prices[0])); url.searchParams.set("max", String(filters.prices[1])); }
+  window.history.replaceState(null, "", url); window.dispatchEvent(new Event("pdh-catalog-filters"));
+}
 const priceThumbClass = "size-5 rounded-full border-2 border-primary bg-background shadow-sm focus-within:z-10 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2";
-
-const availabilityClass = {
-  disponible: "bg-secondary text-success",
-  agotado: "bg-secondary text-destructive",
-  por_encargo: "bg-secondary text-link",
-  preventa: "bg-brand-plum text-white",
-  consultar: "bg-secondary text-secondary-foreground",
-};
 
 function subscribeToViewport(onChange: () => void) {
   const media = window.matchMedia(desktopQuery);
@@ -67,47 +70,11 @@ function BackToCatalogStart() {
   );
 }
 
-function GameCard({ game, catalog }: { game: BoardGame; catalog: ProductCatalogKey }) {
-  const { gameSystem, item, title } = productCatalogs[catalog];
-  const isBoardGame = catalog === "juegos-de-mesa";
-  const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
-  const availability = stockAvailability(game.availability, game.stock);
-  return (
-    <article className="pdh-panel pdh-catalog-card">
-      <BoardGameGallery name={game.name} images={isBoardGame ? game.images.slice(0, 2) : game.images} />
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 lg:p-6">
-        <div className="flex flex-wrap gap-1.5">
-          {game.recent && <span className="pdh-product-badge max-w-full break-words bg-brand-gold text-brand-night">Recién agregado</span>}
-          <span className={`pdh-product-badge max-w-full break-words ${availabilityClass[availability]}`}>
-            {boardGameAvailabilityLabels[availability]}
-          </span>
-        </div>
-        {game.stock !== null && <p className="text-xs text-muted-foreground">Stock: {game.stock} {game.stock === 1 ? "unidad" : "unidades"}</p>}
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 break-words text-lg"><Link href={productHref(game)} prefetch={false} className="text-foreground hover:text-link hover:underline">{game.name}</Link></h3>
-          <FavoriteButton item={{ type: "product", id: game.id }} name={game.name} iconOnly />
-        </div>
-        {isBoardGame && <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs sm:text-sm">
-          {game.players && <div><dt className="text-muted-foreground">Jugadores</dt><dd className="font-bold">{game.players}</dd></div>}
-          {game.duration && <div><dt className="text-muted-foreground">Duración</dt><dd className="font-bold">{game.duration}</dd></div>}
-          {game.recommended_age !== null && <div><dt className="text-muted-foreground">Edad recomendada</dt><dd className="font-bold">{game.recommended_age}+ años</dd></div>}
-        </dl>}
-        <p className="break-words text-sm leading-6 text-muted-foreground">{game.description}</p>
-        <div className="mt-auto grid gap-3 pt-1">
-          {game.price_clp !== null && <p className="pdh-product-price">{price.format(game.price_clp)}</p>}
-          {canBuy(game.price_clp, game.stock, availability) && <AddToCartButton item={{ type:"product",id:game.id }} stock={game.stock!} className="w-full px-2 text-xs sm:text-sm" />}
-          <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${game.name} en Instagram`}
-            message={`Hola, quisiera consultar por el ${productLabel} «${game.name}». ¿Me pueden contar sobre su disponibilidad?`} />
-          <AddToConsultButton className="pdh-consult-button w-full px-2 text-xs sm:text-sm" item={{ id: game.id, name: game.name, kind: title, price: formatClp(game.price_clp) }} />
-        </div>
-      </div>
-    </article>
-  );
-}
-
 export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catalog: ProductCatalogKey }) {
   const { item, items } = productCatalogs[catalog];
-  const [filters, setFilters] = useState(initialFilters);
+  const search = useSyncExternalStore(subscribeToFilters, () => window.location.search, () => "");
+  const filters = useMemo(() => readFilters(search), [search]);
+  const [showFilters, setShowFilters] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(0);
   const batchSize = useSyncExternalStore(subscribeToViewport, getBatchSize, () => mobileBatchSize);
   const loadMoreButton = useRef<HTMLButtonElement>(null);
@@ -132,8 +99,8 @@ export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catal
   const hasPriceRange = priceBounds && priceRange && priceBounds[0] < priceBounds[1];
 
   const matching = useMemo(() => filterBoardGames(games, {
-    name: filters.name, min, max, sort: filters.sort,
-  }), [games, filters.name, filters.sort, min, max]);
+    name: filters.name, min, max, sort: filters.sort, availability: filters.availability, recentOnly: filters.recentOnly,
+  }), [games, filters.name, filters.sort, filters.availability, filters.recentOnly, min, max]);
 
   const visibleCount = Math.min(matching.length, Math.max(batchSize, visibleLimit));
   const hasMore = visibleCount < matching.length;
@@ -154,19 +121,28 @@ export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catal
   }, [hasMore, loadMore, matching]);
 
   function setFilter<Key extends keyof typeof filters>(key: Key, value: (typeof filters)[Key]) {
-    setFilters(previous => ({ ...previous, [key]: value }));
+    writeFilters({ ...filters, [key]: value });
     setVisibleLimit(0);
   }
 
   return (
     <>
-      <section aria-label="Filtros del catálogo" className="pdh-panel mt-8 grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_auto] lg:items-end">
+      <section aria-label="Filtros del catálogo" className="pdh-panel mt-8 grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:items-end">
         <label className="grid min-w-0 gap-2">
           <span className="pdh-label">Nombre del {item}</span>
           <input className="pdh-input min-w-0" type="search" placeholder="Buscar por nombre"
             value={filters.name} onChange={event => setFilter("name", event.target.value)} />
         </label>
-        <div className="grid min-w-0 gap-2" role="group" aria-label="Rango de precios en pesos chilenos">
+        <label className="grid min-w-0 gap-2">
+          <span className="pdh-label">Ordenar por</span>
+          <select className="pdh-input min-w-0" value={filters.sort}
+            onChange={event => setFilter("sort", event.target.value as BoardGameSort)}>
+            {Object.entries(boardGameSortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="pdh-button-secondary sm:col-span-2 lg:hidden" aria-expanded={showFilters} aria-controls="opciones-catalogo" onClick={() => setShowFilters(v => !v)}>{showFilters ? "Ocultar filtros" : "Más filtros"}{filters.availability || filters.recentOnly || filters.prices ? " (activos)" : ""}</button>
+        <div id="opciones-catalogo" className={`sm:col-span-2 gap-4 lg:grid lg:grid-cols-3 ${showFilters ? "grid" : "hidden"}`}>
+          <div className="grid min-w-0 gap-2" role="group" aria-label="Rango de precios en pesos chilenos">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <span className="pdh-label">Rango de precios</span>
             {hasPriceRange && (
@@ -191,15 +167,11 @@ export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catal
             </p>
           )}
         </div>
-        <label className="grid min-w-0 gap-2">
-          <span className="pdh-label">Ordenar por</span>
-          <select className="pdh-input min-w-0" value={filters.sort}
-            onChange={event => setFilter("sort", event.target.value as BoardGameSort)}>
-            {Object.entries(boardGameSortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+          <label className="grid gap-2"><span className="pdh-label">Disponibilidad</span><select className="pdh-input" value={filters.availability} onChange={e => setFilter("availability", e.target.value)}><option value="">Todas</option>{Object.entries(boardGameAvailabilityLabels).map(([key, label]) => <option key={key} value={key}>{key === "disponible" ? "Compra online" : label}</option>)}</select></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.recentOnly} onChange={e => setFilter("recentOnly", e.target.checked)} /> Solo recién agregados</label>
+        </div>
         <button type="button" className="pdh-button-secondary h-11 self-end" onClick={() => {
-          setFilters(initialFilters);
+          writeFilters(initialFilters);
           setVisibleLimit(0);
         }}>
           Limpiar filtros
@@ -211,7 +183,7 @@ export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catal
             Mostrando {visibleCount} de {matching.length} {matching.length === 1 ? item : items}
           </p>
           <ul className="pdh-catalog-grid">
-            {matching.slice(0, visibleCount).map(game => <li key={game.id} className="min-w-0"><GameCard game={game} catalog={catalog} /></li>)}
+            {matching.slice(0, visibleCount).map(game => <li key={game.id} className="min-w-0"><ShelfCard item={toShelfItem(catalog, game)} sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw" /></li>)}
           </ul>
           {hasMore && (
             <button ref={loadMoreButton} type="button" className="pdh-button-secondary justify-self-center" onClick={loadMore}>

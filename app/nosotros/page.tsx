@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock3, Dice5, Mail, MapPin, Sparkles, Swords, Trophy, Users } from "lucide-react";
+import { ArrowRight, Dice5, Sparkles, Swords, Trophy, Users } from "lucide-react";
 import Image from "@/components/site-image";
+import { StoreVisitContent } from "@/components/home-page-content";
 import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = {
@@ -25,6 +26,7 @@ const values = [
   { title: "Claros", body: "Fecha, hora y precio, sin vueltas ni letra chica." },
 ] as const;
 
+export const revalidate = 300;
 export default function AboutPage() {
   return (
     <>
@@ -38,7 +40,7 @@ export default function AboutPage() {
               Un punto de encuentro con un mago anfitrión que recibe a todos con los brazos abiertos.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/#calendario" className="pdh-button-offer">Ver próximos torneos <ArrowRight className="size-4" aria-hidden="true" /></Link>
+              <Link href="/calendario" className="pdh-button-offer">Ver próximos torneos <ArrowRight className="size-4" aria-hidden="true" /></Link>
               <Link href="/#tienda" className="pdh-button-secondary">Explorar la tienda</Link>
             </div>
           </div>
@@ -86,22 +88,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="pdh-section pdh-container" aria-labelledby="visit-title">
-        <div className="pdh-panel grid gap-6 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div>
-            <h2 id="visit-title" className="pdh-display-lg">Ven a conocernos</h2>
-            <ul className="mt-6 grid gap-3 text-sm sm:text-base">
-              <li className="flex items-start gap-3"><MapPin className="mt-0.5 size-5 shrink-0 text-ornament" aria-hidden="true" /><a href={brand.maps} target="_blank" rel="noopener noreferrer" className="text-foreground hover:underline">{brand.address}</a></li>
-              <li className="flex items-start gap-3"><Clock3 className="mt-0.5 size-5 shrink-0 text-ornament" aria-hidden="true" /><span className="text-muted-foreground">{brand.hours}</span></li>
-              <li className="flex items-start gap-3"><Mail className="mt-0.5 size-5 shrink-0 text-ornament" aria-hidden="true" /><a href={`mailto:${brand.email}`} className="break-all text-foreground hover:underline">{brand.email}</a></li>
-            </ul>
-          </div>
-          <div className="flex flex-col gap-3">
-            <a href={brand.maps} target="_blank" rel="noopener noreferrer" className="pdh-button-primary">Cómo llegar</a>
-            <Link href="/preguntas-frecuentes" className="pdh-button-secondary">Preguntas frecuentes</Link>
-          </div>
-        </div>
-      </section>
+      <StoreVisitContent />
     </>
   );
 }

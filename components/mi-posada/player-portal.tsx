@@ -21,7 +21,7 @@ function EventPanel({portal,reload}:{portal:PlayerPortal;reload:()=>void}) {
   const events=[...portal.events].sort((a,b)=>Number(a.status!=="available")-Number(b.status!=="available") || (a.status==="available"?a.date.localeCompare(b.date):b.date.localeCompare(a.date)));
   return <div className="grid gap-4">
     <p className="text-sm text-muted-foreground">Guarda fechas del calendario o confirma tu intención de asistir. Esto no reserva cupos.</p>
-    <Link href="/#calendario" className="pdh-button-secondary w-fit"><CalendarDays className="size-4"/>Explorar calendario</Link>
+    <Link href="/calendario" className="pdh-button-secondary w-fit"><CalendarDays className="size-4"/>Explorar calendario</Link>
     {!events.length && <div className={box}><p>Tu agenda está vacía.</p><p className="mt-1 text-sm text-muted-foreground">Elige una fecha en el calendario para agregarla aquí.</p></div>}
     {events.map(event=><article key={`${event.eventId}:${event.date}`} className={box}>
       <div className="flex flex-wrap gap-2 text-xs font-bold"><span className="rounded-full bg-secondary px-3 py-1">{eventLabels[event.status]}</span>

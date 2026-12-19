@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Clock3, History } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { adminDb } from "@/lib/db/admin";
@@ -55,7 +54,6 @@ export default async function PlayerDecksPage({
 
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <Link href={`/admin/torneos/${id}`} className="inline-flex items-center gap-2 text-sm font-bold text-link">
         <ArrowLeft className="size-4" /> Volver al torneo
       </Link>
@@ -87,7 +85,7 @@ export default async function PlayerDecksPage({
                 </div>
                 <div className="flex gap-2 text-xs font-bold"><span className="rounded-full bg-background px-3 py-1.5">{submission.main_count} main</span><span className="rounded-full bg-background px-3 py-1.5">{submission.sideboard_count} side</span></div>
               </div>
-              <div className="grid gap-7 p-5 sm:p-7 lg:grid-cols-[1fr_1fr_0.9fr]">
+              <div className="grid gap-7 p-5 sm:p-7 xl:grid-cols-[1fr_1fr_0.9fr]">
                 <DeckColumn title="Mazo principal" cards={main} />
                 <DeckColumn title="Sideboard" cards={sideboard} />
                 <div><p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.13em] text-link"><Clock3 className="size-4" /> Texto recibido</p><pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-xl bg-brand-night p-4 text-xs leading-5 text-brand-parchment">{submission.raw_list}</pre></div>

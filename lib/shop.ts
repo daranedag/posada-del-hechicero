@@ -12,18 +12,21 @@ export const cartItemSchema = z.object({
 });
 export type CartItem = z.infer<typeof cartItemSchema>;
 export type CartLine = CartItem & { name: string; unitPrice: number; stock: number };
-export type Quote = { lines: CartLine[]; total: number; issues: string[] };
+export type QuoteProduct = Pick<CartItem, "type" | "id"> & { name: string; image: string | null; href: string | null; stock: number | null; issue: string | null };
+export type Quote = { lines: CartLine[]; total: number; issues: string[]; products?: QuoteProduct[] };
 export const cartSchema = z.array(cartItemSchema).min(1).max(maxCartItems)
   .refine(items => new Set(items.map(cartKey)).size === items.length);
-export const checkoutSchema = z.object({
+export const checkoutContactSchema = z.object({
+  name: z.string().trim().min(2, "Ingresa tu nombre completo.").max(120),
+  email: z.email({ message: "Ingresa un correo válido." }).max(150),
+  phone: z.string().trim().regex(/^\+?[\d\s()-]{7,22}$/, "Ingresa un teléfono válido.").refine(v => v.replace(/\D/g, "").length >= 7, "Ingresa al menos 7 dígitos."),
+});
+export const checkoutSchema = checkoutContactSchema.extend({
   id: z.string().uuid(),
   items: cartSchema,
   expectedPrices: z.array(z.number().int().positive()).max(maxCartItems),
   expectedNames: z.array(z.string().min(1).max(1000)).max(maxCartItems),
   expectedTotal: z.number().int().positive().max(2147483647),
-  name: z.string().trim().min(2).max(120),
-  email: z.email().max(150),
-  phone: z.string().trim().regex(/^\+?[\d\s()-]{7,22}$/).refine(v => v.replace(/\D/g, "").length >= 7),
   registered: z.boolean(),
   accepted: z.literal(true),
   version: z.literal(contractVersion),
@@ -44,6 +47,12 @@ export function quoteMatches(quote: Quote, input: Checkout) {
   return !quote.issues.length && quote.total === input.expectedTotal
     && quote.lines.length === input.items.length && quote.lines.length === input.expectedPrices.length && quote.lines.length === input.expectedNames.length
     && quote.lines.every((line, i) => cartKey(line) === cartKey(input.items[i]) && line.quantity === input.items[i].quantity && line.unitPrice === input.expectedPrices[i] && line.name === input.expectedNames[i]);
+}
+export function sameOrderRequest(order: { user_id: string | null; customer_name: string; customer_email: string; customer_phone: string; items: CartLine[]; total_clp: number; terms_version: string }, input: Checkout, userId: string | null, email: string) {
+  return order.user_id === userId && input.registered === !!userId
+    && order.customer_name === input.name && order.customer_email.toLowerCase() === email.toLowerCase()
+    && order.customer_phone === input.phone && order.terms_version === input.version
+    && quoteMatches({ lines: order.items, total: order.total_clp, issues: [] }, input);
 }
 export const orderLabels: Record<string, string> = {
   awaiting_approval: "Pendiente de aprobación de la tienda", declined: "Pedido no aprobado",

@@ -1,5 +1,4 @@
 import { AtSign, CheckCircle2, ExternalLink, TriangleAlert } from "lucide-react";
-import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { requireAdmin } from "@/lib/auth/admin";
 import { shopEnabled } from "@/lib/mercado-pago";
@@ -29,7 +28,6 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const renewalError = instagramErrorMessage(status?.renewal_error ?? null);
 
   return <section className="pdh-container min-w-0 py-10 sm:py-14">
-    <AdminNav />
     <p className="pdh-kicker">Panel privado</p>
     <h1 className="mt-3 text-4xl">Integraciones</h1>
     <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">Supervisa los servicios externos de la Posada, sus credenciales y la sincronización de contenido.</p>
@@ -56,7 +54,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       </div>
 
       {!status ? <p role="alert" className="rounded-lg border border-destructive/40 p-4 text-sm">No pudimos cargar la integración. Comprueba la conexión con Neon y que se haya aplicado la migración.</p> : <>
-        <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 xl:grid-cols-4">
           {[
             ["Última sincronización correcta", date(status.last_success_at)],
             ["Último intento de sincronización", date(status.last_attempt_at)],
