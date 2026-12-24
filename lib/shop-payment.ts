@@ -11,6 +11,7 @@ export const mpResponse = z.object({
   currency_id: z.string().optional(),
   currency: z.string().optional(),
   checkout_url: z.string().optional(),
+  created_date: z.string().optional(),
   version: z.coerce.number().int().nonnegative().optional(),
 }).transform(({ currency, ...order }) => ({ ...order,
   currency_id: order.currency_id && currency && order.currency_id !== currency ? "invalid" : order.currency_id ?? currency,
@@ -66,6 +67,16 @@ type LocalOrder = {
   id: string; mp_order_id: string | null; mp_version: string; total_clp: number;
   status: string; stock_reserved: boolean; approved_at: string | null; paid_at?: string | null; mp_status?: string | null; no_payment_cancelled_at?: string | null;
 };
+const hour = 60 * 60 * 1000;
+/** Links last 24 hours (expiration_time P1D). Without the provider's creation
+ * date, assume the latest possible one: creation is retried for up to 24 hours
+ * after approval. Both cases include one hour of margin. */
+export function linkExpired(approvedAt: string | null, createdDate?: string, now = Date.now()) {
+  const approved = Date.parse(approvedAt ?? "");
+  if (!Number.isFinite(approved)) return false;
+  const created = Date.parse(createdDate ?? "");
+  return now >= (Number.isFinite(created) ? Math.max(created, approved) + 25 * hour : approved + 49 * hour);
+}
 export function checkoutUrl(value: string | undefined) {
   try {
     const url = new URL(value ?? "");
@@ -81,7 +92,7 @@ export function verifySignature(signature: string | null, requestId: string | nu
   const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`;
   return timingSafeEqual(Buffer.from(v1, "hex"), createHmac("sha256", secret).update(manifest).digest());
 }
-export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
+export function classifyRemote(order: LocalOrder, remote: RemoteOrder, now = Date.now()) {
   if (!order.approved_at || ["awaiting_approval","declined"].includes(order.status)) return null;
   if (remote.external_reference !== order.id || (order.mp_order_id && remote.id !== order.mp_order_id)
     || (remote.version !== undefined && remote.version < Number(order.mp_version))) return null;
@@ -105,6 +116,13 @@ export function classifyRemote(order: LocalOrder, remote: RemoteOrder) {
     // an already paid/fulfilled incident must remain under manual review.
     if (!order.stock_reserved) return null;
   }
-  if (remote.status === "created" || remote.status === "failed") return "awaiting_payment";
+  if (remote.status === "failed") {
+    if ((remote.total_paid_amount ?? 0) !== 0) return "review";
+    // Mercado Pago does not cancel failed orders. Once the link can no longer be
+    // paid, the verified failure without a charge is final.
+    return linkExpired(order.approved_at, remote.created_date, now) ? "cancelled" : "awaiting_payment";
+  }
+  // A declined card that may be retried is still an unpaid link, not a payment under review.
+  if (remote.status === "created" || (remote.status === "action_required" && remote.status_detail === "waiting_retry")) return "awaiting_payment";
   return "pending";
 }

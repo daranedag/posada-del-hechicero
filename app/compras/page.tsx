@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listOrders, shopVisitor } from "@/lib/data/shop";
-import { clp, orderLabels } from "@/lib/shop";
+import { clp, orderTitle } from "@/lib/shop";
 import { formatChileDate } from "@/lib/dates";
 
 export const metadata = { title: "Mis pedidos", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -14,7 +14,7 @@ export default async function OrdersPage() {
     {!visitor.identity && <Link href="/mi-posada/ingresar?next=/compras" className="mt-3 inline-block font-bold text-link hover:underline">Ingresar para ver pedidos de mi cuenta</Link>}
     <ul className="mt-7 grid gap-3">
       {orders.map(order => <li key={order.id}><Link href={`/compras/${order.id}`} className="pdh-panel flex flex-wrap items-center justify-between gap-3 p-4 hover:border-primary">
-        <div><strong>Pedido {order.id.slice(0,8).toUpperCase()}</strong><p className="text-xs text-muted-foreground">{formatChileDate(order.created_at)}</p><p className="text-sm">{order.fulfilled_at ? "Entregado" : orderLabels[order.status]}</p></div>
+        <div><strong>Pedido {order.id.slice(0,8).toUpperCase()}</strong><p className="text-xs text-muted-foreground">{formatChileDate(order.created_at)}</p><p className="text-sm">{order.fulfilled_at ? "Entregado" : orderTitle(order)}</p></div>
         <strong>{clp(order.total_clp)} →</strong>
       </Link></li>)}
     </ul>

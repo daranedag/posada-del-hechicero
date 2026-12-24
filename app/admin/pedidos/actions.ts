@@ -5,13 +5,13 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { approveOrder, declineOrder, denyCustomerCancellation, fulfillOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
-import { cancelApprovedOrder, cancelWithoutPaymentOrder, recoverPayment, refreshOrderPayment, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendDecision, sendLifecycleNotices, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
+import { cancelApprovedOrder, cancelMissingOrder, cancelWithoutPaymentOrder, recoverPayment, refreshOrderPayment, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendDecision, sendLifecycleNotices, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
 import { publicCacheTags } from "@/lib/data/public-cache";
 
 export async function manageOrder(form: FormData) {
   const admin = await requireAdmin();
-  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","cancel-no-payment","recover","search-payment","restock-refund","deny-cancel","refund"]), note: z.string().trim().max(400), evidence: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
+  const parsed = z.object({ id: z.string().uuid(), action: z.enum(["approve","decline","refresh","fulfill","cancel","cancel-no-payment","close-expired","recover","search-payment","restock-refund","deny-cancel","refund"]), note: z.string().trim().max(400), evidence: z.string().trim().max(400), remoteId: z.string().trim().regex(/^(?:[A-Za-z0-9_-]{1,100}|)$/) })
     .safeParse({ id: form.get("id"), action: form.get("action"), note: form.get("note") ?? "", evidence: form.get("evidence") ?? "", remoteId: form.get("remoteId") ?? "" });
   if (!parsed.success) redirect("/admin/pedidos?estado=invalido");
   const { id, action, note, evidence, remoteId } = parsed.data;
@@ -37,13 +37,17 @@ export async function manageOrder(form: FormData) {
       if (!note || form.get("confirm") !== "on" || form.get("inventory") !== "on") throw new ShopError("Confirma el reembolso total y que el pedido no fue entregado; indica el motivo.");
       await refundPaidOrder(id,admin.id,note);
       result = "Reembolso confirmado por Mercado Pago. Verifica los productos físicamente antes de liberar la reserva.";
-    } else if (action === "refresh" || action === "recover" || action === "search-payment" || action === "restock-refund" || action === "cancel-no-payment") {
+    } else if (action === "refresh" || action === "recover" || action === "search-payment" || action === "restock-refund" || action === "cancel-no-payment" || action === "close-expired") {
       const order = (await queryDatabase("admin", "SELECT * FROM public.pdh_orders WHERE id=$1", [id])).rows[0] as ShopOrder | undefined;
       if (!order) throw new ShopError("Pedido no encontrado.");
       if (action === "cancel-no-payment") {
         if (form.get("confirm") !== "on" || !note || evidence.length < 10) throw new ShopError("Confirma la verificación externa e indica el motivo y evidencia.");
         await cancelWithoutPaymentOrder(order,admin.id,note,evidence);
         result = "Pedido cancelado sin orden de pago. Stock liberado y cliente notificado.";
+      } else if (action === "close-expired") {
+        if (form.get("confirm") !== "on" || !note || evidence.length < 10) throw new ShopError("Confirma la verificación externa e indica el motivo y evidencia.");
+        await cancelMissingOrder(order,admin.id,note,evidence);
+        result = "Pedido vencido cerrado. Stock liberado y cliente notificado.";
       } else if (action === "recover") {
         if (!remoteId) throw new ShopError("Indica el ID de la orden de Mercado Pago.");
         await recoverPayment(order,remoteId);

@@ -148,8 +148,8 @@ export async function denyCustomerCancellation(id: string, adminId: string, reas
   return rows[0] as ShopOrder;
 }
 export async function listOrders(visitor: Visitor) {
-  const { rows } = await queryDatabase("admin", "SELECT id, status, total_clp, created_at, fulfilled_at FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND guest_hash=$2) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash]);
-  return rows as Pick<ShopOrder, "id" | "status" | "total_clp" | "created_at" | "fulfilled_at">[];
+  const { rows } = await queryDatabase("admin", "SELECT id, status, mp_status, total_clp, created_at, fulfilled_at FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND guest_hash=$2) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash]);
+  return rows as Pick<ShopOrder, "id" | "status" | "mp_status" | "total_clp" | "created_at" | "fulfilled_at">[];
 }
 
 export function receiptText(order: ShopOrder) {

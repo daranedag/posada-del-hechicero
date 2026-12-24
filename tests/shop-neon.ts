@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { queryDatabase, withDatabaseTransaction } from "../lib/db/server";
 import { approveOrder, declineOrder, denyCustomerCancellation, findOrder, fulfillOrder, quoteCart, requestCustomerCancellation, requestOrder } from "../lib/data/shop";
-import { applyRemote, cancelApprovedOrder, cancelWithoutPaymentOrder, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendCancellationNotice, sendDecision, sendLifecycleNotices, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
+import { applyRemote, cancelApprovedOrder, cancelMissingOrder, cancelWithoutPaymentOrder, refreshOrderPayment, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendCancellationNotice, sendDecision, sendLifecycleNotices, sendRequestConfirmation, startPayment } from "../lib/mercado-pago";
 import type { RemoteOrder } from "../lib/shop-payment";
 import { checkoutSchema, contractVersion, type CartItem } from "../lib/shop";
 
@@ -11,7 +11,7 @@ if (!process.env.PDH_SHOP_TEST_HOST || !process.env.DATABASE_URL || new URL(proc
   throw new Error("Configura PDH_SHOP_TEST_HOST y DATABASE_URL de la rama aislada.");
 
 const product = randomUUID(), single = randomUUID(), user = randomUUID(), admin = randomUUID();
-const ids = Array.from({length:10},()=>randomUUID());
+const ids = Array.from({length:12},()=>randomUUID());
 const account = { id:user, name:"Cliente prueba", email:"cliente@example.invalid" };
 const guest = { guestHash:"a".repeat(64), identity:null };
 const logged = { guestHash:"b".repeat(64), identity:account };
@@ -63,7 +63,7 @@ globalThis.fetch = async (input, init) => {
   const mpPath = url.match(/^https:\/\/api\.mercadopago\.com\/v1\/orders\/([A-Za-z0-9_-]+)(\/cancel|\/refund)?$/);
   if (mpPath) {
     const remote = remoteOrders.get(mpPath[1]);
-    if (!remote) return new Response(null,{status:404});
+    if (!remote) return Response.json({errors:[{code:"order_not_found"}]},{status:404});
     if (mpPath[2] === "/refund") {
       refundCalls++; assert.equal(init?.method,"POST"); assert.deepEqual(JSON.parse(String(init.body)),{});
       assert.equal(new Headers(init.headers).get("X-Idempotency-Key"),`pdh-full-refund-${remote.external_reference}`);
@@ -242,6 +242,66 @@ async function main() {
     assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
     await assert.rejects(refundPaidOrder(refundTarget.id,admin,"Otro reembolso")); assert.equal(refundCalls,1);
     await restockVerifiedRefund(confirmedRefund); assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    // A link issued N hours ago. The immutable attempt date is written only once.
+    const aged = async (index:number, hours:number) => {
+      const order = await approveOrder((await requestOrder(await payload(ids[index]),{guestHash:"c".repeat(64),identity:null})).id,admin);
+      const remoteId = "ORDTST"+order.id.replace(/-/g,"");
+      await queryDatabase("admin",`UPDATE public.pdh_orders SET status='awaiting_payment',approved_at=now()-make_interval(hours=>$2),payment_create_started_at=now()-make_interval(hours=>$2),
+        mp_order_id=$3,mp_checkout_url='https://www.mercadopago.cl/checkout/v1/mock',mp_status='created:created',decision_sent_at=now() WHERE id=$1`,[order.id,hours,remoteId]);
+      return {id:order.id,remoteId,agedGuest:{guestHash:"c".repeat(64),identity:null}};
+    };
+    // Fixtures only: reuse the scarce synthetic stock for the next case.
+    const discard = async (id:string) => {
+      await queryDatabase("admin","UPDATE public.pdh_orders SET status='refunded',mp_status='refunded:refunded' WHERE id=$1",[id]);
+      await queryDatabase("admin","UPDATE public.pdh_orders SET stock_reserved=false WHERE id=$1",[id]);
+      await queryDatabase("admin","DELETE FROM public.pdh_orders WHERE id=$1",[id]);
+    };
+    const failed = await aged(10,23);
+    remoteOrders.set(failed.remoteId,{id:failed.remoteId,external_reference:failed.id,status:"failed",status_detail:"failed",total_amount:10500,total_paid_amount:0,currency_id:"CLP",version:2,created_date:new Date(Date.now()-23*3600_000).toISOString()});
+    await assert.rejects(cancelApprovedOrder(failed.id,"Cancelar pago fallido",admin),/venza/);
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    // The database refuses the release by itself before the link can have expired.
+    await assert.rejects(queryDatabase("admin","UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false,mp_status='failed:failed' WHERE id=$1",[failed.id]),/PDH_UNVERIFIED_PAYMENT_CANCELLATION/);
+    await discard(failed.id);
+    const expired = await aged(10,26);
+    remoteOrders.get(expired.remoteId)!.created_date=new Date(Date.now()-26*3600_000).toISOString();
+    await refreshOrderPayment((await findOrder(expired.id,expired.agedGuest))!);
+    const released = (await findOrder(expired.id,expired.agedGuest))!;
+    assert.equal(released.status,"cancelled"); assert.equal(released.stock_reserved,false); assert.equal(released.mp_status,"failed:failed");
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    // A payment that appears afterwards never revives the order.
+    const lateFailed = remoteOrders.get(expired.remoteId)!;
+    assert.equal((await applyRemote({...lateFailed,status:"processed",status_detail:"accredited",total_paid_amount:10500,version:3}))?.status,"review");
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    // Mercado Pago no longer knows the order: hold the stock until an admin verifies it.
+    const missing = await aged(11,60);
+    await refreshOrderPayment((await findOrder(missing.id,missing.agedGuest))!);
+    const unknown = (await findOrder(missing.id,missing.agedGuest))!;
+    assert.equal(unknown.status,"review"); assert.equal(unknown.stock_reserved,true);
+    await assert.rejects(cancelMissingOrder(unknown,admin,"Enlace vencido",evidence),/solicita la cancelación/);
+    await assert.rejects(cancelApprovedOrder(missing.id,"Enlace vencido",admin),/ya no encuentra/);
+    const requested = (await findOrder(missing.id,missing.agedGuest))!;
+    await assert.rejects(cancelMissingOrder(requested,admin,"Enlace vencido",evidence),/Espera un minuto/);
+    await assert.rejects(queryDatabase("admin","UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false WHERE id=$1",[missing.id]),/PDH_UNVERIFIED_PAYMENT_CANCELLATION/);
+    await discard(missing.id);
+    const recent = await aged(11,30);
+    await queryDatabase("admin","UPDATE public.pdh_orders SET status='review',cancellation_requested_at=now()-interval '2 minutes' WHERE id=$1",[recent.id]);
+    await assert.rejects(cancelMissingOrder((await findOrder(recent.id,recent.agedGuest))!,admin,"Enlace vencido",evidence),/48 horas/);
+    await discard(recent.id);
+    await aged(11,60);
+    await queryDatabase("admin","UPDATE public.pdh_orders SET status='review',cancellation_requested_at=now()-interval '2 minutes' WHERE id=$1",[missing.id]);
+    const old = (await findOrder(missing.id,missing.agedGuest))!;
+    // A readable remote order, or any search match, blocks the exceptional release.
+    remoteOrders.set(missing.remoteId,{...lateFailed,id:missing.remoteId,external_reference:missing.id});
+    await assert.rejects(cancelMissingOrder(old,admin,"Enlace vencido",evidence),/todavía existe/);
+    remoteOrders.delete(missing.remoteId);
+    remoteOrders.set("ORDOTHER",{...lateFailed,id:"ORDOTHER",external_reference:missing.id});
+    await assert.rejects(cancelMissingOrder(old,admin,"Enlace vencido",evidence),/búsqueda vacía/);
+    remoteOrders.delete("ORDOTHER");
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    const closed = await cancelMissingOrder(old,admin,"Enlace vencido",evidence);
+    assert.equal(closed.status,"cancelled"); assert.equal(closed.no_payment_cancelled_by,admin); assert.equal(closed.mp_order_id,missing.remoteId);
+    assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     await assert.rejects(queryDatabase("public","SELECT * FROM public.pdh_orders"));
     console.log("Neon: aprobación, concurrencia, límites físicos, eliminación protegida, creación incierta, recuperación, cancelación, entrega, reembolso y RLS verificados; MP y Resend simulados.");
   } finally {

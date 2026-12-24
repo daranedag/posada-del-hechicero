@@ -50,3 +50,12 @@ export const orderLabels: Record<string, string> = {
   creating: "Preparando pago", awaiting_payment: "Esperando pago", pending: "Pago en verificación",
   paid: "Pago aprobado", cancelled: "Pedido cancelado / pago no completado", refunded: "Reembolsado", review: "Requiere revisión de la tienda",
 };
+
+type OrderProgress = { status: string; mp_status?: string | null };
+/** Mercado Pago declined the card; the same link may still accept another attempt. */
+export const paymentRejected = ({ status, mp_status }: OrderProgress) =>
+  status === "awaiting_payment" && /^(?:failed(?::|$)|action_required:waiting_retry$)/.test(mp_status ?? "");
+export const orderTitle = (order: OrderProgress) => paymentRejected(order) ? "Pago rechazado" : orderLabels[order.status];
+export const cancellationInProgress = (order: { status: string; cancellation_requested_at: string | null; stock_reserved: boolean; fulfilled_at: string | null }) =>
+  !!order.cancellation_requested_at && order.stock_reserved && !order.fulfilled_at && order.status !== "refunded";
+export const orderNumber = (id: string) => id.slice(0, 8).toUpperCase();

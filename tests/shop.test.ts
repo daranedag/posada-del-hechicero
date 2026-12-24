@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHmac } from "node:crypto";
-import { canBuy, cartSchema, checkoutSchema, contractVersion, parseCart, quoteMatches } from "../lib/shop";
-import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, verifySignature } from "../lib/shop-payment";
+import { canBuy, cancellationInProgress, cartSchema, checkoutSchema, contractVersion, orderTitle, parseCart, paymentRejected, quoteMatches } from "../lib/shop";
+import { checkoutUrl, classifyRemote, linkExpired, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, verifySignature } from "../lib/shop-payment";
 import { safeCustomerReturn } from "../lib/mi-posada";
 import { shouldTrackMetricoolPath } from "../lib/metricool";
 import { availableFromPhysical, physicalStock } from "../lib/inventory";
@@ -234,4 +234,49 @@ test("solo acepta enlaces HTTPS de Mercado Pago y conserva privacidad de rutas",
   assert.equal(safeCustomerReturn("/compras"),"/compras");
   assert.equal(shouldTrackMetricoolPath("/carro"),false);
   assert.equal(shouldTrackMetricoolPath("/compras/"+orderId),false);
+});
+
+const rejectionLocal = { id:orderId, mp_order_id:"ORDTSTABC", mp_version:"1", total_clp:10000, status:"awaiting_payment", stock_reserved:true, approved_at:"2026-12-17T10:00:00Z" };
+const rejectionRemote = mpResponse.parse({ id:"ORDTSTABC", external_reference:orderId, status:"failed", status_detail:"failed", total_amount:"10000", total_paid_amount:"0", currency:"CLP", created_date:"2026-12-17T10:05:00.000Z", version:2 });
+test("una tarjeta rechazada que admite reintento sigue esperando pago, no en verificación", () => {
+  const now = Date.parse("2026-12-17T11:00:00Z");
+  assert.equal(classifyRemote(rejectionLocal,{...rejectionRemote,status:"action_required",status_detail:"waiting_retry"},now),"awaiting_payment");
+  assert.equal(classifyRemote({...rejectionLocal,status:"pending"},{...rejectionRemote,status:"action_required",status_detail:"waiting_retry"},now),"awaiting_payment");
+  assert.equal(classifyRemote(rejectionLocal,{...rejectionRemote,status:"processing",status_detail:"in_process"},now),"pending");
+});
+test("un pago fallido solo se cancela cuando el enlace de 24 horas ya venció y no hay cobro", () => {
+  assert.equal(classifyRemote(rejectionLocal,rejectionRemote,Date.parse("2026-12-18T10:30:00Z")),"awaiting_payment");
+  const later = Date.parse("2026-12-18T11:06:00Z");
+  assert.equal(classifyRemote(rejectionLocal,rejectionRemote,later),"cancelled");
+  assert.equal(classifyRemote(rejectionLocal,{...rejectionRemote,total_paid_amount:10000},later),"review");
+  assert.equal(classifyRemote(rejectionLocal,{...rejectionRemote,status:"processing"},later),"pending");
+});
+test("sin fecha de creación remota se espera el plazo máximo posible desde la aprobación", () => {
+  assert.equal(linkExpired("2026-12-17T10:00:00Z",undefined,Date.parse("2026-12-19T10:30:00Z")),false);
+  assert.equal(linkExpired("2026-12-17T10:00:00Z",undefined,Date.parse("2026-12-19T11:00:00Z")),true);
+  assert.equal(linkExpired("2026-12-17T10:00:00Z","fecha inválida",Date.parse("2026-12-18T20:00:00Z")),false);
+  assert.equal(linkExpired(null,undefined,Date.parse("2027-12-19T11:00:00Z")),false);
+});
+test("el cliente ve un pago rechazado como tal y no como una espera", () => {
+  for (const mp_status of ["failed:failed","failed:rejected_by_issuer","action_required:waiting_retry"]) {
+    assert.equal(paymentRejected({status:"awaiting_payment",mp_status}),true);
+    assert.equal(orderTitle({status:"awaiting_payment",mp_status}),"Pago rechazado");
+  }
+  assert.equal(orderTitle({status:"awaiting_payment",mp_status:"created:created"}),"Esperando pago");
+  assert.equal(orderTitle({status:"cancelled",mp_status:"failed:failed"}),"Pedido cancelado / pago no completado");
+  assert.equal(orderTitle({status:"pending",mp_status:"processing:in_process"}),"Pago en verificación");
+});
+test("un pedido ya reembolsado no muestra una cancelación en curso", () => {
+  const order = {status:"awaiting_payment",cancellation_requested_at:"2026-12-17T10:00:00Z",stock_reserved:true,fulfilled_at:null};
+  assert.equal(cancellationInProgress(order),true);
+  assert.equal(cancellationInProgress({...order,status:"refunded"}),false);
+  assert.equal(cancellationInProgress({...order,cancellation_requested_at:null}),false);
+  assert.equal(cancellationInProgress({...order,stock_reserved:false}),false);
+});
+test("todos los asuntos de correo identifican el número corto del pedido", () => {
+  const number = orderId.slice(0,8).toUpperCase();
+  for (const kind of ["request","approval_pending","approved","declined","cancelled","receipt"] as const)
+    assert.ok(orderEmail(kind,emailOrder,"https://www.mercadopago.cl/checkout?x=1").subject.includes(number),kind);
+  for (const kind of ["cancel-request","cancel-admin","cancel-denied","cancel-confirmed","refund-started","refund-confirmed"] as const)
+    assert.ok(lifecycleEmail(kind,emailOrder).subject.includes(number),kind);
 });

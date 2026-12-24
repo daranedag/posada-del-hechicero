@@ -1,5 +1,5 @@
 import { brand } from "@/lib/brand";
-import { clp } from "@/lib/shop";
+import { clp, orderNumber } from "@/lib/shop";
 import { checkoutUrl } from "@/lib/shop-payment";
 import type { ShopOrder } from "@/lib/data/shop";
 
@@ -62,7 +62,7 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
   let subject: string, title: string, status: string, accent: string, intro: string;
   let details: string[] = [], paymentUrl: string | undefined;
   if (kind === "receipt") {
-    subject = `Confirmación de compra · Posada del Hechicero · ${order.id.slice(0,8)}`;
+    subject = `Confirmación de compra · Posada del Hechicero · Pedido ${orderNumber(order.id)}`;
     const buyer = [`Cliente: ${order.customer_name}`, `Correo: ${order.customer_email}`, `Teléfono: ${order.customer_phone}`, `Fecha de aceptación: ${order.accepted_at}`, `Pago confirmado: ${order.paid_at ?? "pendiente"}`];
     const seller = [brand.name + " · " + brand.legalName + " · RUT " + brand.rut, brand.address, brand.email + " · " + brand.phone];
     const fulfillment = [order.pickup_details, brand.address + " · " + brand.hours, "Medio de pago: Mercado Pago"];
@@ -73,29 +73,29 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string) {
   }
   switch (kind) {
     case "request":
-      subject = "Recibimos tu pedido · Posada del Hechicero"; title = "¡Recibimos tu pedido!"; status = "Pendiente de aprobación"; accent = color.gold;
+      subject = `Recibimos tu pedido · Pedido ${orderNumber(order.id)} · Posada del Hechicero`; title = "¡Recibimos tu pedido!"; status = "Pendiente de aprobación"; accent = color.gold;
       intro = "Recibimos tu pedido. Está pendiente de aprobación: la tienda revisará el stock y los precios. Todavía no hay reserva ni cobro. Te avisaremos por correo cuando se tome una decisión.";
       break;
     case "approval_pending":
-      subject = "Pedido aprobado · Enlace de pago pendiente"; title = "Tu pedido fue aprobado"; status = "Enlace de pago pendiente"; accent = color.lavender;
+      subject = `Pedido ${orderNumber(order.id)} aprobado · Enlace de pago pendiente`; title = "Tu pedido fue aprobado"; status = "Enlace de pago pendiente"; accent = color.lavender;
       intro = "La tienda aprobó tu pedido y reservó los productos. Estamos preparando el enlace de pago. Te lo enviaremos por correo cuando esté disponible; todavía no necesitas pagar.";
       break;
     case "approved": {
       const safeUrl = checkoutUrl(url);
       if (!safeUrl) throw new Error("Enlace de pago inválido para el correo de aprobación.");
       paymentUrl = safeUrl;
-      subject = `Tu pedido está aprobado · Paga ${clp(order.total_clp)}`; title = "¡Tu pedido está aprobado!"; status = "Listo para pagar"; accent = color.success;
+      subject = `Tu pedido ${orderNumber(order.id)} está aprobado · Paga ${clp(order.total_clp)}`; title = "¡Tu pedido está aprobado!"; status = "Listo para pagar"; accent = color.success;
       intro = "La tienda ha confirmado disponibilidad, precio y cantidades de tu pedido. Reservamos las unidades y ya puedes realizar el pago.";
       details = [order.pickup_details, brand.address, "El enlace tiene una vigencia de 24 horas desde su creación. Si vence, contacta a la tienda antes de volver a comprar."];
       break;
     }
     case "declined":
-      subject = "Tu pedido no pudo ser aprobado · Posada del Hechicero"; title = "No pudimos aprobar tu pedido"; status = "Pedido rechazado"; accent = color.alert;
+      subject = `Tu pedido no pudo ser aprobado · Pedido ${orderNumber(order.id)} · Posada del Hechicero`; title = "No pudimos aprobar tu pedido"; status = "Pedido rechazado"; accent = color.alert;
       intro = "No pudimos aprobar tu pedido. No se ha realizado ningún cargo.";
       details = [`Motivo: ${order.decision_note ?? "Disponibilidad no confirmada."}`];
       break;
     case "cancelled":
-      subject = "Tu pedido fue cancelado · Posada del Hechicero"; title = "Tu pedido fue cancelado"; status = "Pedido cancelado"; accent = color.alert;
+      subject = `Tu pedido fue cancelado · Pedido ${orderNumber(order.id)} · Posada del Hechicero`; title = "Tu pedido fue cancelado"; status = "Pedido cancelado"; accent = color.alert;
       intro = "La tienda canceló tu pedido tras verificar que no se encontró una orden de pago. No realices ningún pago. Si observas un cargo, contáctanos para revisarlo.";
       details = [`Motivo: ${order.decision_note}`];
       break;
@@ -121,6 +121,6 @@ export function lifecycleEmail(kind: LifecycleNotice, order: EmailOrder, reason?
   const greeting = kind === "cancel-admin" ? `Cliente: ${order.customer_name}` : `Hola, ${order.customer_name}.`;
   const label = kind === "refund-confirmed" ? "Monto reembolsado" : "Total del pedido";
   const details = reason ? [`Motivo: ${reason}`] : [];
-  return { subject: `${title} · ${brand.name}`, text: [greeting,intro,`Pedido: ${order.id}`,`${label}: ${clp(order.total_clp)}`,...details,`Consultas: ${brand.email}`].join("\n\n"),
+  return { subject: `${title} · Pedido ${orderNumber(order.id)} · ${brand.name}`, text: [greeting,intro,`Pedido: ${order.id}`,`${label}: ${clp(order.total_clp)}`,...details,`Consultas: ${brand.email}`].join("\n\n"),
     html: layout(title,status,accent,[greeting,intro],summary(order,label,false,false),details.map(paragraph).join("")) };
 }

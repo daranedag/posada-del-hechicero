@@ -1,5 +1,5 @@
 import "server-only";
-import { checkoutUrl, classifyRemote, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, type RemoteOrder } from "@/lib/shop-payment";
+import { checkoutUrl, classifyRemote, linkExpired, mpResponse, orderSearchPath, paymentItems, selectOrderSearchResult, type RemoteOrder } from "@/lib/shop-payment";
 export { verifySignature } from "@/lib/shop-payment";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefundedStock, ShopError, type ShopOrder } from "@/lib/data/shop";
@@ -11,6 +11,11 @@ export function shopEnabled() {
     && process.env.MERCADO_PAGO_WEBHOOK_SECRET && process.env.RESEND_API_KEY && process.env.PDH_ORDER_FROM_EMAIL
     && process.env.CRON_SECRET && /^https:\/\//.test(process.env.NEXT_PUBLIC_APP_URL ?? ""));
 }
+
+class ProviderError extends ShopError {
+  constructor(message: string, readonly providerStatus: number, readonly codes: string[]) { super(message, 503); }
+}
+const orderMissing = (error: unknown) => error instanceof ProviderError && error.providerStatus === 404 && error.codes.includes("order_not_found");
 
 async function mpJson(path: string, body?: unknown, idempotencyKey?: string) {
   if (!process.env.MERCADO_PAGO_ACCESS_TOKEN) throw new ShopError("Mercado Pago todavía no está configurado.", 503);
@@ -29,7 +34,7 @@ async function mpJson(path: string, body?: unknown, idempotencyKey?: string) {
     const codes = providerCodes(body);
     console.error("[Mercado Pago] solicitud rechazada", { path, status: response.status, codes });
     const hint = response.status === 401 || response.status === 403 ? " Revisa las credenciales y permisos de Checkout Pro." : response.status === 400 ? " Revisa los parámetros de la orden." : " Revisa el pedido antes de reintentar.";
-    throw new ShopError(`Mercado Pago respondió HTTP ${response.status}${codes.length ? ` (${codes.join(", ")})` : ""}.${hint}`, 503);
+    throw new ProviderError(`Mercado Pago respondió HTTP ${response.status}${codes.length ? ` (${codes.join(", ")})` : ""}.${hint}`, response.status, codes);
   }
   return response.json().catch(() => null) as Promise<unknown>;
 }
@@ -64,15 +69,21 @@ export async function applyRemote(remote: RemoteOrder) {
         status=$2, mp_order_id=$3, mp_status=$4, mp_version=GREATEST(mp_version,$5),
         mp_checkout_url=COALESCE($6,mp_checkout_url),
         stock_reserved=CASE WHEN $2='cancelled' THEN false ELSE stock_reserved END,
+        decision_note=CASE WHEN $2='cancelled' AND $7 THEN COALESCE(decision_note,'El enlace de pago venció sin un pago acreditado.') ELSE decision_note END,
         paid_at=CASE WHEN $2='paid' THEN COALESCE(paid_at,now()) ELSE paid_at END,updated_at=now()
         WHERE id=$1 RETURNING *`,
         [current.id, status, remote.id, remote.status + (remote.status_detail ? ":" + remote.status_detail : ""),
-          remote.version ?? 0, checkoutUrl(remote.checkout_url)]);
+          remote.version ?? 0, checkoutUrl(remote.checkout_url), remote.status === "failed"]);
       if (status === "cancelled") await client.query("RELEASE SAVEPOINT release_stock");
       return result.rows[0];
     } catch (error) {
       if (status !== "cancelled") throw error;
       await client.query("ROLLBACK TO SAVEPOINT release_stock");
+      if (remote.status !== "canceled") {
+        // Expired failure rejected by the database checks: keep the order and its reservation as they were.
+        console.error("[Mercado Pago] no se liberó un pedido vencido", { orderId: current.id });
+        return current;
+      }
       // Keep the inventory physically held if the database cannot safely restore it.
       const result = await client.query<ShopOrder>(`UPDATE public.pdh_orders SET status='review',mp_order_id=$2,mp_status=$3,mp_version=GREATEST(mp_version,$4),
         decision_note='Mercado Pago confirmó la cancelación; no se pudo liberar el inventario. Revisa las unidades reservadas y vuelve a conciliar.',updated_at=now()
@@ -198,6 +209,44 @@ export async function cancelWithoutPaymentOrder(order: ShopOrder, adminId: strin
   return saved;
 }
 
+/** Exceptional admin resolution of an expired link whose order Mercado Pago no longer
+ * finds. A 404 alone is not evidence (other credentials also produce it): it also needs
+ * an empty search, the full expiry period and an administrator's independent check. */
+export async function cancelMissingOrder(order: ShopOrder, adminId: string, note: string, evidence: string) {
+  if (order.status !== "review" || !order.cancellation_requested_at || !order.mp_order_id || !order.payment_create_started_at
+    || !order.stock_reserved || order.paid_at || order.fulfilled_at || order.no_payment_cancelled_at)
+    throw new ShopError("Primero solicita la cancelación segura. Esta opción solo corresponde a pedidos en revisión sin pago acreditado.");
+  if (Date.now() - Date.parse(order.cancellation_requested_at) < 60_000) throw new ShopError("Espera un minuto desde la solicitud de cancelación antes de volver a verificar.");
+  if (!linkExpired(order.approved_at)) throw new ShopError("Espera al menos 48 horas desde la aprobación para asegurar que el enlace de pago venció.");
+  if (!note.trim() || note.length > 400 || evidence.trim().length < 10 || evidence.length > 400) throw new ShopError("Indica el motivo y cómo verificaste con Mercado Pago que no existe cobro.");
+  let exists = true;
+  try { await readOrder(order.mp_order_id); }
+  catch (error) { if (!orderMissing(error)) throw error; exists = false; }
+  if (exists) throw new ShopError("La orden todavía existe en Mercado Pago. Usa Verificar pago o Reintentar cancelación; la reserva sigue protegida.");
+  const path = orderSearchPath(order.id, order.payment_create_started_at);
+  if (!path) throw new ShopError("No se pudo determinar el intervalo de búsqueda. La reserva sigue protegida.");
+  if (selectOrderSearchResult(await mpJson(path), order.id).kind !== "none") throw new ShopError("No se pudo confirmar una búsqueda vacía en Mercado Pago. La reserva sigue protegida.");
+  // The trigger independently checks the same transition and restores inventory atomically.
+  const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET status='cancelled',stock_reserved=false,
+    no_payment_cancelled_at=now(),no_payment_cancelled_by=$2,no_payment_evidence=$3,decision_note=$4,updated_at=now()
+    WHERE id=$1 AND status='review' AND stock_reserved AND paid_at IS NULL AND fulfilled_at IS NULL AND mp_order_id=$5
+      AND cancellation_requested_at <= now() - interval '1 minute' AND approved_at <= now() - interval '48 hours'
+      AND no_payment_cancelled_at IS NULL RETURNING *`,
+    [order.id,adminId,evidence.trim(),note.trim(),order.mp_order_id]);
+  const saved = rows[0] as ShopOrder | undefined;
+  if (!saved) throw new ShopError("El pedido cambió durante la búsqueda. Actualiza el panel antes de continuar.");
+  await sendCancellationNotice(saved);
+  return saved;
+}
+
+/** An expired order that the provider no longer finds needs a person: never release it here. */
+async function reviewMissingOrder(order: ShopOrder) {
+  if (!linkExpired(order.approved_at)) return false;
+  await queryDatabase("admin", `UPDATE public.pdh_orders SET status='review',updated_at=now()
+    WHERE id=$1 AND status IN ('creating','awaiting_payment','pending') AND stock_reserved AND paid_at IS NULL AND fulfilled_at IS NULL`, [order.id]);
+  return true;
+}
+
 /** No release on a timeout, failed request or unverified payment response. */
 export async function cancelApprovedOrder(id: string, note: string, adminId?: string) {
   if (adminId) await queryDatabase("admin", `UPDATE public.pdh_orders SET cancellation_admin_id=COALESCE(cancellation_admin_id,$2) WHERE id=$1 AND stock_reserved AND paid_at IS NULL AND fulfilled_at IS NULL AND status IN ('creating','awaiting_payment','pending','review')`,[id,adminId]);
@@ -212,7 +261,14 @@ export async function cancelApprovedOrder(id: string, note: string, adminId?: st
       WHERE id=$1 AND stock_reserved AND mp_order_id IS NULL AND payment_create_started_at IS NOT NULL AND paid_at IS NULL`, [id]);
     throw new ShopError("Mercado Pago pudo haber recibido la creación. Recupera su ID antes de liberar las unidades; por seguridad siguen reservadas.");
   }
-  let remote = await readOrder(order.mp_order_id);
+  let remote: RemoteOrder;
+  try { remote = await readOrder(order.mp_order_id); }
+  catch (error) {
+    if (!orderMissing(error)) throw error;
+    throw new ShopError(await reviewMissingOrder(order)
+      ? "Mercado Pago ya no encuentra esta orden vencida. Comprueba en tu cuenta de Mercado Pago que no hubo cobro y, después de un minuto, usa «Cerrar pedido vencido»."
+      : "Mercado Pago no encuentra esta orden, pero el enlace aún podría estar vigente. El inventario sigue protegido; reintenta pasadas 48 horas desde la aprobación.");
+  }
   if (remote.external_reference !== order.id || remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP"))
     throw new ShopError("La orden remota no coincide con el pedido. El inventario sigue reservado.");
   if (["created","action_required"].includes(remote.status) && (remote.total_paid_amount ?? 0) === 0) {
@@ -222,6 +278,9 @@ export async function cancelApprovedOrder(id: string, note: string, adminId?: st
   }
   if (remote.external_reference !== order.id) throw new ShopError("La referencia del pedido no coincide.");
   const saved = await applyRemote(remote);
+  if (saved?.status === "awaiting_payment" && remote.status === "failed") throw new ShopError(linkExpired(saved.approved_at, remote.created_date)
+    ? "El enlace venció sin cobro, pero la base de datos no permitió liberar el stock. Comprueba que la migración 20261224_compras_enlaces_vencidos.sql esté aplicada."
+    : "Mercado Pago rechazó el pago y no permite cancelar esta orden. Las unidades se liberarán al verificar el pedido cuando el enlace venza, 24 horas después de su creación.");
   if (saved?.status !== "cancelled" || saved.stock_reserved) throw new ShopError("Mercado Pago aún no confirma una cancelación sin cobro. El inventario sigue protegido.");
   const { rows } = await queryDatabase("admin", "UPDATE public.pdh_orders SET decision_note=$2,updated_at=now() WHERE id=$1 AND status='cancelled' RETURNING *", [id,note]);
   return (rows[0] as ShopOrder | undefined) ?? saved;
@@ -371,7 +430,12 @@ export async function refreshOrderPayment(order: ShopOrder) {
   if (order.status === "awaiting_approval") return sendRequestConfirmation(order);
   if (order.status === "declined") return sendDecision(order);
   if (order.mp_order_id) {
-    const updated = await reconcilePayment(order.mp_order_id);
+    let updated: ShopOrder | undefined;
+    try { updated = await reconcilePayment(order.mp_order_id); }
+    catch (error) {
+      if (orderMissing(error) && order.stock_reserved && !order.paid_at && await reviewMissingOrder(order)) return;
+      throw error;
+    }
     if (updated?.status === "awaiting_payment" && !updated.cancellation_requested_at) {
       if (!updated.mp_checkout_url && shopEnabled()) await startPayment(updated);
       else await sendDecision(updated);
