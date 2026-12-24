@@ -2,7 +2,7 @@
 
 ## Registro de mejoras UX/UI implementadas
 
-**Fecha de corte:** 19 de diciembre de 2026 · **Rama:** `mejoraUI` · **Estado:** implementación local, pendiente de validación integral y publicación.
+**Fecha de corte:** 19 de diciembre de 2026 · **Rama:** `mejoraUI`, integrada en `preview` · **Estado:** diseño aprobado por la tienda el 24 de diciembre de 2026, pendiente de revisión técnica y publicación.
 
 Este documento reúne los cambios implementados durante la reorganización del sitio público y del panel de administración, y las sucesivas etapas de mejora de la experiencia de compra. Se priorizó la claridad, la navegación según la intención de uso, la reducción de información simultánea y la continuidad visual, manteniendo el manual de marca de la Posada.
 
@@ -240,7 +240,7 @@ La implementación conserva los colores, tipografías y componentes del manual d
 | `pnpm lint` | Aprobado en la última implementación. |
 | `pnpm test` | 180/180 pruebas aprobadas en la última implementación. |
 | Capturas visuales | Ocho imágenes reales del entorno local; ilustran los principales cambios públicos y administrativos. |
-| Validación integral | Pendiente de recorrer las compras, errores, pantallas móviles y temas, incluyendo pagos de prueba en Preview. |
+| Validación integral | Parcial al 24 de diciembre de 2026: compra como invitado en vista móvil local, páginas públicas a 360 y 1366 px, portada en tema claro y panel en Preview. Pendiente repetir los pagos de prueba en Preview con la interfaz nueva y probar en teléfonos reales. |
 
 Los cambios UX/UI no sustituyen las validaciones del servidor ni implican que las integraciones de pago estén habilitadas en el entorno local. La publicación de la rama y cualquier prueba real de Mercado Pago quedan fuera de este registro. No se realizaron pedidos, cobros, entregas ni reembolsos para obtener las imágenes.
 
