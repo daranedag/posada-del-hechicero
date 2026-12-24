@@ -84,13 +84,19 @@ export function checkoutUrl(value: string | undefined) {
       && /^(?:[a-z0-9-]+\.)*mercadopago\.(?:cl|com|com\.ar|com\.br|com\.mx)$/i.test(url.hostname) ? url.toString() : null;
   } catch { return null; }
 }
-export function verifySignature(signature: string | null, requestId: string | null, dataId: string | null, secret: string) {
+export function verifySignature(signature: string | null, requestId: string | null, dataId: string | null, secret: string, allowLiteralId = false) {
   if (!signature || !requestId || !dataId || !secret || !/^[A-Za-z0-9_-]{1,100}$/.test(dataId)) return false;
   const parts = new Map(signature.split(",").map(part => part.trim().split("=", 2) as [string,string]));
   const ts = parts.get("ts"), v1 = parts.get("v1");
   if (!ts || !/^\d{1,16}$/.test(ts) || !v1 || !/^[a-f0-9]{64}$/i.test(v1)) return false;
-  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`;
-  return timingSafeEqual(Buffer.from(v1, "hex"), createHmac("sha256", secret).update(manifest).digest());
+  const received = Buffer.from(v1, "hex");
+  const matches = (id: string) => timingSafeEqual(received, createHmac("sha256", secret)
+    .update(`id:${id};request-id:${requestId};ts:${ts};`).digest());
+  const normalized = dataId.toLowerCase();
+  if (matches(normalized)) return true;
+  // Preview-only compatibility probe: the simulator may sign the original ID.
+  // Both forms still require the same shared secret and the exact request ID/timestamp.
+  return allowLiteralId && dataId !== normalized && matches(dataId);
 }
 export function classifyRemote(order: LocalOrder, remote: RemoteOrder, now = Date.now()) {
   if (!order.approved_at || ["awaiting_approval","declined"].includes(order.status)) return null;

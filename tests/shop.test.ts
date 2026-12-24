@@ -262,6 +262,17 @@ test("webhook exige firma HMAC del identificador y solicitud", () => {
   assert.equal(verifySignature(`ts=${ts},v1=not-hex`,req,remoteId,secret),false);
   assert.equal(verifySignature(sig,req,remoteId,""),false);
 });
+
+test("webhook accepts literal-ID HMAC only with explicit preview compatibility", () => {
+  const ts = "1796820000000", req = "request-id", remoteId = "ORDTSTABC", secret = "test-secret";
+  const literal = `ts=${ts},v1=${createHmac("sha256",secret).update(`id:${remoteId};request-id:${req};ts:${ts};`).digest("hex")}`;
+  assert.equal(verifySignature(literal,req,remoteId,secret),false);
+  assert.equal(verifySignature(literal,req,remoteId,secret,true),true);
+  assert.equal(verifySignature(literal,req,"ORDOTHER",secret,true),false);
+  assert.equal(verifySignature(literal,req,remoteId,"wrong-secret",true),false);
+  assert.equal(verifySignature(literal,"different-request",remoteId,secret,true),false);
+  assert.equal(verifySignature(null,req,remoteId,secret,true),false);
+});
 test("Mercado Pago solo confirma pedidos aprobados, moneda CLP y monto íntegro", () => {
   const local = { id:orderId, mp_order_id:"ORDTSTABC", mp_version:"1", total_clp:10000, status:"awaiting_payment", stock_reserved:true, approved_at:"2026-12-09T00:00:00Z" };
   const remote = mpResponse.parse({id:"ORDTSTABC",external_reference:orderId,status:"processed",status_detail:"accredited",total_amount:"10000",total_paid_amount:"10000",currency_id:"CLP",version:2});
