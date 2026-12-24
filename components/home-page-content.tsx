@@ -293,7 +293,7 @@ function SocialSection({ section, items, media }: { section?: SiteSection; items
         </div>
 
         {media.length > 0 && (
-          <div className={`grid gap-4 ${media.length === 1 ? "grid-cols-1" : "grid-cols-2 md:grid-cols-3"}`}>
+          <div className={`grid gap-4 ${media.length === 1 ? "grid-cols-1" : media.length === 2 ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3"}`}>
             {media.map((item, index) => (
               <figure key={item.id} className={`group relative min-h-80 overflow-hidden rounded-[1.25rem] bg-muted ${media.length > 1 && index === media.length - 1 && media.length % 3 === 0 ? "col-span-2 md:col-span-1" : ""}`}>
                 <Image src={item.image_url} alt={item.alt_text || item.caption || section.title} fill sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 24vw" className="object-cover transition duration-500 group-hover:scale-[1.03]" />
