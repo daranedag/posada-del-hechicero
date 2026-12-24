@@ -6,10 +6,11 @@ import { instagramChatUrl } from "@/lib/contact";
 
 const instagram = instagramChatUrl(process.env.NEXT_PUBLIC_INSTAGRAM_URL);
 
-export function InstagramMessageButton({ message, label, accessibleLabel }: {
+export function InstagramMessageButton({ message, label, accessibleLabel, secondary = false }: {
   message: string;
   label: string;
   accessibleLabel?: string;
+  secondary?: boolean;
 }) {
   const [status, setStatus] = useState("");
 
@@ -28,7 +29,7 @@ export function InstagramMessageButton({ message, label, accessibleLabel }: {
 
   return (
     <div className="grid gap-2">
-      <button type="button" className="pdh-button-primary pdh-consult-button" aria-label={accessibleLabel} onClick={consult}>
+      <button type="button" className={`${secondary ? "pdh-button-secondary" : "pdh-button-primary"} pdh-consult-button`} aria-label={accessibleLabel} onClick={consult}>
         <Copy className="size-4 shrink-0" aria-hidden="true" /> {label}
       </button>
       <p role="status" className={status ? "text-sm" : "sr-only"}>{status}</p>

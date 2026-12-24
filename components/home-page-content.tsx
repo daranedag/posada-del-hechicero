@@ -4,7 +4,7 @@ import { getSiteAppearance } from "@/lib/data/site-appearance";
 import { getInstagramPosts } from "@/lib/data/instagram";
 import { InstagramFeed } from "@/components/instagram-feed";
 import { HeroCarousel } from "@/components/hero-carousel";
-import { HomeStorefront } from "@/components/home-storefront";
+import { GoogleReviews, HomeStorefront, UpcomingEvents } from "@/components/home-storefront";
 import Image from "@/components/site-image";
 import Link from "next/link";
 import {
@@ -23,6 +23,7 @@ import { PageLoadingSkeleton, SectionLoadingSkeleton } from "@/components/loadin
 import { ContactForm } from "@/components/contact-form";
 import { EventCalendar } from "@/components/events/event-calendar";
 import { chileDate, validMonth, type EventOccurrence } from "@/lib/events/calendar";
+import { getUpcomingEvents } from "@/lib/data/store-showcase";
 import { getCalendarMonth } from "@/lib/events/data";
 import type { HomeSection } from "@/lib/site-appearance";
 import {
@@ -48,16 +49,12 @@ function iconForSocial(item: Pick<SiteItem, "title" | "href">) {
   return Globe2;
 }
 
-export function HomePageContent({ mes }: { mes?: string | string[] }) {
-  return <Suspense fallback={<PageLoadingSkeleton />}><HomeContentPage mes={mes} /></Suspense>;
+export function HomePageContent() {
+  return <Suspense fallback={<PageLoadingSkeleton />}><HomeContentPage /></Suspense>;
 }
 
-async function HomeContentPage({ mes }: { mes?: string | string[] }) {
-  // One request-time snapshot keeps the current day consistent during hydration.
-  // eslint-disable-next-line react-hooks/purity
-  const now = Date.now();
-  const month = typeof mes === "string" && validMonth(mes) ? mes : chileDate(now).slice(0, 7);
-  const [content, { activeTemplate, heroMode, orders }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
+async function HomeContentPage() {
+  const [content, { activeTemplate, heroMode }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
   const sections = new Map(content.sections.map((section) => [section.key, { ...section, title: brandCopy(section.title), kicker: brandCopy(section.kicker), body: brandCopy(section.body) }]));
   const fallbackHero = defaultHomeContent.sections.find((section) => section.key === "hero")!;
   const hero = sections.get("hero") ?? fallbackHero;
@@ -71,22 +68,63 @@ async function HomeContentPage({ mes }: { mes?: string | string[] }) {
   const addressItems = items("address");
   const storeAddress = address && addressItems.find((item) => item.item_type === "address");
 
-  const layout: Record<HomeSection, ReactNode> = {
-    // The storefront blocks travel with the hero so the admin section order keeps working.
-    hero: <>
+  return (
+    <div className="pdh-home">
       {activeTemplate === "classic"
         ? <ClassicHero hero={hero} photos={photos} storeAddress={storeAddress} />
         : <TemplateHero hero={hero} photos={photos} storeAddress={storeAddress} />}
       <HomeStorefront />
-    </>,
-    calendar: <Suspense key={month} fallback={<SectionLoadingSkeleton kind="calendar" id="calendario" />}><CalendarSection month={month} now={now} /></Suspense>,
-    social: <Suspense fallback={<SectionLoadingSkeleton kind="social" id="redes" />}><SocialSection section={section("social")} items={items("social")} media={media("social")} /></Suspense>,
-    address: <AddressSection section={address} items={addressItems} />,
-    hours: <HoursSection section={section("hours")} items={items("hours")} />,
-    contact: <ContactSection section={section("contact")} />,
-  };
+      {section("social") && <Suspense fallback={<InstagramLoading />}><HomeInstagram items={items("social")} /></Suspense>}
+    </div>
+  );
+}
 
-  return <div className="pdh-home">{orders[activeTemplate].map((key) => <Fragment key={key}>{layout[key]}</Fragment>)}</div>;
+function InstagramLoading() {
+  return <section id="redes" className="pdh-container py-8" aria-label="Cargando Instagram">
+    <div className="mb-4 h-7 w-48 rounded bg-muted motion-safe:animate-pulse" aria-hidden="true" />
+    <div className="grid gap-3 sm:grid-cols-3" aria-hidden="true">{[0, 1, 2].map(index => <div key={index} className="h-36 rounded-xl bg-muted motion-safe:animate-pulse sm:h-64" />)}</div>
+  </section>;
+}
+
+async function HomeInstagram({ items }: { items: SiteItem[] }) {
+  const posts = (await getInstagramPosts()).slice(0, 3);
+  const profile = items.find(item => /^https?:\/\/(?:www\.)?instagram\.com\//i.test(item.href ?? ""));
+  return (
+    <section id="redes" className="pdh-container scroll-mt-28 pb-10 pt-6" aria-labelledby="instagram-title">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="instagram-title" className="font-display text-2xl font-bold sm:text-3xl">Últimas publicaciones</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{profile?.body || brand.instagram}</p>
+        </div>
+        <a href={profile?.href || brand.instagramUrl} target="_blank" rel="noopener noreferrer" className="pdh-button-secondary"><AtSign className="size-4" aria-hidden="true" /> Ver Instagram <ExternalLink className="size-4" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span></a>
+      </div>
+      {posts.length ? <InstagramFeed posts={posts} /> : <p className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">Consulta nuestras últimas publicaciones directamente en Instagram.</p>}
+    </section>
+  );
+}
+export async function StoreVisitContent() {
+  const [content, { activeTemplate, orders }] = await Promise.all([getHomeContent(), getSiteAppearance()]);
+  const sections = new Map(content.sections.map(section => [section.key, { ...section, title: brandCopy(section.title), kicker: brandCopy(section.kicker), body: brandCopy(section.body) }]));
+  const items = (key: SiteSectionKey) => content.items.filter(item => item.section_key === key).map(item => ({ ...item, body: item.item_type === "address" ? brand.address : brandCopy(item.body) }));
+  const media = content.media.filter(item => item.section_key === "social");
+  const visit: Partial<Record<HomeSection, ReactNode>> = {
+    address: <AddressSection section={sections.get("address")} items={items("address")} />,
+    hours: <HoursSection section={sections.get("hours")} items={items("hours")} />,
+    social: <Suspense fallback={<SectionLoadingSkeleton kind="social" id="redes" />}><SocialSection section={sections.get("social")} items={items("social")} media={media} /></Suspense>,
+    contact: <ContactSection section={sections.get("contact")} />,
+  };
+  return <>{orders[activeTemplate].map(key => <Fragment key={key}>{visit[key]}</Fragment>)}<GoogleReviews /></>;
+}
+
+export function CalendarPageContent({ mes }: { mes?: string | string[] }) {
+  // Use the same request-time snapshot as the previous embedded calendar.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const month = typeof mes === "string" && validMonth(mes) ? mes : chileDate(now).slice(0, 7);
+  return <><Suspense key={month} fallback={<SectionLoadingSkeleton kind="calendar" id="calendario" />}><CalendarSection month={month} now={now} /></Suspense><Suspense fallback={<SectionLoadingSkeleton kind="events" id="proximos-torneos" />}><CalendarUpcoming /></Suspense></>;
+}
+async function CalendarUpcoming() {
+  return <UpcomingEvents events={await getUpcomingEvents().catch(() => [])} />;
 }
 
 function HeroPhotography({ photos, background = false }: { photos: SiteMedia[]; background?: boolean }) {
@@ -145,11 +183,11 @@ function ClassicHero({ hero, photos, storeAddress }: { hero: SiteSection; photos
                 {hero.body}
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link href="#contacto" className="pdh-button-offer">
-                  Contáctanos <ArrowRight className="size-4" />
+                <Link href="#tienda" className="pdh-button-offer">
+                  Explorar productos <ArrowRight className="size-4" />
                 </Link>
-                <Link href="/torneos" className="pdh-button-secondary">
-                  Inscribir mi mazo
+                <Link href="/calendario" className="pdh-button-secondary">
+                  Ver calendario
                 </Link>
               </div>
             </div>
@@ -181,8 +219,8 @@ function TemplateHero({ hero, photos, storeAddress }: { hero: SiteSection; photo
         <p className="pdh-hero-title">{hero.title}</p>
         <p className="pdh-hero-body">{hero.body}</p>
         <div className="pdh-hero-actions">
-          <Link href="#calendario" className="pdh-button-offer">Ver calendario <ArrowRight className="size-4" aria-hidden="true" /></Link>
-          <Link href="/torneos" className="pdh-button-secondary">Inscribir mi mazo</Link>
+          <Link href="#tienda" className="pdh-button-offer">Explorar productos <ArrowRight className="size-4" aria-hidden="true" /></Link>
+          <Link href="/calendario" className="pdh-button-secondary">Ver calendario</Link>
         </div>
       </div>
       <HeroPhotography photos={photos} />
@@ -206,17 +244,16 @@ async function CalendarSection({ month, now }: { month: string; now: number }) {
       <section id="calendario" className="pdh-container scroll-mt-28 pb-6 pt-16 sm:pb-8 sm:pt-16" aria-labelledby="calendar-title">
         <div className="pdh-section-heading mb-8 max-w-3xl">
           <p className="pdh-kicker"><CalendarDays className="size-4" /> Agenda de la Posada</p>
-          <h2 id="calendar-title" className="mt-4 pdh-display-lg">Calendario de actividades</h2>
+          <h1 id="calendar-title" className="mt-4 pdh-display-lg">Calendario de actividades</h1>
           <p className="mt-5 text-base leading-7 text-muted-foreground">Encuentra nuestros encuentros semanales y fechas especiales. Selecciona un día y descubre qué se viene en la Posada.</p>
         </div>
-        {calendarError ? <div className="pdh-panel p-8" role="alert"><p>{calendarError}</p><Link className="pdh-button-primary mt-4" href={`/?mes=${month}#calendario`}>Volver a intentar</Link></div> : <EventCalendar key={month} month={month} events={events} initialNow={now} />}
+        {calendarError ? <div className="pdh-panel p-8" role="alert"><p>{calendarError}</p><Link className="pdh-button-primary mt-4" href={`/calendario?mes=${month}#calendario`}>Volver a intentar</Link></div> : <EventCalendar key={month} month={month} events={events} initialNow={now} />}
       </section>
   );
 }
 
-async function SocialSection({ section, items, media }: { section?: SiteSection; items: SiteItem[]; media: SiteMedia[] }) {
+function SocialSection({ section, items, media }: { section?: SiteSection; items: SiteItem[]; media: SiteMedia[] }) {
   if (!section) return null;
-  const instagramPosts = await getInstagramPosts();
   const instagram = items.find(item => /^https?:\/\/(?:www\.)?instagram\.com\//i.test(item.href ?? ""));
   const facebookUrl = "https://www.facebook.com/profile.php?id=61582779470656";
   const facebook = items.find(item => item.href === facebookUrl);
@@ -233,8 +270,8 @@ async function SocialSection({ section, items, media }: { section?: SiteSection;
   ];
   return (
     <section id="redes" className="pdh-container scroll-mt-28 pb-12 pt-6 sm:pb-16 sm:pt-8" aria-labelledby="social-title">
-      <div className={`grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-stretch ${instagramPosts.length > 0 ? "lg:gap-y-3" : ""}`}>
-        <div className={`pdh-social-copy pdh-art flex flex-col justify-between rounded-xl bg-brand-purple p-6 text-brand-parchment sm:p-10 ${instagramPosts.length > 0 ? "lg:col-start-1 lg:row-start-2" : ""}`}>
+      <div className={`grid gap-5 lg:items-stretch ${media.length ? "lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]" : ""}`}>
+        <div className="pdh-social-copy pdh-art flex flex-col justify-between rounded-xl bg-brand-purple p-6 text-brand-parchment sm:p-10">
           <div>
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-parchment">
               <AtSign className="size-4" /> {section.kicker}
@@ -255,7 +292,7 @@ async function SocialSection({ section, items, media }: { section?: SiteSection;
           </div>
         </div>
 
-        {instagramPosts.length > 0 ? <InstagramFeed posts={instagramPosts} /> : media.length > 0 && (
+        {media.length > 0 && (
           <div className={`grid gap-4 ${media.length === 1 ? "grid-cols-1" : "grid-cols-2 md:grid-cols-3"}`}>
             {media.map((item, index) => (
               <figure key={item.id} className={`group relative min-h-80 overflow-hidden rounded-[1.25rem] bg-muted ${media.length > 1 && index === media.length - 1 && media.length % 3 === 0 ? "col-span-2 md:col-span-1" : ""}`}>

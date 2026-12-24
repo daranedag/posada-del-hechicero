@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "@/components/site-image";
 import type { ShelfBadge, ShelfItem } from "@/lib/store-showcase";
 import { FavoriteButton } from "@/components/mi-posada/favorite-button";
+import { AddToCartButton } from "@/components/shop/cart";
 
 const badgeClass: Record<ShelfBadge, string> = {
   Preventa: "bg-brand-plum text-white",
@@ -19,8 +20,8 @@ const arrowClass = "grid size-10 place-items-center rounded-full border border-i
 
 export function ShelfCard({ item, sizes }: { item: ShelfItem; sizes: string }) {
   return (
-    <article className="pdh-panel group relative flex h-full flex-col overflow-hidden text-foreground transition hover:-translate-y-1 hover:border-input motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-    <Link href={item.href} prefetch={false} className="flex h-full flex-col text-foreground">
+    <article className="pdh-panel group relative flex h-full min-w-0 flex-col overflow-hidden text-foreground transition hover:-translate-y-1 hover:border-input motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <Link href={item.href} prefetch={false} className="flex flex-1 flex-col text-foreground">
       <div className="relative aspect-square bg-secondary">
         {item.image ? (
           <Image src={item.image} alt={item.name} fill sizes={sizes}
@@ -34,11 +35,18 @@ export function ShelfCard({ item, sizes }: { item: ShelfItem; sizes: string }) {
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-4">
         <p className="line-clamp-1 text-xs text-muted-foreground">{item.detail}</p>
         <h3 className="line-clamp-2 break-words text-sm sm:text-base">{item.name}</h3>
+        {item.variantDetail && <p className="break-words text-xs text-muted-foreground">{item.variantDetail}</p>}
         <p className="mt-auto pt-2 text-base font-bold tabular-nums sm:text-lg">{item.price ?? "Consultar precio"}</p>
+        {item.stock !== null && <p className="text-xs text-muted-foreground">{item.stock} en stock</p>}
       </div>
     </Link>
-    <div className="flex justify-end px-3 pb-3 sm:px-4">
-      <FavoriteButton item={item.reference} name={item.name} iconOnly />
+    <div className="grid gap-2 px-3 pb-3 sm:px-4">
+      {item.purchasable ? <AddToCartButton item={item.reference} stock={item.stock!} className="w-full px-2 text-xs sm:text-sm" /> :
+        <Link href={item.href} prefetch={false} className="pdh-button-primary w-full px-2 text-xs sm:text-sm">{item.badge === "Preventa" ? "Consultar preventa" : item.badge === "Agotado" ? "Consultar reposición" : item.badge === "Por encargo" ? "Consultar encargo" : "Consultar"}</Link>}
+      <div className="flex items-center justify-between gap-1">
+        <Link href={item.href} prefetch={false} className="text-xs font-semibold text-link hover:underline">Ver detalle</Link>
+        <FavoriteButton item={item.reference} name={item.name} iconOnly />
+      </div>
     </div>
     </article>
   );

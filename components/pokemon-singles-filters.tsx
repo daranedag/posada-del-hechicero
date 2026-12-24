@@ -19,6 +19,7 @@ export function PokemonSinglesFilters({ path, filters, compact = false }: { path
         <select name="orden" defaultValue={filters.sort} className="pdh-input min-w-0">{Object.entries(cardSorts).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
       <label className="flex items-center gap-2 self-end py-3 text-sm font-semibold"><input type="checkbox" name="stock" value="1" defaultChecked={filters.inStock} className="size-4 accent-primary" />Solo disponibles</label>
+      {!compact && <><label className="grid gap-2"><span className="pdh-label">Precio mínimo (CLP)</span><input type="number" min={0} max={2147483647} name="min" defaultValue={filters.min ?? ""} className="pdh-input" /></label><label className="grid gap-2"><span className="pdh-label">Precio máximo (CLP)</span><input type="number" min={0} max={2147483647} name="max" defaultValue={filters.max ?? ""} className="pdh-input" /></label><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="online" value="1" defaultChecked={filters.onlineOnly} className="size-4 accent-primary" /> Solo compra online</label></>}
       <div className={`flex flex-wrap items-end gap-2 ${compact ? "sm:col-span-2" : "lg:col-span-2"}`}>
         <button type="submit" className="pdh-button-primary"><Search className="size-4" aria-hidden="true" /> Buscar</button>
         <Link href={path} className="pdh-button-secondary">Limpiar</Link>

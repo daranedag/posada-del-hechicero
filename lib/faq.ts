@@ -134,7 +134,7 @@ export const faqCategories: FaqCategory[] = [
     items: [
       {
         question: "¿Cómo me inscribo en un torneo?",
-        answer: "Revisa el [calendario de actividades](/#calendario). Cuando un torneo tiene inscripción en línea verás el botón «Inscribirme», y desde [Inscribir mazo](/torneos) puedes registrar tu lista.",
+        answer: "Revisa el [calendario de actividades](/calendario). Cuando un torneo tiene inscripción en línea verás el botón «Inscribirme», y desde [Inscribir mazo](/torneos) puedes registrar tu lista.",
       },
       {
         question: "¿Mi lista de mazo es pública?",

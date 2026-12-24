@@ -3,14 +3,11 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import "./site-templates.css";
 import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
-import { AnnouncementBar } from "@/components/announcement-bar";
+import { SiteShell } from "@/components/site-shell";
 import { JsonLd } from "@/components/json-ld";
-import { FloatingContact } from "@/components/floating-contact";
 import { storeJsonLd } from "@/lib/structured-data";
 import { ThemeInitializer } from "@/components/theme-initializer";
 import { getSiteAppearance } from "@/lib/data/site-appearance";
-import { MiPosadaProvider } from "@/components/mi-posada/provider";
 import { MetricoolTracker } from "@/components/metricool-tracker";
 import { isMetricoolEnabled } from "@/lib/metricool";
 
@@ -39,15 +36,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="es" className="dark" data-theme="oscuro" data-site-template={activeTemplate} suppressHydrationWarning>
       <body>
         <ThemeInitializer />
-        <AnnouncementBar />
-        <MiPosadaProvider>
-          <SiteHeader />
-          <main className="w-full min-w-0 max-w-full flex-1">{children}</main>
-        </MiPosadaProvider>
-        <SiteFooter description={footerDescription} />
-        <FloatingContact />
-        <JsonLd data={storeJsonLd()} />
-        {isMetricoolEnabled(process.env.VERCEL_ENV) && <MetricoolTracker />}
+        <SiteShell
+          footer={<SiteFooter description={footerDescription} />}
+          publicExtras={<>
+            <JsonLd data={storeJsonLd()} />
+            {isMetricoolEnabled(process.env.VERCEL_ENV) && <MetricoolTracker />}
+          </>}
+        >{children}</SiteShell>
       </body>
     </html>
   );

@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
     return {
       beforeFiles: [
         { source: "/", destination: "/inicio-calendario", has: [{ type: "query" as const, key: "mes" }] },
-        ...["q", "idioma", "estado", "orden", "stock", "pagina"].map(key => ({
+        ...["q", "idioma", "estado", "orden", "stock", "pagina", "online", "min", "max"].map(key => ({
           source: "/singles/pokemon", destination: "/singles/pokemon/filtrados", has: [{ type: "query" as const, key }],
         })),
       ],
@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/eventos", destination: "/#calendario", permanent: true },
+      { source: "/eventos", destination: "/calendario", permanent: true },
       // Rutas de la versión anterior del sitio que Google aún rastrea (Search Console, 404).
       { source: "/tcg/pokemon", destination: "/pokemon", permanent: true },
       { source: "/tcg/magic", destination: "/magic", permanent: true },

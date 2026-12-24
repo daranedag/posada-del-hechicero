@@ -3,7 +3,6 @@ import { ImageKitPicker } from "@/components/imagekit-picker";
 import Image from "@/components/site-image";
 import { Eye, EyeOff, ImagePlus, Plus, Type } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
-import { AdminNav } from "@/components/admin-nav";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { SiteTemplateEditor } from "@/components/site-template-editor";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -64,7 +63,6 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
 
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="pdh-kicker">Contenido público</p>
@@ -129,7 +127,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
               <div className="border-t border-foreground/10 p-5 sm:p-6">
                 <form action={updateSiteSectionAction} className="grid gap-5">
                   <input type="hidden" name="key" value={section.key} />
-                  <div className="grid gap-5 lg:grid-cols-2">
+                  <div className="grid gap-5 xl:grid-cols-2">
                     <label className="pdh-label">Texto pequeño
                       <input className={inputClass} name="kicker" defaultValue={section.kicker} maxLength={160} />
                     </label>
@@ -223,7 +221,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                       </p>
                     </form>
                   )}
-                  <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                  <div className="mt-5 grid gap-4 xl:grid-cols-2">
                     {sectionMedia.map((image) => (
                       <div key={image.id} className="overflow-hidden rounded-xl border border-foreground/10 bg-background/50">
                         <div className="relative aspect-[16/9] bg-muted"><Image src={image.image_url} alt={image.alt_text || "Vista previa"} fill sizes="(max-width: 1023px) 100vw, 50vw" className="object-cover" /></div>

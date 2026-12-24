@@ -11,7 +11,7 @@ import { FavoriteButton } from "@/components/mi-posada/favorite-button";
 import { InstagramMessageButton } from "@/components/instagram-message-button";
 import { JsonLd } from "@/components/json-ld";
 import { ProductShelf } from "@/components/product-shelf";
-import { boardGameAvailabilityLabels, productCatalogs, stockAvailability } from "@/lib/board-games";
+import { boardGameAvailabilityLabels, productCatalogs, purchaseAvailability } from "@/lib/board-games";
 import { brand } from "@/lib/brand";
 import { getRelatedProducts, getPublicProduct } from "@/lib/data/board-games";
 import { catalogForProduct, formatClp, productHref, productIdFromParam, productShelfItems } from "@/lib/store-showcase";
@@ -67,8 +67,8 @@ export default async function ProductPage({ params }: Props) {
   if (`/producto/${slug}` !== canonical) permanentRedirect(canonical);
 
   const { title, href, item, gameSystem } = productCatalogs[catalog];
-  const availability = stockAvailability(product.availability, product.stock);
-  const price = formatClp(product.price_clp);
+  const availability = purchaseAvailability(product.availability, product.stock, product.price_clp);
+  const price = product.price_clp && product.price_clp > 0 ? formatClp(product.price_clp) : null;
   const isBoardGame = catalog === "juegos-de-mesa";
   const productLabel = isBoardGame ? "juego de mesa" : gameSystem ? `${item} de ${title}` : item;
   const games = await getRelatedProducts(catalog, product.id);
@@ -115,8 +115,8 @@ export default async function ProductPage({ params }: Props) {
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {canBuy(product.price_clp, product.stock, availability) && <AddToCartButton item={{type:"product",id:product.id}} stock={product.stock!} className="sm:col-span-2" />}
-            <InstagramMessageButton label="Consultar por Instagram" accessibleLabel={`Consultar por ${product.name} en Instagram`}
+            {canBuy(product.price_clp, product.stock, availability) && <><AddToCartButton item={{type:"product",id:product.id}} stock={product.stock!} selectQuantity className="sm:col-span-2" /><p className="text-sm text-muted-foreground sm:col-span-2">Solicita tu pedido sin pagar todavía. La tienda verifica el stock y te envía el enlace de pago si lo aprueba. Retiro gratuito en tienda; despacho por consulta.</p></>}
+            <InstagramMessageButton secondary={canBuy(product.price_clp, product.stock, availability)} label="Consultar por Instagram" accessibleLabel={`Consultar por ${product.name} en Instagram`}
               message={`Hola, quisiera consultar por el ${productLabel} «${product.name}». ¿Me pueden contar sobre su disponibilidad?`} />
             <AddToConsultButton className="self-start" item={{ id: product.id, name: product.name, kind: title, price }} />
             <FavoriteButton item={{ type: "product", id: product.id }} name={product.name} className="sm:col-span-2" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
-import { refreshOrder } from "@/app/compras/actions";
+import { verifyPayment } from "@/app/compras/actions";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -12,11 +12,9 @@ export function PaymentCheck({ id, returned }: { id: string; returned: boolean }
   const [checking, setChecking] = useState(true);
   useEffect(() => {
     let active = true;
-    const form = new FormData();
-    form.set("id", id);
     // One transition per attempt: a single long one would hold back the refreshed page.
     const verify = () => new Promise<void>(done => startTransition(async () => {
-      try { await refreshOrder(form); } catch { /* the manual button remains available */ }
+      try { await verifyPayment(id); } catch { /* the manual button remains available */ }
       done();
     }));
     void (async () => {

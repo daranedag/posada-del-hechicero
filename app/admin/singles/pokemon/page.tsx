@@ -1,7 +1,7 @@
 import Link from "next/link";
+import { ArrowLeft, Plus } from "lucide-react";
 import { z } from "zod";
 import { AdminCatalogNav } from "@/components/admin-catalog-nav";
-import { AdminNav } from "@/components/admin-nav";
 import { PokemonCardDelete, PokemonCardForm } from "@/components/pokemon-card-form";
 import { PokemonSinglesFilters, PokemonSinglesPagination } from "@/components/pokemon-singles-filters";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -16,18 +16,18 @@ export default async function AdminPokemonSinglesPage({ searchParams }: { search
   const params = await searchParams;
   const filters = parseCardFilters(params);
   const id = z.string().uuid().safeParse(params.editar);
-  const [catalog, selected] = await Promise.all([getAdminPokemonSingles(filters), id.success ? getAdminPokemonSingle(id.data) : null]);
+  const editing = !!params.editar || params.nuevo === "1";
+  const [catalog, selected] = await Promise.all([editing ? null : getAdminPokemonSingles(filters), id.success ? getAdminPokemonSingle(id.data) : null]);
   const card = selected?.card ?? undefined;
   const newHref = cardCatalogHref(adminPokemonSinglesPath, filters);
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
-      <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="pdh-kicker">Catálogo de cartas</p><h1 className="mt-3 text-5xl">Singles Pokémon</h1></div><Link href={pokemonSinglesPath} className="pdh-button-secondary">Ver catálogo</Link></div>
+      <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="pdh-kicker">Catálogo de cartas</p><h1 className="mt-3 text-5xl">Singles Pokémon</h1></div><div className="flex flex-wrap gap-2"><Link href={pokemonSinglesPath} className="pdh-button-secondary">Ver catálogo público</Link>{!editing && <Link href={`${newHref}${newHref.includes("?") ? "&" : "?"}nuevo=1`} className="pdh-button-primary"><Plus aria-hidden="true" className="size-4" /> Agregar carta</Link>}</div></div>
       <AdminCatalogNav current="pokemon-singles" />
       {params.resultado === "guardado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se guardó la carta.</p>}
       {params.resultado === "eliminado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se eliminó la carta del catálogo.</p>}
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="pdh-panel p-5 sm:p-7" aria-labelledby="pokemon-card-list-title">
+      {!editing && catalog && <>
+        <section className="pdh-panel mt-6 p-5 sm:p-7" aria-labelledby="pokemon-card-list-title">
           <h2 id="pokemon-card-list-title" className="text-3xl">Inventario</h2>
           <div className="mt-4"><PokemonSinglesFilters path={adminPokemonSinglesPath} filters={filters} compact /></div>
           {catalog.error ? <p role="alert" className="mt-4 text-sm text-destructive">No pudimos cargar el inventario.</p> : catalog.cards.length ? <ul className="mt-4 divide-y divide-input">
@@ -35,13 +35,16 @@ export default async function AdminPokemonSinglesPage({ searchParams }: { search
           </ul> : <p className="mt-4 text-sm text-muted-foreground">No hay cartas para mostrar.</p>}
           {!catalog.error && <PokemonSinglesPagination path={adminPokemonSinglesPath} filters={filters} hasMore={catalog.hasMore} />}
         </section>
-        <section id="editor-carta" className="pdh-panel scroll-mt-28 p-5 sm:p-7" aria-labelledby="pokemon-card-editor-title">
+        </>}
+      {editing && <>
+        <Link href={newHref} className="pdh-button-secondary mt-6"><ArrowLeft aria-hidden="true" className="size-4" /> Volver al inventario</Link>
+        <section id="editor-carta" className="pdh-panel mt-4 scroll-mt-28 p-5 sm:p-7" aria-labelledby="pokemon-card-editor-title">
           <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="pokemon-card-editor-title" className="text-3xl">{params.editar ? "Editar carta" : "Agregar carta"}</h2>
-            {params.editar && <div className="flex flex-wrap items-center gap-2"><Link href={`${newHref}#editor-carta`} className="pdh-button-secondary h-9">Agregar carta</Link>{card && <PokemonCardDelete key={card.id} card={card} />}</div>}
+            {params.editar && <div className="flex flex-wrap items-center gap-2"><Link href={`${newHref}${newHref.includes("?") ? "&" : "?"}nuevo=1`} className="pdh-button-secondary h-9">Agregar carta</Link>{card && <PokemonCardDelete key={card.id} card={card} />}</div>}
           </div>
           {params.editar && !card ? <p role="alert" className="mt-4 text-sm text-destructive">{selected?.error ? "No pudimos cargar esta carta." : "Esta carta no está en el catálogo."}</p> : <PokemonCardForm key={card ? `${card.id}:${card.version}` : "new"} card={card} />}
         </section>
-      </div>
+      </>}
     </section>
   );
 }

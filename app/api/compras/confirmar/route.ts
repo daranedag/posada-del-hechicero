@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     // No payment order or inventory hold exists until an administrator approves.
     return Response.json({ id: order.id }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    return Response.json({ error: error instanceof ShopError ? error.message : "No pudimos confirmar el pedido. Reintenta sin duplicarlo." },
+    return Response.json({ error: error instanceof ShopError ? error.message : "No pudimos confirmar el pedido. Reintenta sin duplicarlo.", existingOrderId: error instanceof ShopError ? error.existingOrderId : undefined },
       { status: error instanceof ShopError ? error.status : 503 });
   }
 }

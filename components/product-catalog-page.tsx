@@ -25,7 +25,6 @@ export async function ProductCatalogPage({ catalog }: { catalog: ProductCatalogK
       <div className="pdh-heading-rule">
         <p className="pdh-kicker">Catálogo · Tienda WPN</p>
         <h1 id="inicio-catalogo" tabIndex={-1} className="pdh-display-xl mt-3">{title}</h1>
-        {catalogIntros[catalog] && <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground">{catalogIntros[catalog]}</p>}
       </div>
       {error ? (
         <p role="alert" className="pdh-panel mt-7 p-6">No pudimos cargar el catálogo. Inténtalo nuevamente en un momento.</p>
@@ -34,6 +33,7 @@ export async function ProductCatalogPage({ catalog }: { catalog: ProductCatalogK
       ) : (
         <p className="pdh-panel mt-7 p-6 text-muted-foreground">Todavía no hay {items} publicados en el catálogo.</p>
       )}
+        {catalogIntros[catalog] && <p className="mt-10 max-w-3xl text-base leading-7 text-muted-foreground">{catalogIntros[catalog]}</p>}
       {!error && games.length > 0 && <CatalogIndex games={games} items={items} />}
     </section>
   );

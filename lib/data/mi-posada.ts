@@ -6,7 +6,7 @@ import {
   consultLimit, favoriteLimit, profileSchema, uniqueReferences,
   type CustomerAccount, type ItemReference, type SavedItem, type CustomerMutation,
 } from "@/lib/mi-posada";
-import { boardGameAvailabilityLabels, productCatalogs, stockAvailability, type BoardGame } from "@/lib/board-games";
+import { boardGameAvailabilityLabels, productCatalogs, purchaseAvailability, type BoardGame } from "@/lib/board-games";
 import { cardLanguages, pokemonSinglesPath, type PokemonSingle } from "@/lib/pokemon-singles";
 import { catalogForProduct, formatClp, productHref } from "@/lib/store-showcase";
 import { readEventChoices, setEventIntent } from "@/lib/data/portal-events";
@@ -35,7 +35,7 @@ function presentItem(row: Record<string, unknown>): SavedItem {
       type, id, name, kind: catalog ? productCatalogs[catalog].title : "Producto",
       price: formatClp(row.product_price as number | null), image: row.product_image as string | null,
       href: productHref({ id, name }),
-      availability: boardGameAvailabilityLabels[stockAvailability(row.availability as BoardGame["availability"], row.product_stock as number | null)],
+      availability: boardGameAvailabilityLabels[purchaseAvailability(row.availability as BoardGame["availability"], row.product_stock as number | null, row.product_price as number | null)],
     };
   }
   if (type === "pokemon-single" && row.single_name) {
@@ -43,8 +43,8 @@ function presentItem(row: Record<string, unknown>): SavedItem {
     return {
       type, id, name: [name, row.set_name, `#${row.collector_number}`, row.variant, cardLanguages[row.language as PokemonSingle["language"]], row.condition].filter(Boolean).join(" · "),
       kind: "Singles Pokémon", price: formatClp(row.single_price as number | null),
-      image: row.single_image as string | null, href: `${pokemonSinglesPath}?q=${encodeURIComponent(name)}`,
-      availability: Number(row.single_stock) > 0 ? "Disponible" : "Agotada",
+      image: row.single_image as string | null, href: `${pokemonSinglesPath}/${id}`,
+      availability: boardGameAvailabilityLabels[purchaseAvailability("disponible", Number(row.single_stock), row.single_price as number | null)],
     };
   }
   // Never reveal details of unpublished catalog entries.

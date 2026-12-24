@@ -124,7 +124,7 @@ export function productJsonLd(product: BoardGame, path: string, availability: st
     image: product.images.map(absolute),
     url: absolute(path),
     brand: brandName ? { "@type": "Brand", name: brandName } : undefined,
-    offers: product.price_clp === null ? undefined : {
+    offers: product.price_clp === null || product.price_clp <= 0 || availability === "consultar" ? undefined : {
       "@type": "Offer",
       price: product.price_clp,
       priceCurrency: "CLP",

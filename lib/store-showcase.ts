@@ -1,5 +1,5 @@
-import { productCatalogs, stockAvailability, type BoardGame, type ProductCatalogKey } from "./board-games";
-import { magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokemon-singles";
+import { productCatalogs, stockAvailability, purchaseAvailability, type BoardGame, type ProductCatalogKey } from "./board-games";
+import { cardLanguages, magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokemon-singles";
 import type { ItemReference } from "./mi-posada";
 
 const uuidPattern = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -70,11 +70,14 @@ export interface ShelfItem {
   reference: ItemReference;
   name: string;
   detail: string;
+  variantDetail?: string;
   price: string | null;
   image: string | null;
   href: string;
   badge: ShelfBadge;
   recent: boolean;
+  stock: number | null;
+  purchasable: boolean;
 }
 
 const badgeByAvailability = {
@@ -104,17 +107,20 @@ export function groupShowcaseProducts(rows: ShowcaseRow[], recent: ReadonlySet<s
   return catalogs;
 }
 
-function toShelfItem(catalog: ProductCatalogKey, game: ShowcaseProduct): ShelfItem {
+export function toShelfItem(catalog: ProductCatalogKey, game: ShowcaseProduct): ShelfItem {
+  const availability = purchaseAvailability(game.availability, game.stock, game.price_clp);
   return {
     id: `${catalog}-${game.id}`,
     reference: { type: "product", id: game.id },
     name: game.name,
     detail: productCatalogs[catalog].title,
-    price: formatClp(game.price_clp),
+    price: game.price_clp && game.price_clp > 0 ? formatClp(game.price_clp) : null,
     image: game.images[0] ?? null,
     href: productHref(game),
-    badge: badgeByAvailability[stockAvailability(game.availability, game.stock)],
+    badge: badgeByAvailability[availability],
     recent: !!game.recent,
+    stock: game.stock,
+    purchasable: availability === "disponible",
   };
 }
 
@@ -158,16 +164,20 @@ export function productSearchItems(catalogs: Partial<Record<ProductCatalogKey, B
 }
 
 export function singleShelfItem(card: PokemonSingle): ShelfItem {
+  const availability = purchaseAvailability("disponible", card.stock, card.price_clp);
   return {
     id: `pokemon-single-${card.id}`,
     reference: { type: "pokemon-single", id: card.id },
     name: card.name,
     detail: [card.set_name, card.collector_number && `#${card.collector_number}`].filter(Boolean).join(" · "),
-    price: formatClp(card.price_clp),
+    variantDetail: [card.variant, cardLanguages[card.language], card.condition].filter(Boolean).join(" · "),
+    price: card.price_clp && card.price_clp > 0 ? formatClp(card.price_clp) : null,
     image: card.image_url,
-    href: `${pokemonSinglesPath}?q=${encodeURIComponent(card.name)}`,
-    badge: "Disponible",
+    href: `${pokemonSinglesPath}/${card.id}`,
+    badge: badgeByAvailability[availability],
     recent: false,
+    stock: card.stock,
+    purchasable: availability === "disponible",
   };
 }
 

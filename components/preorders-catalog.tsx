@@ -84,7 +84,7 @@ export async function PreordersCatalog({ scope }: { scope?: PreorderScope }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={chatUrl} target="_blank" rel="noopener noreferrer" className="pdh-button-secondary"><MessageCircle className="size-4" aria-hidden="true" /> Escribir por Instagram</a>
-          <Link href="/#calendario" className="pdh-button-secondary">Ver prelanzamientos</Link>
+          <Link href="/calendario" className="pdh-button-secondary">Ver prelanzamientos</Link>
         </div>
       </div>
     </section>

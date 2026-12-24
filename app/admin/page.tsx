@@ -7,8 +7,9 @@ import {
   Inbox,
   Plus,
   Users,
+  ShoppingCart,
+  Layers,
 } from "lucide-react";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { adminDb } from "@/lib/db/admin";
@@ -43,7 +44,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
 
       {estado && (
         <p className={`mb-6 rounded-lg border p-3 text-sm font-semibold ${operationSucceeded ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200" : "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"}`}>
@@ -52,32 +52,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       )}
 
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div><p className="pdh-kicker">Panel privado</p><h1 className="mt-4 text-5xl leading-none">Administrar la Posada</h1></div>
-        <p className="max-w-md text-sm leading-6 text-muted-foreground">Actualiza la portada, revisa el historial de consultas y administra los torneos.</p>
+        <div><p className="pdh-kicker">Panel privado</p><h1 className="mt-4 text-3xl sm:text-4xl">Administrar la Posada</h1></div>
+        <p className="max-w-md text-sm leading-6 text-muted-foreground">Accede a las tareas diarias de la tienda y revisa el juego organizado.</p>
       </div>
 
-      <div className="mt-9 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Link href="/admin/sitio" className="pdh-panel group flex min-h-52 flex-col justify-between p-6 transition hover:-translate-y-1 hover:border-copper/50 hover:shadow-lg">
-          <span className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground"><Globe2 className="size-5" /></span>
-          <span><span className="block font-display text-3xl font-semibold">Contenido del sitio</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">Edita secciones, textos, enlaces y fotografías.</span><span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-link">Administrar <ArrowRight className="size-4 transition group-hover:translate-x-1" /></span></span>
-        </Link>
-        <Link href="/admin/eventos" className="pdh-panel group flex min-h-52 flex-col justify-between p-6 transition hover:-translate-y-1 hover:border-copper/50 hover:shadow-lg">
-          <span className="grid size-11 place-items-center rounded-full bg-secondary text-link"><CalendarDays className="size-5" /></span>
-          <span><span className="block font-display text-3xl font-semibold">Eventos</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">Publica actividades semanales y fechas especiales en el calendario.</span><span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-link">Organizar agenda <ArrowRight className="size-4" /></span></span>
-        </Link>
-        <Link href="/admin/consultas" className="pdh-panel group flex min-h-52 flex-col justify-between p-6 transition hover:-translate-y-1 hover:border-copper/50 hover:shadow-lg">
-          <span className="flex items-start justify-between"><span className="grid size-11 place-items-center rounded-full bg-secondary text-link"><Inbox className="size-5" /></span>{newMessages > 0 && <span className="rounded-full bg-brand-plum px-3 py-1 text-xs font-bold text-white">{newMessages} nueva{newMessages === 1 ? "" : "s"}</span>}</span>
-          <span><span className="block font-display text-3xl font-semibold">Historial de consultas</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">Revisa las consultas anteriores. Las nuevas se atienden en Instagram.</span><span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-link">Ver historial <ArrowRight className="size-4 transition group-hover:translate-x-1" /></span></span>
-        </Link>
-        <Link href="/admin/torneos/nuevo" className="pdh-panel group flex min-h-52 flex-col justify-between p-6 transition hover:-translate-y-1 hover:border-copper/50 hover:shadow-lg">
-          <span className="grid size-11 place-items-center rounded-full bg-secondary text-ornament"><Plus className="size-5" /></span>
-          <span><span className="block font-display text-3xl font-semibold">Nuevo torneo</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">Crea el código y abre la inscripción de mazos.</span><span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-link">Crear torneo <ArrowRight className="size-4 transition group-hover:translate-x-1" /></span></span>
-        </Link>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {[
+          { href: "/admin/pedidos?filtro=por-atender", icon: ShoppingCart, title: "Pedidos por atender", description: "Revisa aprobaciones, pagos y entregas." },
+          { href: "/admin/juegos-de-mesa", icon: Layers, title: "Inventario y catálogos", description: "Gestiona productos, imágenes y existencias." },
+          { href: "/admin/consultas", icon: Inbox, title: "Consultas", description: newMessages > 0 ? `${newMessages} consultas nuevas` : "Consulta el historial de mensajes." },
+          { href: "/admin/eventos", icon: CalendarDays, title: "Calendario de eventos", description: "Organiza las actividades de la tienda." },
+          { href: "/admin/torneos/nuevo", icon: Plus, title: "Nuevo torneo", description: "Crea un torneo y abre la inscripción." },
+          { href: "/admin/sitio", icon: Globe2, title: "Contenido del sitio", description: "Actualiza la portada y la apariencia." },
+        ].map(({ href, icon: Icon, title, description }) => <Link key={href} href={href} prefetch={false} className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-4 text-foreground hover:border-copper hover:bg-secondary">
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-link"><Icon aria-hidden="true" className="size-5" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{title}</span><span className="mt-1 block text-sm leading-5 text-muted-foreground">{description}</span></span>
+          <ArrowRight aria-hidden="true" className="mt-2 size-4 shrink-0 text-link" />
+        </Link>)}
       </div>
 
       <div id="torneos" className="mt-14 flex scroll-mt-24 flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div><p className="pdh-kicker">Juego organizado</p><h2 className="mt-4 text-4xl leading-none">Torneos</h2></div>
-        <p className="max-w-md text-sm leading-6 text-muted-foreground">El flujo de torneos, jugadores, listas y standings se mantiene disponible.</p>
+        <p className="max-w-md text-sm leading-6 text-muted-foreground">Filtra los torneos y abre sus inscripciones o resultados.</p>
       </div>
 
       <nav aria-label="Filtrar torneos por estado" className="mt-7 flex flex-wrap gap-2">

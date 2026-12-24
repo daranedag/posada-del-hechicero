@@ -13,8 +13,8 @@ if (!process.env.PDH_SHOP_TEST_HOST || !process.env.DATABASE_URL || new URL(proc
 const product = randomUUID(), single = randomUUID(), user = randomUUID(), admin = randomUUID();
 const ids = Array.from({length:12},()=>randomUUID());
 const account = { id:user, name:"Cliente prueba", email:"cliente@example.invalid" };
-const guest = { guestHash:"a".repeat(64), identity:null };
-const logged = { guestHash:"b".repeat(64), identity:account };
+const guest = { guestHash:"a".repeat(64), identity:null, recoveredId:null };
+const logged = { guestHash:"b".repeat(64), identity:account, recoveredId:null };
 const refs: CartItem[] = [{type:"product",id:product,quantity:2},{type:"pokemon-single",id:single,quantity:1}];
 const stock = async () => (await queryDatabase("admin","SELECT stock FROM public.pdh_products WHERE id=$1",[product])).rows[0].stock;
 const inventory = async () => (await queryDatabase("admin","SELECT stock,reserved_stock FROM public.pdh_products WHERE id=$1",[product])).rows[0];
@@ -107,6 +107,9 @@ async function main() {
     const second = await requestOrder(await payload(ids[1],true),logged);
     assert.equal(second.user_id,user);
     assert.equal(await findOrder(second.id,guest),undefined);
+    assert.equal((await findOrder(first.id,{...guest,guestHash:null,recoveredId:first.id}))?.id,first.id);
+    assert.equal(await findOrder(second.id,{...guest,guestHash:null,recoveredId:first.id}),undefined);
+    assert.equal(await findOrder(second.id,{...guest,guestHash:null,recoveredId:second.id}),undefined);
     // Both clients requested the same 2 units; only one admin approval can reserve them.
     const beforeVersion = (await queryDatabase("admin","SELECT xmin FROM public.pdh_products WHERE id=$1",[product])).rows[0].xmin;
     const approvals = await Promise.allSettled([approveOrder(first.id,admin),approveOrder(second.id,admin)]);
@@ -244,11 +247,11 @@ async function main() {
     await restockVerifiedRefund(confirmedRefund); assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     // A link issued N hours ago. The immutable attempt date is written only once.
     const aged = async (index:number, hours:number) => {
-      const order = await approveOrder((await requestOrder(await payload(ids[index]),{guestHash:"c".repeat(64),identity:null})).id,admin);
+      const order = await approveOrder((await requestOrder(await payload(ids[index]),{guestHash:"c".repeat(64),identity:null,recoveredId:null})).id,admin);
       const remoteId = "ORDTST"+order.id.replace(/-/g,"");
       await queryDatabase("admin",`UPDATE public.pdh_orders SET status='awaiting_payment',approved_at=now()-make_interval(hours=>$2),payment_create_started_at=now()-make_interval(hours=>$2),
         mp_order_id=$3,mp_checkout_url='https://www.mercadopago.cl/checkout/v1/mock',mp_status='created:created',decision_sent_at=now() WHERE id=$1`,[order.id,hours,remoteId]);
-      return {id:order.id,remoteId,agedGuest:{guestHash:"c".repeat(64),identity:null}};
+      return {id:order.id,remoteId,agedGuest:{guestHash:"c".repeat(64),identity:null,recoveredId:null}};
     };
     // Fixtures only: reuse the scarce synthetic stock for the next case.
     const discard = async (id:string) => {

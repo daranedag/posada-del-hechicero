@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { AdminNav } from "@/components/admin-nav";
 import { EventCalendar } from "@/components/events/event-calendar";
 import { requireAdmin } from "@/lib/auth/admin";
 import { adminDb } from "@/lib/db/admin";
@@ -34,7 +33,6 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
     .order("updated_at", { ascending: false }).order("id").range((page - 1) * 20, page * 20 - 1);
   const templates = (data ?? []) as Pick<CalendarEvent, "id" | "title" | "status" | "starts_at" | "recurrence_days" | "recurrence_until">[];
   return <section className="pdh-container py-10 sm:py-14">
-    <AdminNav />
     <div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="pdh-kicker">Agenda de la Posada</p><h1 className="mt-3 text-5xl">Eventos</h1><p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">Publica encuentros semanales y fechas especiales. Selecciona un día para agregar, editar o cancelar una actividad.</p></div><Link href="/admin/eventos/nuevo" className="pdh-button-primary"><Plus className="size-4" /> Nuevo evento</Link></div>
     {typeof outcome === "string" && <p role="status" className="mb-6 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{outcome}</p>}
     {calendarError ? <p role="alert" className="pdh-panel p-6">{calendarError}</p> : <EventCalendar key={month} month={month} events={events} initialNow={now} admin />}

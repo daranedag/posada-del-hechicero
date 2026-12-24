@@ -78,5 +78,5 @@ export async function manageOrder(form: FormData) {
   revalidateTag(publicCacheTags.products, { expire: 0 });
   revalidateTag(publicCacheTags.singles, { expire: 0 });
   revalidatePath("/admin/juegos-de-mesa"); revalidatePath("/admin/singles/pokemon");
-  redirect(`/admin/pedidos?estado=${encodeURIComponent(result)}#pedido-${id}`);
+  redirect(`/admin/pedidos?filtro=todos&pedido=${id}&estado=${encodeURIComponent(result)}#pedido-${id}`);
 }
