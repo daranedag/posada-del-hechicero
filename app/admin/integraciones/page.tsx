@@ -1,3 +1,4 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import { AtSign, CheckCircle2, ExternalLink, TriangleAlert } from "lucide-react";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -77,19 +78,19 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         ].filter(Boolean).join(" y ")} en las variables privadas del entorno. La renovación automática requiere ambas.</p>}
 
         <div className="grid min-w-0 grid-cols-1 gap-4 border-t border-border pt-6 md:grid-cols-2">
-          <form action={refreshInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
+          <AdminActionForm action={refreshInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
             <h3 className="text-xl sm:text-2xl">Sincronizar publicaciones</h3>
             <p className="text-sm leading-6 text-muted-foreground">Consulta las tres últimas publicaciones directamente desde Instagram, sin esperar al intervalo de 15 minutos. Si hay un error, se conserva el contenido anterior.</p>
             <div className="min-w-0"><FormSubmitButton label="Actualizar publicaciones" className="min-w-0 max-w-full whitespace-normal text-center" /></div>
-          </form>
-          <form action={connectInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
+          </AdminActionForm>
+          <AdminActionForm action={connectInstagramAction} className="grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg border border-border bg-background/20 p-4 sm:p-5">
             <h3 className="text-xl sm:text-2xl">Conectar o reemplazar token</h3>
             <p className="text-sm leading-6 text-muted-foreground">Genera un token de larga duración para la cuenta profesional en Meta. Solo se guardará si corresponde a la Posada y se pueden obtener publicaciones.</p>
             <label className="grid min-w-0 grid-cols-1 gap-2 text-sm font-semibold">Nuevo token de acceso
               <input name="token" type="password" className="pdh-input" required maxLength={4096} autoComplete="off" spellCheck={false} disabled={!status.encryptionReady} placeholder="Pega el token de larga duración" />
             </label>
             {status.encryptionReady ? <div className="min-w-0"><FormSubmitButton label="Validar y conectar" className="min-w-0 max-w-full whitespace-normal text-center" /></div> : <p className="text-xs text-muted-foreground">Configura primero la clave de cifrado para activar este formulario.</p>}
-          </form>
+          </AdminActionForm>
         </div>
         {status.posts.length > 0 && <div className="min-w-0 border-t border-border pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">

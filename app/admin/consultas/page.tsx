@@ -1,3 +1,4 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import { Archive, Mail, MessageSquareText } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -50,18 +51,18 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
                 <p className="mt-1 text-sm font-bold">{submission.name}</p>
                 <a href={`mailto:${submission.email}`} className="mt-1 inline-flex items-center gap-2 text-sm text-link hover:underline"><Mail className="size-3.5" /> {submission.email}</a>
               </div>
-              <form action={updateContactStatusAction} className="flex shrink-0 gap-2">
+              <AdminActionForm action={updateContactStatusAction} className="flex shrink-0 gap-2">
                 <input type="hidden" name="id" value={submission.id} />
                 <select name="status" defaultValue={submission.status} className="h-9 rounded-lg border border-input bg-background px-3 text-sm font-semibold">
                   <option value="new">Nueva</option><option value="read">Leída</option><option value="archived">Archivada</option>
                 </select>
                 <button className="pdh-button-secondary h-9 px-4 text-xs">Actualizar</button>
-              </form>
+              </AdminActionForm>
             </div>
             <p className="mt-5 whitespace-pre-wrap rounded-xl bg-secondary/55 p-4 text-sm leading-7">{submission.message}</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <a href={`mailto:${submission.email}?subject=${encodeURIComponent(`Re: ${submission.subject}`)}`} className="pdh-button-primary h-9 px-4 text-xs"><Mail className="size-3.5" /> Responder por correo</a>
-              <form action={deleteContactSubmissionAction}><input type="hidden" name="id" value={submission.id} /><AdminDeleteButton label="Eliminar consulta" /></form>
+              <AdminActionForm action={deleteContactSubmissionAction}><input type="hidden" name="id" value={submission.id} /><AdminDeleteButton label="Eliminar consulta" /></AdminActionForm>
             </div>
           </article>
         )) : (

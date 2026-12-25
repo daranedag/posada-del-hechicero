@@ -1,7 +1,8 @@
 "use client";
 
 import { HeaderTooltip } from "@/components/header-tooltip";
-import { Search } from "lucide-react";
+import { LoaderCircle, Search } from "lucide-react";
+import { useFormStatus } from "react-dom";
 
 const explanations = {
   "receipt": "Reintenta enviar la confirmación de recepción. No aprueba ni cobra el pedido.",
@@ -27,9 +28,10 @@ export function AdminOrderActionButton({ action, label, className, disabled, sub
   submitAction?: "refresh" | "fulfill";
 }) {
   const description = explanations[action];
+  const { pending } = useFormStatus();
   return <HeaderTooltip label={disabled ? "Acción no disponible. Revisa la configuración de compras. " + description : description}>
-    <button type="submit" name={submitAction ? "action" : undefined} value={submitAction} disabled={disabled} title={disabled ? description : undefined} className={className}>
-      {action === "search-payment" && <Search className="size-4" aria-hidden="true" />}{label}
+    <button type="submit" name={submitAction ? "action" : undefined} value={submitAction} disabled={disabled || pending} aria-busy={pending} title={disabled ? description : undefined} className={`${className} disabled:opacity-50`}>
+      {pending ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : action === "search-payment" && <Search className="size-4" aria-hidden="true" />}{pending ? "Procesando…" : label}
     </button>
   </HeaderTooltip>;
 }

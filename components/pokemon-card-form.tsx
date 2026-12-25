@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Image from "@/components/site-image";
 import { Trash2 } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
@@ -29,7 +30,7 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
   const saveLabel = card ? "Guardar carta" : "Agregar carta";
   const reserved = card?.reserved_stock ?? 0;
   return (
-    <form action={action} className="mt-5">
+    <AdminActionForm action={action} className="mt-5">
       <input type="hidden" name="id" value={card?.id ?? ""} />
       <input type="hidden" name="version" value={card?.version ?? ""} />
       <input type="hidden" name="image" value={image?.reference ?? ""} />
@@ -74,7 +75,7 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
         </div>
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
       </fieldset>
-    </form>
+    </AdminActionForm>
   );
 }
 
@@ -90,11 +91,11 @@ export function PokemonCardDelete({ card }: { card: AdminPokemonSingle }) {
       <dialog ref={dialog} aria-labelledby={title} aria-describedby={description} onCancel={event => { if (pending) event.preventDefault(); }} className="max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-input bg-card p-6 text-card-foreground shadow-xl backdrop:bg-black/60">
         <h3 id={title} className="text-3xl">¿Eliminar carta?</h3>
         <p id={description} className="mt-3 break-words text-sm leading-6"><strong>{card.name} · {card.collector_number}</strong> se eliminará del catálogo de Singles Pokémon. Esta acción es permanente.</p>
-        <form action={action} className="mt-5">
+        <AdminActionForm action={action} className="mt-5">
           <input type="hidden" name="id" value={card.id} /><input type="hidden" name="version" value={card.version} />
           {state.message && <p role="alert" className="mb-4 text-sm font-semibold text-destructive">{state.message}</p>}
           <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={pending} onClick={() => dialog.current?.close()} className="pdh-button-secondary h-9 px-4">Cancelar</button><button type="submit" name="confirmation" value="delete" disabled={pending} className="pdh-button-primary h-9 bg-destructive px-4 text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50">{pending ? "Eliminando..." : "Confirmar eliminación"}</button></div>
-        </form>
+        </AdminActionForm>
       </dialog>
     </>
   );

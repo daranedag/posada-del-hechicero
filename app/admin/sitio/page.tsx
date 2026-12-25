@@ -1,3 +1,4 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import { contactSectionBody } from "@/lib/contact";
 import { ImageKitPicker } from "@/components/imagekit-picker";
 import Image from "@/components/site-image";
@@ -91,7 +92,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
             />
             <section className="pdh-panel p-5 sm:p-7" aria-labelledby="footer-settings-title">
               <h2 id="footer-settings-title" className="text-3xl">Pie de página</h2>
-              <form action={saveFooterDescriptionAction} className="mt-4 grid max-w-2xl gap-4">
+              <AdminActionForm action={saveFooterDescriptionAction} className="mt-4 grid max-w-2xl gap-4">
                 <label className="pdh-label" htmlFor="footer-description">Descripción</label>
                 <input
                   key={appearance.footerDescription}
@@ -104,7 +105,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                 />
                 <p id="footer-description-hint" className="text-sm text-muted-foreground">Deja el campo vacío para ocultar la descripción.</p>
                 <div className="flex justify-end"><FormSubmitButton label="Guardar pie de página" /></div>
-              </form>
+              </AdminActionForm>
             </section>
           </>
         )}
@@ -125,7 +126,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
               </summary>
 
               <div className="border-t border-foreground/10 p-5 sm:p-6">
-                <form action={updateSiteSectionAction} className="grid gap-5">
+                <AdminActionForm action={updateSiteSectionAction} className="grid gap-5">
                   <input type="hidden" name="key" value={section.key} />
                   <div className="grid gap-5 xl:grid-cols-2">
                     <label className="pdh-label">Texto pequeño
@@ -147,14 +148,14 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                     </div>
                     <FormSubmitButton label="Guardar sección" />
                   </div>
-                </form>
+                </AdminActionForm>
 
                 <div className="mt-8 border-t border-foreground/10 pt-7">
                   <div className="flex items-center justify-between gap-4"><div><h3 className="text-2xl">Textos y enlaces</h3><p className="mt-1 text-sm text-muted-foreground">Filas repetibles para redes, horarios, dirección o botones.</p></div><span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{sectionItems.length}</span></div>
                   <div className="mt-5 grid gap-4">
                     {sectionItems.map((item) => (
                       <div key={item.id} className="rounded-xl border border-foreground/10 bg-background/50 p-4">
-                        <form action={updateSiteItemAction} className="grid gap-4">
+                        <AdminActionForm action={updateSiteItemAction} className="grid gap-4">
                           <input type="hidden" name="id" value={item.id} />
                           <input type="hidden" name="sectionKey" value={section.key} />
                           <div className="grid gap-4 md:grid-cols-[0.65fr_1fr]">
@@ -178,15 +179,15 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                             <label className="pdh-label mb-2 flex items-center gap-2"><input className="size-4 accent-primary" type="checkbox" name="isVisible" defaultChecked={item.is_visible} /> Visible</label>
                           </div>
                           <div className="flex justify-end"><FormSubmitButton label="Guardar texto" /></div>
-                        </form>
-                        <form action={deleteSiteItemAction} className="mt-3 flex justify-end border-t border-foreground/10 pt-3">
+                        </AdminActionForm>
+                        <AdminActionForm action={deleteSiteItemAction} className="mt-3 flex justify-end border-t border-foreground/10 pt-3">
                           <input type="hidden" name="id" value={item.id} />
                           <AdminDeleteButton label="Eliminar texto" />
-                        </form>
+                        </AdminActionForm>
                       </div>
                     ))}
 
-                    <form action={createSiteItemAction} className="rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-4">
+                    <AdminActionForm action={createSiteItemAction} className="rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-4">
                       <input type="hidden" name="sectionKey" value={section.key} />
                       <div className="mb-4 flex items-center gap-2 font-bold"><Plus className="size-4 text-ornament" /> Agregar texto o enlace</div>
                       <div className="grid gap-4 md:grid-cols-[0.65fr_1fr]">
@@ -200,14 +201,14 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                       </div>
                       <input type="hidden" name="isVisible" value="on" />
                       <div className="mt-4 flex justify-end"><FormSubmitButton label="Agregar texto" /></div>
-                    </form>
+                    </AdminActionForm>
                   </div>
                 </div>
 
                 <div className="mt-8 border-t border-foreground/10 pt-7">
                   <div className="flex items-center justify-between gap-4"><div><h3 className="text-2xl">Fotografías</h3><p className="mt-1 text-sm text-muted-foreground">JPG, PNG, WebP, AVIF o GIF de hasta 5 MB.</p></div><span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{sectionMedia.length}</span></div>
                   {section.key === "hero" && !appearance.unavailable && (
-                    <form action={saveHeroModeAction} className="mt-5 grid gap-3 rounded-xl border border-input p-4">
+                    <AdminActionForm action={saveHeroModeAction} className="mt-5 grid gap-3 rounded-xl border border-input p-4">
                       <div className="flex flex-wrap items-end gap-3">
                         <label className="pdh-label min-w-48">Modo de fotografías de la portada
                           <select className={inputClass} name="heroMode" defaultValue={appearance.heroMode} aria-describedby="hero-mode-hint">
@@ -219,13 +220,13 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                       <p id="hero-mode-hint" className="text-sm text-muted-foreground">
                         La foto fija usa la primera imagen visible. El carrusel sigue el orden de las fotos visibles y muestra controles cuando hay al menos dos.
                       </p>
-                    </form>
+                    </AdminActionForm>
                   )}
                   <div className="mt-5 grid gap-4 xl:grid-cols-2">
                     {sectionMedia.map((image) => (
                       <div key={image.id} className="overflow-hidden rounded-xl border border-foreground/10 bg-background/50">
                         <div className="relative aspect-[16/9] bg-muted"><Image src={image.image_url} alt={image.alt_text || "Vista previa"} fill sizes="(max-width: 1023px) 100vw, 50vw" className="object-cover" /></div>
-                        <form action={updateSiteMediaAction} className="grid gap-4 p-4">
+                        <AdminActionForm action={updateSiteMediaAction} className="grid gap-4 p-4">
                           <input type="hidden" name="id" value={image.id} />
                           <ImageKitPicker currentUrl={image.image_url}>
                             <label className="pdh-label">Texto alternativo<input className={inputClass} name="altText" defaultValue={image.alt_text} maxLength={300} /></label>
@@ -235,15 +236,15 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                             </div>
                             <div className="flex items-center justify-between gap-4"><label className="pdh-label flex items-center gap-2"><input className="size-4 accent-primary" type="checkbox" name="isVisible" defaultChecked={image.is_visible} /> Visible</label><FormSubmitButton label="Guardar foto" /></div>
                           </ImageKitPicker>
-                        </form>
-                        <form action={deleteSiteMediaAction} className="flex justify-end border-t border-foreground/10 p-4 pt-3">
+                        </AdminActionForm>
+                        <AdminActionForm action={deleteSiteMediaAction} className="flex justify-end border-t border-foreground/10 p-4 pt-3">
                           <input type="hidden" name="id" value={image.id} />
                           <AdminDeleteButton label="Quitar del sitio" />
-                        </form>
+                        </AdminActionForm>
                       </div>
                     ))}
 
-                    <form action={uploadSiteMediaAction} className="grid content-start gap-4 rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-5">
+                    <AdminActionForm action={uploadSiteMediaAction} className="grid content-start gap-4 rounded-xl border border-dashed border-primary/35 bg-primary/[0.035] p-5">
                       <input type="hidden" name="sectionKey" value={section.key} />
                       <div className="flex items-center gap-2 font-bold"><ImagePlus className="size-4 text-ornament" /> Agregar fotografía</div>
                       <ImageKitPicker>
@@ -254,7 +255,7 @@ export default async function SiteAdminPage({ searchParams }: { searchParams: Pr
                         </div>
                         <div className="flex justify-end"><FormSubmitButton label="Guardar foto" /></div>
                       </ImageKitPicker>
-                    </form>
+                    </AdminActionForm>
                   </div>
                 </div>
               </div>

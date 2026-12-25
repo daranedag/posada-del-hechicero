@@ -53,6 +53,7 @@ export async function createTournamentAction(formData: FormData) {
   }]).select("id").single();
   if (error || !data) redirect("/admin/torneos/nuevo?error=guardar");
   revalidatePath("/torneos");
+  revalidatePath("/admin/torneos");
   redirect(`/admin/torneos/${(data as { id: string }).id}`);
 }
 
@@ -60,7 +61,7 @@ export async function updateTournamentStatusAction(formData: FormData) {
   await requireAdmin();
   const id = tournamentIdSchema.safeParse(formData.get("id"));
   const status = tournamentStatusSchema.safeParse(formData.get("status"));
-  if (!id.success || !status.success) redirect("/admin?estado=torneo-error");
+  if (!id.success || !status.success) redirect("/admin/torneos?estado=torneo-error");
 
   const { data, error } = await adminDb
     .from("pdh_tournaments")
@@ -74,7 +75,7 @@ export async function updateTournamentStatusAction(formData: FormData) {
     redirect(`/admin/torneos/${id.data}?estado=error`);
   }
 
-  revalidatePath("/admin");
+  revalidatePath("/admin/torneos");
   revalidatePath(`/admin/torneos/${id.data}`);
   revalidatePath("/torneos");
   revalidatePath(`/torneos/${updatedTournament.code}`);
@@ -92,7 +93,7 @@ export async function updateTournamentStartAction(formData: FormData) {
 async function updateTournamentDateTime(formData: FormData, name: "startsAt" | "deadline") {
   await requireAdmin();
   const id = tournamentIdSchema.safeParse(formData.get("id"));
-  if (!id.success) redirect("/admin?estado=torneo-error");
+  if (!id.success) redirect("/admin/torneos?estado=torneo-error");
 
   const column = name === "startsAt" ? "starts_at" : "submission_deadline";
   const status = name === "startsAt" ? "inicio" : "cierre";
@@ -115,7 +116,7 @@ async function updateTournamentDateTime(formData: FormData, name: "startsAt" | "
     redirect(`/admin/torneos/${id.data}?estado=error-${status}`);
   }
 
-  revalidatePath("/admin");
+  revalidatePath("/admin/torneos");
   revalidatePath(`/admin/torneos/${id.data}`);
   revalidatePath("/torneos");
   revalidatePath(`/torneos/${updatedTournament.code}`);
@@ -125,7 +126,7 @@ async function updateTournamentDateTime(formData: FormData, name: "startsAt" | "
 export async function deleteTournamentAction(formData: FormData) {
   await requireAdmin();
   const id = tournamentIdSchema.safeParse(formData.get("id"));
-  if (!id.success) redirect("/admin?estado=torneo-error");
+  if (!id.success) redirect("/admin/torneos?estado=torneo-error");
 
   const { data, error } = await adminDb
     .from("pdh_tournaments")
@@ -140,17 +141,17 @@ export async function deleteTournamentAction(formData: FormData) {
   // Deleting a linked tournament can clear its event registration URL via the database trigger.
   updateTag(publicCacheTags.calendar);
   revalidatePath("/");
-  revalidatePath("/admin");
+  revalidatePath("/admin/torneos");
   revalidatePath("/torneos");
   revalidatePath(`/torneos/${deletedTournament.code}`);
-  redirect("/admin?estado=torneo-eliminado");
+  redirect("/admin/torneos?estado=torneo-eliminado");
 }
 
 export async function deleteTournamentPlayerAction(formData: FormData) {
   await requireAdmin();
   const tournamentId = tournamentIdSchema.safeParse(formData.get("tournamentId"));
   const playerId = tournamentIdSchema.safeParse(formData.get("playerIdToDelete"));
-  if (!tournamentId.success) redirect("/admin?estado=jugador-error");
+  if (!tournamentId.success) redirect("/admin/torneos?estado=jugador-error");
   if (!playerId.success) redirect(`/admin/torneos/${tournamentId.data}?estado=error-jugador`);
 
   const { data, error } = await adminDb

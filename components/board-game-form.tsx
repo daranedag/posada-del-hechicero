@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Image from "@/components/site-image";
 import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
@@ -58,7 +59,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
   }
 
   return (
-    <form action={action} className="mt-5">
+    <AdminActionForm action={action} className="mt-5">
       <input type="hidden" name="id" value={game?.id ?? ""} />
       <input type="hidden" name="version" value={game?.version ?? ""} />
       <input type="hidden" name="catalog" value={catalog} />
@@ -160,6 +161,6 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
         </div>
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
       </fieldset>
-    </form>
+    </AdminActionForm>
   );
 }

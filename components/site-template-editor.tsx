@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import { ArrowDown, ArrowUp, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { saveSiteAppearanceAction } from "@/app/admin/sitio/actions";
@@ -33,7 +34,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
   }
 
   return (
-    <form action={saveSiteAppearanceAction} className="pdh-panel p-5 sm:p-7" aria-labelledby="appearance-title">
+    <AdminActionForm action={saveSiteAppearanceAction} className="pdh-panel p-5 sm:p-7" aria-labelledby="appearance-title">
       <h2 id="appearance-title" className="text-3xl">Diseño de la portada</h2>
       <p className="mt-2 text-sm text-muted-foreground">Elige el diseño de la portada. La tienda y las publicaciones de Instagram se muestran en el inicio; puedes ordenar la información de visita de la página Nosotros.</p>
 
@@ -96,6 +97,6 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
         <input key={id} type="hidden" name={templateOrderKey(id)} value={orders[id].join(",")} />
       ))}
       <div className="mt-6 flex justify-end"><FormSubmitButton label="Guardar y publicar diseño" /></div>
-    </form>
+    </AdminActionForm>
   );
 }

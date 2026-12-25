@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import { useActionState } from "react";
 import { manageEventAction } from "@/app/admin/eventos/actions";
 import { dayLabel } from "@/lib/events/calendar";
@@ -32,7 +33,7 @@ export function EventManagement({ id, version, date, recurring, hasOccurrence, h
         {recurring ? "Eliminar solo esta fecha la oculta completamente del calendario. Cancelarla conserva la sesión marcada como cancelada. Eliminar la programación borra todas sus fechas." : "Al eliminar el evento se borra del calendario."}
         {hasTournament && " El torneo vinculado se conserva al eliminar el evento."}
       </p>
-      <form action={action} className="grid gap-3">
+      <AdminActionForm action={action} className="grid gap-3">
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="updated_at" value={version} />
         <input type="hidden" name="date" value={date} />
@@ -54,7 +55,7 @@ export function EventManagement({ id, version, date, recurring, hasOccurrence, h
         </div>
         {pending && <p role="status" className="text-sm">Aplicando cambio…</p>}
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
-      </form>
+      </AdminActionForm>
     </section>
   );
 }

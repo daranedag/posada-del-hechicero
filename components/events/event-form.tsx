@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { useActionState, useState, type ChangeEvent } from "react";
 import { ImageKitPicker } from "@/components/imagekit-picker";
@@ -35,7 +36,7 @@ export function EventForm({ event, occurrence, date, duplicateId }: { event?: Ca
     return { value: values[name], onChange: (change: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setValues(previous => ({ ...previous, [name]: change.target.value })) };
   }
   function error(name: string) { return state.errors?.[name]?.map(message => <p key={message} className="text-sm text-red-700 dark:text-red-300">{message}</p>); }
-  return <form action={action} className="pdh-panel mt-7 grid gap-6 p-5 sm:p-8">
+  return <AdminActionForm action={action} className="pdh-panel mt-7 grid gap-6 p-5 sm:p-8">
     <input type="hidden" name="id" value={editing ? event.id : ""} />
     <input type="hidden" name="duplicate_id" value={duplicateId ?? ""} />
     <input type="hidden" name="duplicate_date" value={duplicateId ? occurrence?.occurrence_date ?? "" : ""} />
@@ -79,5 +80,5 @@ export function EventForm({ event, occurrence, date, duplicateId }: { event?: Ca
     </fieldset>
     <p role="status" className="text-sm font-semibold text-red-700 dark:text-red-300">{state.message}</p>
     <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={pending} className="pdh-button-primary">{pending ? "Guardando…" : publication === "cancelled" ? "Guardar cancelación" : "Guardar evento"}</button><Link href="/admin/eventos" className="pdh-button-secondary">Volver al calendario</Link></div>
-  </form>;
+  </AdminActionForm>;
 }

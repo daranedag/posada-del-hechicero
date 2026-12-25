@@ -26,5 +26,5 @@ export function parseTournamentPage(value: unknown): number {
 export function adminTournamentsHref(filter: TournamentFilter, page = 1): string {
   const query = new URLSearchParams({ torneos: filter });
   if (page > 1) query.set("pagina", String(page));
-  return `/admin?${query}#torneos`;
+  return `/admin/torneos?${query}`;
 }

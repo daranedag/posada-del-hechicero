@@ -1,9 +1,10 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, Plug, Plus, ShoppingCart, Sparkles, Trophy } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, Plug, ShoppingCart, Sparkles, Trophy } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 import { BrandMark } from "@/components/brand-mark";
@@ -20,7 +21,7 @@ const groups = [
   ] },
   { label: "Juego organizado", links: [
     { label: "Eventos", href: "/admin/eventos", icon: CalendarDays },
-    { label: "Torneos", href: "/admin#torneos", match: ["/admin/torneos"], icon: Trophy },
+    { label: "Torneos", href: "/admin/torneos", match: ["/admin/torneos"], icon: Trophy },
     { label: "Experiencia y logros", href: "/admin/progresion", icon: Sparkles },
   ] },
   { label: "Sitio y configuración", links: [
@@ -57,7 +58,7 @@ function AdminLinks({ onNavigate }: { onNavigate?: () => void }) {
 function AdminFooter() {
   return <div className="mt-auto grid gap-2 border-t border-border p-3">
     <Link href="/" className="pdh-button-secondary justify-start"><ArrowUpRight aria-hidden="true" className="size-4" /> Ver tienda</Link>
-    <form action={logoutAction}><button type="submit" className="pdh-button-secondary w-full justify-start"><LogOut aria-hidden="true" className="size-4" /> Cerrar sesión</button></form>
+    <AdminActionForm action={logoutAction}><button type="submit" className="pdh-button-secondary w-full justify-start"><LogOut aria-hidden="true" className="size-4" /> Cerrar sesión</button></AdminActionForm>
   </div>;
 }
 
@@ -93,7 +94,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <span className="font-semibold text-muted-foreground">Panel de administración</span>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/admin/torneos/nuevo" prefetch={false} className="pdh-button-secondary hidden sm:inline-flex"><Plus aria-hidden="true" className="size-4" /> Nuevo torneo</Link>
           <ThemeToggle />
         </div>
       </header>
