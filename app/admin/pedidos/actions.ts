@@ -18,7 +18,7 @@ export async function manageOrder(form: FormData) {
   let result = "actualizado";
   try {
     if (action === "approve") {
-      if (!shopEnabled()) throw new ShopError("El pago online no está habilitado.");
+      if (!await shopEnabled()) throw new ShopError("El pago online no está habilitado.");
       if (form.get("inventory") !== "on") throw new ShopError("Confirma que revisaste físicamente el stock.");
       const order = await approveOrder(id, admin.id);
       await startPayment(order); // create and mail link only after approval + reservation

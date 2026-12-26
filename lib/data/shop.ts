@@ -9,6 +9,7 @@ import { termsDocument, legalUpdatedAt } from "@/lib/legal";
 import { recoverySecret, verifyOrderAccess } from "@/lib/order-access";
 import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, sameOrderRequest, type CartItem, type Checkout, type Quote, type CartLine, type QuoteProduct } from "@/lib/shop";
 import { productHref } from "@/lib/store-showcase";
+import { lockProductionShopEnabled } from "@/lib/data/shop-settings";
 
 export class ShopError extends Error {
   constructor(message: string, readonly status = 409, readonly existingOrderId?: string) { super(message); }
@@ -104,6 +105,7 @@ export async function requestOrder(input: Checkout, visitor: Visitor): Promise<S
       }
       return existing;
     }
+    if (!await lockProductionShopEnabled(client)) throw new ShopError("Las compras online están pausadas.", 503);
     // Bound abandoned reservations from a single browser/account.
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [visitor.identity?.id ?? visitor.guestHash]);
     const open = await client.query("SELECT count(*)::int AS count FROM public.pdh_orders WHERE (guest_hash=$1 OR user_id=$2) AND status IN ('awaiting_approval','creating','awaiting_payment','pending')", [visitor.guestHash, visitor.identity?.id ?? null]);
@@ -123,6 +125,7 @@ export async function requestOrder(input: Checkout, visitor: Visitor): Promise<S
 // verifying physical inventory. The server additionally locks and checks all rows.
 export async function approveOrder(id: string, adminId: string): Promise<ShopOrder> {
   return withDatabaseTransaction("admin", async client => {
+    if (!await lockProductionShopEnabled(client)) throw new ShopError("Las compras online están pausadas.", 503);
     const order = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1 FOR UPDATE", [id])).rows[0];
     if (!order || order.status !== "awaiting_approval") throw new ShopError("El pedido ya no está pendiente de aprobación.");
     const quote = await quoteWith(client, order.items, true);

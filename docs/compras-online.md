@@ -16,17 +16,21 @@
 
 ## Configuración por ambiente
 
-Mantener `PDH_SHOP_ENABLED=false` hasta completar configuración y prueba. Nunca almacenar credenciales con prefijo `NEXT_PUBLIC_` ni en Git.
+En producción el control de compras se administra en **Admin → Integraciones** y se guarda en Neon (inicialmente pausado). En preview/local se mantiene `PDH_SHOP_ENABLED`. Nunca almacenar credenciales con prefijo `NEXT_PUBLIC_` ni en Git.
 
 | Variable | Uso |
 | --- | --- |
-| `PDH_SHOP_ENABLED` | Habilita solicitudes y aprobaciones: `true` solo cuando todo esté listo. |
+| `PDH_SHOP_ENABLED` | Solo preview/local: habilita solicitudes y aprobaciones. Producción ignora esta variable. |
 | `MERCADO_PAGO_ACCESS_TOKEN` | Access Token exclusivo de la aplicación Checkout Pro del comercio, de prueba en Preview y real en Production. |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Clave de firma del webhook del ambiente correspondiente. |
 | `RESEND_API_KEY` | API key privada de Resend, idealmente limitada a envíos desde el dominio verificado. |
 | `PDH_ORDER_FROM_EMAIL` | Identidad de un dominio verificado, p.ej. `Posada del Hechicero <pedidos@posadadelhechicero.cl>`. |
 | `NEXT_PUBLIC_APP_URL` | URL HTTPS real y accesible del ambiente. |
 | `CRON_SECRET` | Secreto del cron de Vercel, ya utilizado por otros procesos. |
+
+**Pausa de compras.** Solo en producción los administradores pueden habilitar o pausar las compras desde Integraciones. Se bloquean nuevas solicitudes y aprobaciones también en el servidor y en la transacción de inventario. Los enlaces ya emitidos, las operaciones de pedidos previamente aprobados, webhooks, conciliación y reembolsos siguen funcionando. El catálogo y el carro permanecen consultables. La activación requiere las credenciales configuradas. El estado inicial tras la migración es pausado y no exige redesplegar para cambiarlo.
+
+**Protección contra abuso.** Cotización: 120 solicitudes por IP cada 5 minutos. Confirmación: 15 por IP cada 15 minutos y 5 por correo destinatario cada hora (incluidos reintentos). Los contadores son atómicos en Neon y compartidos entre instancias. Solo se guardan identificadores HMAC, no IP ni correo en texto claro. Al superar el límite se responde HTTP 429. El cron elimina contadores vencidos.
 
 ### Mercado Pago
 
@@ -75,7 +79,7 @@ Los pedidos registrados se vinculan al UUID estable de Mi Posada. Los de invitad
 
 ## Migraciones y pruebas
 
-- Migraciones en orden: `migrations/neon/20261209_compras.sql`, `migrations/neon/20261210_compras_reservas.sql`, `migrations/neon/20261216_compras_notificaciones.sql`, `migrations/neon/20261216_compras_cancelacion_sin_orden.sql`, `migrations/neon/20261217_compras_cancelaciones_reembolsos.sql` y `migrations/neon/20261224_compras_enlaces_vencidos.sql`. Aplicar únicamente las pendientes con conexión directa a la rama correspondiente antes del despliegue de esta versión (el mecanismo anterior de descontar stock desde la app no es compatible con los nuevos triggers). Primero validar en una rama aislada, después Preview, finalmente Production. La tabla de pedidos es privada con RLS, sin permisos para `pdh_reader`.
+- Migraciones en orden: `migrations/neon/20261209_compras.sql`, `migrations/neon/20261210_compras_reservas.sql`, `migrations/neon/20261216_compras_notificaciones.sql`, `migrations/neon/20261216_compras_cancelacion_sin_orden.sql`, `migrations/neon/20261217_compras_cancelaciones_reembolsos.sql`, `migrations/neon/20261224_compras_enlaces_vencidos.sql` y `migrations/neon/20261226_compras_control_y_limites.sql`. Aplicar únicamente las pendientes con conexión directa a la rama correspondiente antes del despliegue de esta versión (el mecanismo anterior de descontar stock desde la app no es compatible con los nuevos triggers). Primero validar en una rama aislada, después Preview, finalmente Production. Las tablas de pedidos, configuración y límites son privadas con RLS, sin permisos para `pdh_reader`.
 - Los fallos de Mercado Pago muestran el estado HTTP y los códigos de error disponibles en Admin → Pedidos. Los registros del servidor incluyen estos datos y no incluyen credenciales ni cuerpos completos de las solicitudes. El correo de recepción pendiente se puede reintentar desde el panel o mediante la conciliación programada. Los pedidos ya aprobados o rechazados no reciben retroactivamente un mensaje de recepción pendiente.
 - Pruebas unitarias: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`.
 - `tests/shop-reservations.sql` verifica en Neon intentos de sobreventa, rollback de una reserva parcial, protección de inventario, conteos, cancelación idempotente, entrega y liberación solo tras reembolso total; todos los datos sintéticos se revierten al terminar.

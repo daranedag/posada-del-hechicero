@@ -11,10 +11,47 @@ import { availableFromPhysical, physicalStock } from "../lib/inventory";
 import { lifecycleEmail, orderEmail } from "../lib/order-email";
 import { brand } from "../lib/brand";
 import { cartEstimate } from "../lib/cart-estimate";
+import { shopClientIp, shopLimitHash, shopLimits } from "../lib/shop-rate-limit";
 
 const id = "3f2b8c1e-9a4d-4e2f-8b1a-0c9d8e7f6a5b";
 const orderId = "df14cf62-4ddb-46ad-be76-b6a7d4bcb840";
 const item = { type: "product" as const, id, quantity: 2 };
+
+test("los montos ausentes o inválidos no se interpretan como cero cobrado", () => {
+  const base = {id:"ORDTSTABC",external_reference:orderId,status:"canceled",total_amount:"10000"};
+  const local = {id:orderId,mp_order_id:"ORDTSTABC",mp_version:"0",total_clp:10000,status:"awaiting_payment",stock_reserved:true,approved_at:"2026-12-17T10:00:00Z"};
+  for (const value of [undefined, null]) {
+    const remote = mpResponse.parse({...base,total_paid_amount:value});
+    assert.equal(remote.total_paid_amount,undefined);
+    assert.equal(classifyRemote(local,remote),"review");
+    assert.equal(classifyRemote(local,{...remote,status:"failed"},Date.parse("2026-12-26")),"review");
+  }
+  for (const value of ["", " ", false, -1, "NaN", "0e0", []]) {
+    assert.equal(mpResponse.safeParse({...base,total_paid_amount:value}).success,false);
+    assert.equal(mpResponse.safeParse({...base,total_amount:value}).success,false);
+  }
+  assert.equal(classifyRemote(local,mpResponse.parse({...base,total_paid_amount:"0.00"})),"cancelled");
+  assert.equal(selectOrderSearchResult({data:[]},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:[],paging:{}},orderId).kind,"invalid");
+  assert.equal(selectOrderSearchResult({data:[],paging:{total:0}},orderId).kind,"none");
+});
+
+test("los límites de compras usan identificadores privados y cabeceras confiables", () => {
+  const headers = new Headers({"x-forwarded-for":"203.0.113.1","x-vercel-forwarded-for":"192.0.2.1"});
+  assert.equal(shopClientIp(headers,true),"192.0.2.1");
+  assert.equal(shopClientIp(headers,false),"unknown");
+  assert.equal(shopClientIp(new Headers({"x-forwarded-for":"203.0.113.1"}),true),"unknown");
+  assert.equal(shopClientIp(new Headers({"x-vercel-forwarded-for":"2001:0db8:0:0::1"}),true),"2001:db8:0:0::/64");
+  assert.equal(shopClientIp(new Headers({"x-vercel-forwarded-for":"2001:db8::abcd"}),true),"2001:db8:0:0::/64");
+  assert.equal(shopClientIp(new Headers({"x-vercel-forwarded-for":"::ffff:192.0.2.1"}),true),"192.0.2.1");
+  const hash = shopLimitHash("confirm-email"," Test@Example.com ","secret");
+  assert.match(hash,/^[a-f0-9]{64}$/);
+  assert.equal(hash,shopLimitHash("confirm-email","test@example.com","secret"));
+  assert.notEqual(hash,shopLimitHash("confirm-ip","test@example.com","secret"));
+  assert.notEqual(hash,shopLimitHash("confirm-email","test@example.com","other"));
+  assert.throws(() => shopLimitHash("confirm-email","test@example.com",""));
+  assert.equal(shopLimits["confirm-email"].limit,5);
+});
 
 test("el carro conserva los datos visibles al cambiar cantidades mientras se verifica", () => {
   const quote = { lines: [{ ...item, name: "Juego", unitPrice: 5000, stock: 4 }], total: 10000, issues: [], products: [{ type: item.type, id, name: "Juego", image: "/juego.jpg", href: "/producto/juego", stock: 4, issue: null }] };

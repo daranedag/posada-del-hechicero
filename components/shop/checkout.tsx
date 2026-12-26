@@ -75,7 +75,7 @@ export function CheckoutCart() {
       if (!res.ok) {
         if (typeof data.existingOrderId === "string") setConflictId(data.existingOrderId);
         if (res.status === 404) setAttemptUnavailable(true);
-        if (res.status === 409) { goTo(1); refresh(); }
+        if (res.status === 409 || res.status === 503) { goTo(1); refresh(); }
         throw new Error(data.error ?? "No pudimos confirmar el pedido.");
       }
       if (typeof data.id !== "string" || data.id !== attempt.current) throw new Error("No pudimos comprobar la recepción. Reintenta con este mismo pedido.");
@@ -128,7 +128,7 @@ export function CheckoutCart() {
       <button type="button" disabled={!validQuote || busy || !!conflictId || attemptUnavailable} className="pdh-button-primary disabled:opacity-50" onClick={() => goTo(2)}>Continuar a datos y entrega <ArrowRight aria-hidden="true" className="size-4" /></button>
       <Link href="/buscar" className="text-sm font-bold text-link hover:underline">← Seguir comprando</Link>
       </>}
-      {!current?.enabled && current && <p className="rounded-lg border border-input bg-secondary p-3 text-sm">El pago online aún no está habilitado. Puedes guardar tu carro o consultar por Instagram.</p>}
+      {!current?.enabled && current && <p role="status" className="rounded-lg border border-input bg-secondary p-3 text-sm">Las compras online no están disponibles en este momento. Puedes guardar tu carro o consultar por Instagram.</p>}
       {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
       {(conflictId || attemptUnavailable) && <div className="grid gap-2 rounded-lg border border-input p-3 text-sm">
         {attemptUnavailable && <p>No pudimos recuperar el intento con esta sesión. Revisa tus pedidos o vuelve a la cuenta anterior antes de iniciar otro.</p>}

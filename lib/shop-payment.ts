@@ -1,13 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
+const money = z.union([z.number(), z.string().regex(/^\d+(?:\.\d+)?$/).transform(Number)])
+  .pipe(z.number().finite().nonnegative());
 export const mpResponse = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
   external_reference: z.string().uuid(),
   status: z.string(),
   status_detail: z.string().optional(),
-  total_amount: z.coerce.number(),
-  total_paid_amount: z.coerce.number().optional(),
+  total_amount: money,
+  total_paid_amount: money.nullable().transform(value => value ?? undefined).optional(),
   currency_id: z.string().optional(),
   currency: z.string().optional(),
   checkout_url: z.string().optional(),
@@ -56,7 +58,7 @@ export function selectOrderSearchResult(payload: unknown, reference: string):
   if (data?.some(row => row.external_reference !== reference)) return { kind: "invalid", reason: "referencia distinta" };
   if ((data?.length ?? 0) > 1 || totals.some(total => total > 1) || (paging?.total_pages ?? 0) > 1 || paging?.has_more) return { kind: "ambiguous" };
   // An empty or omitted list is only meaningful with an explicit zero count.
-  if (!data && (!totals.length || totals.some(total => total !== 0))) return { kind: "invalid", reason: "lista de órdenes ausente" };
+  if (!data?.length && (!totals.length || totals.some(total => total !== 0))) return { kind: "invalid", reason: "ausencia de órdenes no confirmada" };
   const rows = data ?? [];
   if ((paging?.offset ?? 0) !== 0 || totals.some(total => total !== rows.length) || (paging?.total_pages === 0 && rows.length > 0) || (paging?.limit !== undefined && paging.limit < rows.length))
     return { kind: "invalid", reason: "paginación inconsistente" };
@@ -116,14 +118,14 @@ export function classifyRemote(order: LocalOrder, remote: RemoteOrder, now = Dat
   if (remote.status === "refunded") return remote.status_detail === "refunded" && remote.currency_id === "CLP" ? "refunded" : "review";
   if (remote.status === "charged_back" || (remote.status === "processed" && remote.status_detail === "partially_refunded")) return "review";
   if (["paid", "refunded", "cancelled"].includes(order.status) || order.paid_at || reversalReview) return null;
-  if (remote.status === "canceled") return (remote.total_paid_amount ?? 0) === 0 ? "cancelled" : "review";
+  if (remote.status === "canceled") return remote.total_paid_amount === 0 ? "cancelled" : "review";
   if (order.status === "review") {
     // A recovered, verified, unpaid remote order can resume reconciliation;
     // an already paid/fulfilled incident must remain under manual review.
     if (!order.stock_reserved) return null;
   }
   if (remote.status === "failed") {
-    if ((remote.total_paid_amount ?? 0) !== 0) return "review";
+    if (remote.total_paid_amount !== 0) return "review";
     // Mercado Pago does not cancel failed orders. Once the link can no longer be
     // paid, the verified failure without a charge is final.
     return linkExpired(order.approved_at, remote.created_date, now) ? "cancelled" : "awaiting_payment";

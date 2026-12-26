@@ -6,13 +6,9 @@ import { beginPaymentCreation, cancelUnstartedOrder, receiptText, releaseRefunde
 import { brand } from "@/lib/brand";
 import { lifecycleEmail, orderEmail, type LifecycleNotice } from "@/lib/order-email";
 import { orderTrackingUrl, recoverySecret } from "@/lib/order-access";
+import { shopCredentialsReady } from "@/lib/data/shop-settings";
+export { shopEnabled } from "@/lib/data/shop-settings";
 const trackingFor = (order: ShopOrder) => orderTrackingUrl(order, process.env.NEXT_PUBLIC_APP_URL ?? "", recoverySecret());
-
-export function shopEnabled() {
-  return process.env.PDH_SHOP_ENABLED === "true" && Boolean(process.env.MERCADO_PAGO_ACCESS_TOKEN
-    && process.env.MERCADO_PAGO_WEBHOOK_SECRET && process.env.RESEND_API_KEY && process.env.PDH_ORDER_FROM_EMAIL
-    && process.env.CRON_SECRET && /^https:\/\//.test(process.env.NEXT_PUBLIC_APP_URL ?? ""));
-}
 
 class ProviderError extends ShopError {
   constructor(message: string, readonly providerStatus: number, readonly codes: string[]) { super(message, 503); }
@@ -273,7 +269,7 @@ export async function cancelApprovedOrder(id: string, note: string, adminId?: st
   }
   if (remote.external_reference !== order.id || remote.total_amount !== order.total_clp || (remote.currency_id && remote.currency_id !== "CLP"))
     throw new ShopError("La orden remota no coincide con el pedido. El inventario sigue reservado.");
-  if (["created","action_required"].includes(remote.status) && (remote.total_paid_amount ?? 0) === 0) {
+  if (["created","action_required"].includes(remote.status) && remote.total_paid_amount === 0) {
     try { await mpRequest(`/v1/orders/${encodeURIComponent(remote.id)}/cancel`, {}, `cancel-${order.id}`); }
     catch { /* A timeout could still mean the cancel succeeded; always query again. */ }
     remote = await readOrder(order.mp_order_id);
@@ -440,7 +436,7 @@ export async function refreshOrderPayment(order: ShopOrder) {
       throw error;
     }
     if (updated?.status === "awaiting_payment" && !updated.cancellation_requested_at) {
-      if (!updated.mp_checkout_url && shopEnabled()) await startPayment(updated);
+      if (!updated.mp_checkout_url && shopCredentialsReady()) await startPayment(updated);
       else await sendDecision(updated);
     }
     return;
@@ -452,7 +448,7 @@ export async function refreshOrderPayment(order: ShopOrder) {
     const cancelled = await cancelUnstartedOrder(order.id,"La reserva venció sin que se iniciara la creación del pago.");
     if (!cancelled) await queryDatabase("admin", `UPDATE public.pdh_orders SET status='review',updated_at=now()
       WHERE id=$1 AND status IN ('creating','awaiting_payment','pending') AND mp_order_id IS NULL AND stock_reserved AND paid_at IS NULL`, [order.id]);
-  } else if (order.status === "creating" && !order.cancellation_requested_at && shopEnabled()) await startPayment(order);
+  } else if (order.status === "creating" && !order.cancellation_requested_at && shopCredentialsReady()) await startPayment(order);
 }
 
 /** Event-specific, durable mail markers. Failed notifications do not roll back the payment. */

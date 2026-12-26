@@ -18,6 +18,7 @@ export const metadata = { title: "Pedidos online", robots: { index: false } };
 export const dynamic = "force-dynamic";
 export default async function AdminOrders({ searchParams }: {searchParams: Promise<{estado?: string; filtro?: string; pagina?: string; pedido?: string}>}) {
   await requireAdmin();
+  const enabled = await shopEnabled();
   const { estado, filtro, pagina, pedido } = await searchParams;
   const filter = parseOrderFilter(filtro, !!estado);
   const requestedPage = typeof pagina === "string" && /^\d{1,6}$/.test(pagina) ? Math.max(1, Number(pagina)) : 1;
@@ -48,7 +49,7 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
   return <section className="pdh-container py-10 sm:py-14">
     <p className="pdh-kicker">Ventas</p><h1 className="mt-3 text-4xl">Pedidos online</h1>
     <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Revisa físicamente las existencias y aprueba solo si puedes entregar todos los productos al precio confirmado. La aprobación reserva el stock y envía el enlace de pago al cliente por Resend. No se permite marcar un pago manualmente.</p>
-    {!shopEnabled() && <p className="mt-4 rounded-lg border border-input bg-secondary p-4 text-sm">Compras deshabilitadas. Configura Mercado Pago, Resend y el cron antes de aprobar pedidos.</p>}
+    {!enabled && <p className="mt-4 rounded-lg border border-input bg-secondary p-4 text-sm">Compras deshabilitadas. Revisa Integraciones antes de aprobar nuevos pedidos. Puedes seguir gestionando los pedidos existentes.</p>}
     {dbError && <p role="alert" className="mt-4 text-destructive">No se pudieron cargar los pedidos. Comprueba la migración de Neon.</p>}
     {estado && <p role="status" className="mt-4 rounded-lg border border-input bg-secondary p-3 text-sm">{estado === "actualizado" ? "Pedido actualizado." : estado}</p>}
     <nav aria-label="Grupos de pedidos" className="mt-6 grid grid-cols-2 gap-2 xl:grid-cols-4">
@@ -104,7 +105,7 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
             <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="approve" />
             <h4 className="font-bold">Aprobar pedido</h4>
             <label className="flex items-start gap-2 text-sm"><input name="inventory" type="checkbox" required className="mt-1 size-4" /> Confirmo que revisé las unidades físicas, el detalle y el precio de este pedido y puedo entregarlo.</label>
-            <AdminOrderActionButton action="approve" label="Aprobar y enviar enlace de pago" className="pdh-button-primary disabled:opacity-50" disabled={!shopEnabled()} />
+            <AdminOrderActionButton action="approve" label="Aprobar y enviar enlace de pago" className="pdh-button-primary disabled:opacity-50" disabled={!enabled} />
           </AdminActionForm>
           <AdminActionForm action={manageOrder} className="grid gap-3 rounded-lg border border-border p-3">
             <input type="hidden" name="id" value={order.id} /><input type="hidden" name="action" value="decline" />

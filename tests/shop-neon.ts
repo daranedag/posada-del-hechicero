@@ -55,7 +55,7 @@ globalThis.fetch = async (input, init) => {
     assert.ok(body.items.every((item: {external_code?:string}) => !item.external_code || item.external_code.length <= 30));
     assert.equal(body.total_amount,"10500");
     assert.equal(new Headers(init?.headers).get("X-Idempotency-Key"),body.external_reference);
-    const remote: RemoteOrder = {id:"ORDTST"+body.external_reference.replace(/-/g,""),external_reference:body.external_reference,status:"created",total_amount:Number(body.total_amount),currency_id:"CLP",checkout_url:"https://www.mercadopago.cl/checkout/v1/mock",version:1};
+    const remote: RemoteOrder = {id:"ORDTST"+body.external_reference.replace(/-/g,""),external_reference:body.external_reference,status:"created",total_amount:Number(body.total_amount),total_paid_amount:0,currency_id:"CLP",checkout_url:"https://www.mercadopago.cl/checkout/v1/mock",version:1};
     if (!remoteOrders.has(remote.id)) remoteOrders.set(remote.id,remote);
     if (lostCreateResponse) { lostCreateResponse = false; throw new Error("Simulated connection timeout after create"); }
     return Response.json(remoteOrders.get(remote.id));
@@ -130,8 +130,10 @@ async function main() {
     assert.ok(emails[2].text.includes("https://www.mercadopago.cl/checkout/v1/mock"));
     assert.ok(emails[2].text.includes("2 × Juego prueba"));
     const remote = {id:awaiting.mp_order_id!,external_reference:awaiting.id,total_amount:10500,currency_id:"CLP",version:2};
-    await applyRemote({...remote,status:"canceled"});
-    await applyRemote({...remote,status:"canceled"});
+    assert.equal((await applyRemote({...remote,status:"canceled"}))?.status,"review");
+    assert.deepEqual(await inventory(),{stock:1,reserved_stock:2});
+    await applyRemote({...remote,status:"canceled",total_paid_amount:0});
+    await applyRemote({...remote,status:"canceled",total_paid_amount:0});
     assert.equal(await stock(),3);
     assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
     const next = await requestOrder(await payload(ids[2],true),logged);
