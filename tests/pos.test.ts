@@ -30,13 +30,17 @@ test("filtros del historial: valida, ordena fechas y vuelve a la URL", () => {
 });
 
 test("resumen: anuladas no suman, serie por día y productos agrupados", () => {
-  const sale = (over: Partial<PosSale>): PosSale => ({ id: crypto.randomUUID(), number: 1, created_at: "2026-12-20T15:00:00Z", seller_name: "", items: [], subtotal_clp: 0, discount_clp: 0, total_clp: 0, payment_method: "efectivo", receipt_number: "", note: "", status: "completed", voided_at: null, void_reason: "", ...over });
+  const sale = (over: Partial<PosSale>): PosSale => ({ id: crypto.randomUUID(), number: 1, created_at: "2026-12-20T15:00:00Z", seller_name: "", items: [], subtotal_clp: 0, discount_clp: 0, total_clp: 0, payment_method: "efectivo", channel: "tienda", receipt_number: "", note: "", status: "completed", voided_at: null, void_reason: "", ...over });
   const id = crypto.randomUUID();
   const sales = [
     sale({ items: [{ type: "product", id, name: "Sleeves", quantity: 2, unit_price_clp: 5000, stock_taken: 2 }], subtotal_clp: 10000, discount_clp: 1000, total_clp: 9000 }),
     sale({ created_at: "2026-12-21T02:30:00Z", payment_method: "debito", items: [{ type: "product", id, name: "Sleeves", quantity: 1, unit_price_clp: 5000, stock_taken: 1 }], subtotal_clp: 5000, total_clp: 5000 }),
     sale({ status: "voided", voided_at: "2026-12-20T16:00:00Z", total_clp: 7000 }),
   ];
+  const both = summarizePosSales([...sales, sale({ channel: "online", payment_method: "mercadopago", total_clp: 20000 })], "2026-12-19", "2026-12-21");
+  assert.deepEqual([both.total, both.channels.tienda.total, both.channels.online.total], [34000, 14000, 20000]);
+  assert.equal(parsePosFilter({ canal: "online" }).channel, "online");
+  assert.equal(parsePosFilter({ canal: "otro" }).channel, "");
   const summary = summarizePosSales(sales, "2026-12-19", "2026-12-21");
   assert.equal(summary.bucket, "dia");
   assert.deepEqual([summary.total, summary.count, summary.average, summary.units, summary.discounts, summary.voidedCount], [14000, 2, 7000, 3, 1000, 1]);

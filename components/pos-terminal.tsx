@@ -3,10 +3,9 @@
 import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { assignBarcodeAction, createSaleAction, voidSaleAction } from "@/app/admin/caja/actions";
 import {
-  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, searchPosCatalog,
-  type PosCatalogItem, type PosPaymentMethod, type PosSale,
+  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, reportPaymentMethods, searchPosCatalog,
+  type PosCatalogItem, type PosPaymentMethod, type PosSale, type PosSaleResult,
 } from "@/lib/pos";
 
 const clp = (n: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" }).format(n);
@@ -19,7 +18,16 @@ type CartLine =
 const linePrice = (line: CartLine) => line.type !== "free" && line.price !== null ? line.price : Number(line.manualPrice || "0");
 const input = "h-11 w-full rounded-lg border border-input bg-background px-3 text-base";
 
-export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]; todaySales: PosSale[] }) {
+type VoidAction = (id: string, reason: string) => Promise<{ ok: boolean; error?: string }>;
+/** Los vendedores solo reciben "sell": sin anular, sin asignar códigos y sin descuentos. El servidor lo exige también. */
+export interface PosActions {
+  sell: (input: unknown) => Promise<PosSaleResult>;
+  void?: VoidAction;
+  assign?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
+}
+
+export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCatalogItem[]; todaySales: PosSale[]; actions: PosActions }) {
+  const isAdmin = !!actions.void;
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -78,7 +86,9 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
     if (exact.length > 1) return; // el listado muestra los que comparten código
     if (results.length === 1) return add(results[0]);
     if (!results.length && barcodePattern.test(code) && /\d{6,}/.test(code)) {
-      setUnknownCode(code); setAssignQuery(""); setQuery("");
+      setQuery("");
+      if (actions.assign) { setUnknownCode(code); setAssignQuery(""); }
+      else setMessage({ tone: "error", text: `El código ${code} no está registrado. Busca el producto por su nombre y avísale al administrador.` });
     }
   }
 
@@ -97,7 +107,7 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
     if (!cart.length || missingPrice || pending) return;
     setMessage(null);
     startTransition(async () => {
-      const result = await createSaleAction({
+      const result = await actions.sell({
         lines: lines.map(line => line.type === "free"
           ? { type: "free", name: line.name, quantity: line.quantity, unitPrice: Number(line.manualPrice) }
           : { type: line.type, id: line.id, quantity: line.quantity, ...(line.price === null ? { unitPrice: Number(line.manualPrice) } : {}) }),
@@ -115,10 +125,11 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
   }
 
   function assign(item: PosCatalogItem) {
-    if (!unknownCode) return;
+    const { assign: assignBarcode } = actions;
+    if (!unknownCode || !assignBarcode) return;
     const code = unknownCode;
     startTransition(async () => {
-      const result = await assignBarcodeAction(item.id, code);
+      const result = await assignBarcode(item.id, code);
       setMessage({ tone: result.ok ? "ok" : "error", text: result.message });
       if (result.ok) { add({ ...item, barcode: code }); router.refresh(); }
     });
@@ -187,7 +198,7 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
           <button className="pdh-button-primary h-11 px-4">Agregar</button>
         </form>}
 
-        <TodaySales sales={todaySales} onChanged={() => router.refresh()} />
+        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} onChanged={() => router.refresh()} />
       </div>
 
       <section aria-label="Venta en curso" className="pdh-panel grid gap-4 p-5 xl:sticky xl:top-6">
@@ -221,8 +232,8 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
 
         <div className="grid gap-1 border-t border-border pt-3 text-sm">
           <p className="flex justify-between"><span>Subtotal ({posUnits(lines)} u.)</span><span className="tabular-nums">{clp(subtotal)}</span></p>
-          <label className="flex items-center justify-between gap-3">Descuento
-            <input inputMode="numeric" value={discount} placeholder="0" onChange={e => setDiscount(e.target.value.replace(/\D/g, "").slice(0, 8))} className="h-9 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" /></label>
+          {isAdmin && <label className="flex items-center justify-between gap-3">Descuento
+            <input inputMode="numeric" value={discount} placeholder="0" onChange={e => setDiscount(e.target.value.replace(/\D/g, "").slice(0, 8))} className="h-9 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" /></label>}
           <p className="mt-2 flex items-baseline justify-between"><span className="text-base font-semibold">Total</span><span className="text-4xl font-bold tabular-nums">{clp(total)}</span></p>
         </div>
 
@@ -258,28 +269,28 @@ export function PosTerminal({ catalog, todaySales }: { catalog: PosCatalogItem[]
           {pending ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : null}
           {pending ? "Registrando…" : missingPrice ? "Falta el precio de una línea" : `Cobrar ${clp(total)} (F9)`}
         </button>
-        <p className="text-xs leading-5 text-muted-foreground">La venta descuenta el stock de la web al instante. Emite la boleta electrónica en tu sistema de boletas y anota el número aquí.</p>
+        <p className="text-xs leading-5 text-muted-foreground">La venta descuenta el stock de la web al instante. La boleta se emite aparte; anotar su número aquí es opcional.</p>
       </section>
     </div>
   );
 }
 
-function TodaySales({ sales, onChanged }: { sales: PosSale[]; onChanged: () => void }) {
+function TodaySales({ title, sales, voidAction, onChanged }: { title: string; sales: PosSale[]; voidAction?: VoidAction; onChanged: () => void }) {
   const valid = sales.filter(sale => sale.status === "completed");
   return (
     <section className="pdh-panel p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl">Ventas de hoy</h2>
-        <p className="text-sm text-muted-foreground">{valid.length} ventas · <b className="text-foreground">{clp(valid.reduce((s, sale) => s + sale.total_clp, 0))}</b></p>
+        <h2 className="text-xl">{title}</h2>
+        <p className="text-sm text-muted-foreground">{valid.length} {valid.length === 1 ? "venta" : "ventas"} · <b className="text-foreground">{clp(valid.reduce((s, sale) => s + sale.total_clp, 0))}</b></p>
       </div>
       <ul className="mt-3 grid gap-2">
         {sales.length ? sales.map(sale => <li key={sale.id} className={`rounded-lg border border-border p-3 text-sm ${sale.status === "voided" ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <span className="min-w-0"><b>N° {sale.number}</b> · {hour(sale.created_at)} · {posPaymentMethods[sale.payment_method]}{sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}</span>
+            <span className="min-w-0"><b>N° {sale.number}</b> · {hour(sale.created_at)} · {reportPaymentMethods[sale.payment_method]}{sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}</span>
             <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>
           </div>
           <p className="mt-1 text-muted-foreground">{sale.items.map(item => `${item.quantity}× ${item.name}`).join(" · ")}</p>
-          <PosVoidSale sale={sale} onChanged={onChanged} />
+          <PosVoidSale sale={sale} voidAction={voidAction} onChanged={onChanged} />
         </li>) : <li className="text-sm text-muted-foreground">Todavía no hay ventas hoy.</li>}
       </ul>
     </section>
@@ -287,18 +298,19 @@ function TodaySales({ sales, onChanged }: { sales: PosSale[]; onChanged: () => v
 }
 
 /** Anular una venta: pide motivo y repone el stock que se descontó. */
-export function PosVoidSale({ sale, onChanged }: { sale: PosSale; onChanged?: () => void }) {
+export function PosVoidSale({ sale, voidAction, onChanged }: { sale: PosSale; voidAction?: VoidAction; onChanged?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   if (sale.status === "voided") return <p className="mt-1 text-xs font-semibold text-destructive">Anulada: {sale.void_reason}</p>;
+  if (!voidAction) return null;
   if (!open) return <button type="button" onClick={() => { setOpen(true); setReason(""); setError(null); }} className="mt-2 text-xs font-semibold text-destructive hover:underline">Anular venta</button>;
   return <form className="mt-2 grid gap-1" onSubmit={event => {
     event.preventDefault();
     startTransition(async () => {
-      const result = await voidSaleAction(sale.id, reason);
+      const result = await voidAction(sale.id, reason);
       if (!result.ok) { setError(result.error ?? "No se pudo anular."); return; }
       setOpen(false);
       if (onChanged) onChanged(); else router.refresh();

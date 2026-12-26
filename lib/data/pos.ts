@@ -1,6 +1,6 @@
 import "server-only";
 import { queryDatabase } from "@/lib/db/server";
-import { posMaxLines, type PosCatalogItem, type PosSale, type PosSaleInput } from "@/lib/pos";
+import { posMaxLines, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
 export class PosError extends Error {
   constructor(message: string, public short: string[] = []) { super(message); }
@@ -80,44 +80,69 @@ export async function assignBarcode(productId: string, barcode: string) {
 const saleColumns = `id, number, created_at, seller_name, items, subtotal_clp, discount_clp, total_clp, payment_method,
   receipt_number, note, status, voided_at, void_reason`;
 const toSale = (row: Record<string, unknown>) => ({
-  ...row, number: Number(row.number), subtotal_clp: Number(row.subtotal_clp), discount_clp: Number(row.discount_clp),
-  total_clp: Number(row.total_clp), created_at: String(row.created_at), voided_at: row.voided_at ? String(row.voided_at) : null,
+  ...row, channel: "tienda", number: Number(row.number), subtotal_clp: Number(row.subtotal_clp), discount_clp: Number(row.discount_clp),
+  total_clp: Number(row.total_clp), created_at: new Date(row.created_at as string).toISOString(), voided_at: row.voided_at ? new Date(row.voided_at as string).toISOString() : null,
 }) as PosSale;
 
-export async function listTodaySales() {
+/** Ventas del día en la caja. Con userId, solo las que registró esa persona. */
+export async function listTodaySales(userId: string | null = null) {
   const { rows } = await queryDatabase("admin", `SELECT ${saleColumns} FROM public.pdh_pos_sales
     WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago')
-    ORDER BY created_at DESC LIMIT 300`);
+      AND ($1::uuid IS NULL OR created_by = $1::uuid)
+    ORDER BY created_at DESC LIMIT 300`, [userId]);
   return rows.map(toSale);
 }
 
-export interface PosSalesFilter {
-  from: string;
-  to: string;
-  hourFrom: string;
-  hourTo: string;
-  payment: string;
-  seller: string;
-  query: string;
-  voided: boolean;
-}
+const likeText = (value: string) => value.replace(/[%_\\]/g, "\\$&");
+const inRange = (column: string) => `${column} >= ($1::date::timestamp AT TIME ZONE 'America/Santiago')
+      AND ${column} < (($2::date + 1)::timestamp AT TIME ZONE 'America/Santiago')
+      AND ($3 = '' OR to_char(${column} AT TIME ZONE 'America/Santiago', 'HH24:MI') >= $3)
+      AND ($4 = '' OR to_char(${column} AT TIME ZONE 'America/Santiago', 'HH24:MI') <= $4)`;
 
-/** Ventas de un tramo en hora de Chile (fechas inclusive). Máximo 5.000 ventas por consulta. */
-export async function listSalesInRange(filter: PosSalesFilter) {
+async function listStoreSales(filter: PosFilter) {
   const { rows } = await queryDatabase("admin", `
     SELECT ${saleColumns} FROM public.pdh_pos_sales
-    WHERE created_at >= ($1::date::timestamp AT TIME ZONE 'America/Santiago')
-      AND created_at < (($2::date + 1)::timestamp AT TIME ZONE 'America/Santiago')
-      AND ($3 = '' OR to_char(created_at AT TIME ZONE 'America/Santiago', 'HH24:MI') >= $3)
-      AND ($4 = '' OR to_char(created_at AT TIME ZONE 'America/Santiago', 'HH24:MI') <= $4)
+    WHERE ${inRange("created_at")}
       AND ($5 = '' OR payment_method = $5)
       AND ($6 = '' OR seller_name = $6)
       AND ($7 = '' OR receipt_number = $7 OR EXISTS (
         SELECT 1 FROM jsonb_array_elements(items) i WHERE i->>'name' ILIKE '%' || $9 || '%'))
       AND ($8 OR status = 'completed')
     ORDER BY created_at DESC LIMIT 5000`,
-    [filter.from, filter.to, filter.hourFrom, filter.hourTo, filter.payment, filter.seller, filter.query, filter.voided, filter.query.replace(/[%_\\]/g, "\\$&")]);
+    [filter.from, filter.to, filter.hourFrom, filter.hourTo, filter.payment, filter.seller, filter.query, filter.voided, likeText(filter.query)]);
   return rows.map(toSale);
+}
+
+/** Pedidos web pagados, por fecha de pago. Los reembolsados cuentan como anulados; los que están
+ *  en revisión (contracargo o reembolso parcial) no suman hasta que se resuelvan. */
+async function listOnlineSales(filter: PosFilter): Promise<PosSale[]> {
+  const { rows } = await queryDatabase("admin", `
+    SELECT id, paid_at, items, total_clp, status, COALESCE(refund_confirmed_at, updated_at) AS refunded_at
+    FROM public.pdh_orders
+    WHERE paid_at IS NOT NULL AND (status = 'paid' OR ($5 AND status = 'refunded'))
+      AND ${inRange("paid_at")}
+      AND ($6 = '' OR id::text ILIKE $6 || '%' OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(items) i WHERE i->>'name' ILIKE '%' || $6 || '%'))
+    ORDER BY paid_at DESC LIMIT 5000`,
+    [filter.from, filter.to, filter.hourFrom, filter.hourTo, filter.voided, likeText(filter.query)]);
+  return rows.map(row => {
+    const items = row.items as { type: "product" | "pokemon-single"; id: string; name: string; quantity: number; unitPrice: number }[];
+    const total = Number(row.total_clp), refunded = row.status === "refunded";
+    return {
+      id: String(row.id), order_id: String(row.id), number: 0, channel: "online", created_at: new Date(row.paid_at as string).toISOString(), seller_name: "",
+      items: items.map(item => ({ type: item.type, id: item.id, name: item.name, quantity: item.quantity, unit_price_clp: item.unitPrice, stock_taken: item.quantity })),
+      subtotal_clp: total, discount_clp: 0, total_clp: total, payment_method: "mercadopago", receipt_number: "", note: "",
+      status: refunded ? "voided" : "completed", voided_at: refunded ? new Date(row.refunded_at as string).toISOString() : null, void_reason: refunded ? "Reembolsado" : "",
+    };
+  });
+}
+
+/** Ventas del local y online de un tramo en hora de Chile (fechas inclusive). Máximo 5.000 por canal. */
+export async function listSalesInRange(filter: PosFilter): Promise<PosSale[]> {
+  const store = filter.channel !== "online" && filter.payment !== "mercadopago";
+  const online = filter.channel !== "tienda" && !filter.seller && (!filter.payment || filter.payment === "mercadopago");
+  const [a, b] = await Promise.all([store ? listStoreSales(filter) : [], online ? listOnlineSales(filter) : []]);
+  return [...a, ...b].sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
 }
 
 export async function listSellers() {

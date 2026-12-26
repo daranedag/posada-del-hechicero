@@ -4,7 +4,7 @@ import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, BarChart3, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy } from "lucide-react";
+import { ArrowUpRight, BarChart3, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy, UserRound } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 import { BrandMark } from "@/components/brand-mark";
@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 const groups = [
   { label: "Ventas", links: [
     { label: "Caja", href: "/admin/caja", exact: true, icon: ScanBarcode },
-    { label: "Ventas en tienda", href: "/admin/caja/ventas", icon: BarChart3 },
+    { label: "Reporte de ventas", href: "/admin/caja/ventas", icon: BarChart3 },
     { label: "Pedidos online", href: "/admin/pedidos", icon: ShoppingCart },
     { label: "Consultas", href: "/admin/consultas", icon: Inbox },
   ] },
@@ -23,11 +23,12 @@ const groups = [
   ] },
   { label: "Juego organizado", links: [
     { label: "Eventos", href: "/admin/eventos", icon: CalendarDays },
-    { label: "Torneos", href: "/admin/torneos", match: ["/admin/torneos"], icon: Trophy },
+    { label: "Torneos", href: "/admin/torneos", match: ["/admin/torneos"], icon: Trophy, UserRound },
     { label: "Experiencia y logros", href: "/admin/progresion", icon: Sparkles },
   ] },
   { label: "Sitio y configuración", links: [
     { label: "Contenido y apariencia", href: "/admin/sitio", icon: Globe2 },
+    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
     { label: "Integraciones", href: "/admin/integraciones", icon: Plug },
   ] },
 ];

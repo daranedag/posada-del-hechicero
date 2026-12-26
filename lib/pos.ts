@@ -9,6 +9,11 @@ export const posPaymentMethods = {
   otro: "Otro",
 } as const;
 export type PosPaymentMethod = keyof typeof posPaymentMethods;
+/** Los reportes suman además los pedidos pagados en la tienda online. */
+export const reportPaymentMethods = { ...posPaymentMethods, mercadopago: "Mercado Pago (online)" } as const;
+export type ReportPaymentMethod = keyof typeof reportPaymentMethods;
+export const reportChannels = { tienda: "Local", online: "Online" } as const;
+export type ReportChannel = keyof typeof reportChannels;
 export const posMaxLines = 60;
 export const posMaxQuantity = 999;
 export const barcodePattern = /^[0-9A-Za-z._-]{1,64}$/;
@@ -44,7 +49,10 @@ export interface PosSale {
   subtotal_clp: number;
   discount_clp: number;
   total_clp: number;
-  payment_method: PosPaymentMethod;
+  payment_method: ReportPaymentMethod;
+  /** Pedido online: number es 0 y order_id identifica el pedido. */
+  channel: ReportChannel;
+  order_id?: string;
   receipt_number: string;
   note: string;
   status: "completed" | "voided";
@@ -142,6 +150,7 @@ export interface PosFilter {
   to: string;
   hourFrom: string;
   hourTo: string;
+  channel: ReportChannel | "";
   payment: string;
   seller: string;
   query: string;
@@ -164,12 +173,13 @@ export function parsePosFilter(params: Params, today = chileDay()): PosFilter {
   if (from > to) [from, to] = [to, from];
   if (from < addDays(to, -400)) from = addDays(to, -400);
   const hourFrom = first(params, "hora-desde"), hourTo = first(params, "hora-hasta");
-  const payment = first(params, "pago");
+  const payment = first(params, "pago"), channel = first(params, "canal");
   return {
     preset, from, to,
     hourFrom: hourPattern.test(hourFrom) ? hourFrom : "",
     hourTo: hourPattern.test(hourTo) ? hourTo : "",
-    payment: payment in posPaymentMethods ? payment : "",
+    channel: channel in reportChannels ? channel as ReportChannel : "",
+    payment: payment in reportPaymentMethods ? payment : "",
     seller: first(params, "vendedor").slice(0, 120),
     query: first(params, "buscar").slice(0, 80),
     voided: first(params, "anuladas") === "1",
@@ -182,6 +192,7 @@ export function posFilterQuery(filter: PosFilter, extra: Record<string, string> 
   else { query.set("desde", filter.from); query.set("hasta", filter.to); }
   if (filter.hourFrom) query.set("hora-desde", filter.hourFrom);
   if (filter.hourTo) query.set("hora-hasta", filter.hourTo);
+  if (filter.channel) query.set("canal", filter.channel);
   if (filter.payment) query.set("pago", filter.payment);
   if (filter.seller) query.set("vendedor", filter.seller);
   if (filter.query) query.set("buscar", filter.query);
@@ -206,7 +217,8 @@ export interface PosSummary {
   voidedTotal: number;
   bucket: "hora" | "dia" | "mes";
   series: { key: string; label: string; total: number; count: number }[];
-  payments: { method: PosPaymentMethod; total: number; count: number }[];
+  channels: Record<ReportChannel, { total: number; count: number }>;
+  payments: { method: ReportPaymentMethod; total: number; count: number }[];
   products: { key: string; name: string; type: PosLine["type"]; units: number; total: number }[];
 }
 
@@ -218,8 +230,9 @@ export function summarizePosSales(sales: PosSale[], from: string, to: string): P
   const series = new Map<string, { key: string; label: string; total: number; count: number }>();
   if (bucket === "dia") for (let day = from; day <= to; day = addDays(day, 1)) series.set(day, { key: day, label: day.slice(8) + "/" + day.slice(5, 7), total: 0, count: 0 });
   if (bucket === "mes") for (let day = `${from.slice(0, 7)}-01`; day <= to; day = addDays(`${day.slice(0, 7)}-28`, 4).slice(0, 7) + "-01") series.set(day.slice(0, 7), { key: day.slice(0, 7), label: day.slice(5, 7) + "/" + day.slice(2, 4), total: 0, count: 0 });
-  const payments = new Map<PosPaymentMethod, { method: PosPaymentMethod; total: number; count: number }>();
+  const payments = new Map<ReportPaymentMethod, { method: ReportPaymentMethod; total: number; count: number }>();
   const products = new Map<string, PosSummary["products"][number]>();
+  const channels = { tienda: { total: 0, count: 0 }, online: { total: 0, count: 0 } };
   let units = 0, discounts = 0;
   for (const sale of valid) {
     const { day, hour } = chileParts(sale.created_at);
@@ -229,6 +242,7 @@ export function summarizePosSales(sales: PosSale[], from: string, to: string): P
     const pay = payments.get(sale.payment_method) ?? { method: sale.payment_method, total: 0, count: 0 };
     pay.total += sale.total_clp; pay.count += 1; payments.set(sale.payment_method, pay);
     discounts += sale.discount_clp;
+    channels[sale.channel].total += sale.total_clp; channels[sale.channel].count += 1;
     for (const item of sale.items) {
       units += item.quantity;
       const productKey = item.id ? `${item.type}:${item.id}` : `free:${item.name.toLowerCase()}`;
@@ -240,7 +254,7 @@ export function summarizePosSales(sales: PosSale[], from: string, to: string): P
   const voided = sales.filter(sale => sale.status === "voided");
   return {
     total, count: valid.length, average: valid.length ? Math.round(total / valid.length) : 0, units, discounts,
-    voidedCount: voided.length, voidedTotal: voided.reduce((sum, sale) => sum + sale.total_clp, 0), bucket,
+    voidedCount: voided.length, voidedTotal: voided.reduce((sum, sale) => sum + sale.total_clp, 0), bucket, channels,
     series: [...series.values()].sort((a, b) => a.key.localeCompare(b.key)),
     payments: [...payments.values()].sort((a, b) => b.total - a.total),
     products: [...products.values()].sort((a, b) => b.total - a.total || b.units - a.units),

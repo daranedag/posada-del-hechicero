@@ -1,6 +1,7 @@
 import { getAdminUser } from "@/lib/auth/admin";
 import { listSalesInRange } from "@/lib/data/pos";
-import { parsePosFilter, posPaymentMethods, summarizePosSales, toCsv } from "@/lib/pos";
+import { parsePosFilter, reportPaymentMethods, reportChannels, summarizePosSales, toCsv } from "@/lib/pos";
+import { orderNumber } from "@/lib/shop";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,10 +25,10 @@ export async function GET(request: Request) {
         ...products.map(p => [p.name, p.type === "free" ? "Ítem libre" : p.type === "pokemon-single" ? "Carta Pokémon" : "Producto", p.units, p.total])];
       name = "productos";
     } else {
-      rows = [["N° venta", "Fecha", "Estado", "Medio de pago", "N° boleta", "Vendedor", "Producto", "Cantidad", "Precio unitario", "Total línea", "Subtotal venta", "Descuento venta", "Total venta", "Nota", "Motivo anulación"]];
+      rows = [["N° venta", "Canal", "Fecha", "Estado", "Medio de pago", "N° boleta", "Vendedor", "Producto", "Cantidad", "Precio unitario", "Total línea", "Subtotal venta", "Descuento venta", "Total venta", "Nota", "Motivo anulación"]];
       for (const sale of sales) sale.items.forEach((item, index) => rows.push([
-        sale.number, chileDateTime(sale.created_at), sale.status === "voided" ? "Anulada" : "Completada",
-        posPaymentMethods[sale.payment_method], sale.receipt_number, sale.seller_name,
+        sale.order_id ? orderNumber(sale.order_id) : sale.number, reportChannels[sale.channel], chileDateTime(sale.created_at), sale.status === "voided" ? "Anulada" : "Completada",
+        reportPaymentMethods[sale.payment_method], sale.receipt_number, sale.seller_name,
         item.name, item.quantity, item.unit_price_clp, item.quantity * item.unit_price_clp,
         index === 0 ? sale.subtotal_clp : "", index === 0 ? sale.discount_clp : "", index === 0 ? sale.total_clp : "",
         index === 0 ? sale.note : "", index === 0 ? sale.void_reason : "",

@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { ChevronDown, Download, ScanBarcode } from "lucide-react";
 import { PosVoidSale } from "@/components/pos-terminal";
+import { voidSaleAction } from "../actions";
 import { requireAdmin } from "@/lib/auth/admin";
 import { listSalesInRange, listSellers } from "@/lib/data/pos";
 import { formatChileDate } from "@/lib/dates";
 import {
-  parsePosFilter, posFilterQuery, posPaymentMethods, posRangePresets, summarizePosSales,
-  type PosPaymentMethod, type PosSale,
+  parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, summarizePosSales,
+  type PosSale, type ReportChannel, type ReportPaymentMethod,
 } from "@/lib/pos";
+import { orderNumber } from "@/lib/shop";
 
-export const metadata = { title: "Ventas en tienda", robots: { index: false } };
+export const metadata = { title: "Reporte de ventas", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const clp = (n: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" }).format(n);
@@ -39,10 +41,10 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
   ];
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-6 p-4 sm:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl">Ventas en tienda</h1>
+          <h1 className="text-4xl">Reporte de ventas</h1>
           <p className="mt-1 text-sm text-muted-foreground">{filter.from === filter.to ? day(filter.from) : `${day(filter.from)} al ${day(filter.to)}`}
             {filter.hourFrom || filter.hourTo ? ` · ${filter.hourFrom || "00:00"} a ${filter.hourTo || "23:59"}` : ""}</p>
         </div>
@@ -58,7 +60,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
           className={`rounded-full border px-4 py-2 text-sm font-semibold ${filter.preset === key ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-secondary"}`}>{label}</Link>)}
       </nav>
 
-      <details className="pdh-panel p-4" open={filter.preset === "personalizado" || !!(filter.hourFrom || filter.hourTo || filter.payment || filter.seller || filter.query || filter.voided)}>
+      <details className="pdh-panel p-4" open={filter.preset === "personalizado" || !!(filter.hourFrom || filter.hourTo || filter.channel || filter.payment || filter.seller || filter.query || filter.voided)}>
         <summary className="flex cursor-pointer items-center gap-2 font-semibold">Tramo personalizado y filtros <ChevronDown aria-hidden="true" className="size-4" /></summary>
         <form method="get" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input type="hidden" name="vista" value={view} />
@@ -66,10 +68,15 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
           <label className="grid gap-1 text-sm font-semibold">Hasta<input type="date" name="hasta" defaultValue={filter.to} required className={field} /></label>
           <label className="grid gap-1 text-sm font-semibold">Desde la hora<input type="time" name="hora-desde" defaultValue={filter.hourFrom} className={field} /></label>
           <label className="grid gap-1 text-sm font-semibold">Hasta la hora<input type="time" name="hora-hasta" defaultValue={filter.hourTo} className={field} /></label>
+          <label className="grid gap-1 text-sm font-semibold">Dónde se vendió
+            <select name="canal" defaultValue={filter.channel} className={field}>
+              <option value="">Local y online</option>
+              {(Object.keys(reportChannels) as ReportChannel[]).map(key => <option key={key} value={key}>{reportChannels[key]}</option>)}
+            </select></label>
           <label className="grid gap-1 text-sm font-semibold">Medio de pago
             <select name="pago" defaultValue={filter.payment} className={field}>
               <option value="">Todos</option>
-              {(Object.keys(posPaymentMethods) as PosPaymentMethod[]).map(method => <option key={method} value={method}>{posPaymentMethods[method]}</option>)}
+              {(Object.keys(reportPaymentMethods) as ReportPaymentMethod[]).map(method => <option key={method} value={method}>{reportPaymentMethods[method]}</option>)}
             </select></label>
           <label className="grid gap-1 text-sm font-semibold">Vendedor
             <select name="vendedor" defaultValue={filter.seller} className={field}>
@@ -89,7 +96,12 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {kpis.map(([label, value]) => <div key={label} className="pdh-panel p-4"><dt className="text-xs font-semibold text-muted-foreground">{label}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd></div>)}
         </dl>
-        {summary.voidedCount > 0 && <p className="text-sm text-muted-foreground">{summary.voidedCount} ventas anuladas por {clp(summary.voidedTotal)} (no suman en los totales).</p>}
+        <dl className="grid grid-cols-2 gap-3">
+          {(Object.keys(reportChannels) as ReportChannel[]).map(key => <div key={key} className="pdh-panel flex flex-wrap items-baseline justify-between gap-2 p-4">
+            <dt className="text-sm font-semibold">{reportChannels[key]} <span className="font-normal text-muted-foreground">({summary.channels[key].count})</span></dt>
+            <dd className="text-xl font-bold tabular-nums">{clp(summary.channels[key].total)}</dd></div>)}
+        </dl>
+        {summary.voidedCount > 0 && <p className="text-sm text-muted-foreground">{summary.voidedCount} ventas anuladas o reembolsadas por {clp(summary.voidedTotal)} (no suman en los totales).</p>}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
           <section className="pdh-panel p-4 sm:p-5">
@@ -106,7 +118,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             <h2 className="text-xl">Medios de pago</h2>
             <ul className="mt-4 grid gap-2 text-sm">
               {summary.payments.length ? summary.payments.map(pay => <li key={pay.method} className="flex justify-between gap-3 border-b border-border pb-2">
-                <span>{posPaymentMethods[pay.method]} <span className="text-muted-foreground">({pay.count})</span></span>
+                <span>{reportPaymentMethods[pay.method]} <span className="text-muted-foreground">({pay.count})</span></span>
                 <b className="tabular-nums">{clp(pay.total)}</b></li>) : <li className="text-muted-foreground">Sin ventas.</li>}
             </ul>
           </section>
@@ -122,7 +134,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             {sales.map(sale => <li key={sale.id} className={`pdh-panel p-0 ${sale.status === "voided" ? "opacity-70" : ""}`}>
               <details>
                 <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4 text-sm">
-                  <span className="min-w-0"><b>N° {sale.number}</b> · {formatChileDate(sale.created_at)} · {posPaymentMethods[sale.payment_method]}
+                  <span className="min-w-0"><b>{sale.order_id ? `Online ${orderNumber(sale.order_id)}` : `N° ${sale.number}`}</b> · {formatChileDate(sale.created_at)} · {reportPaymentMethods[sale.payment_method]}
                     {sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}
                     {sale.status === "voided" && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-200">Anulada</span>}</span>
                   <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>
@@ -138,7 +150,8 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
                   </table>
                   {sale.discount_clp > 0 && <p className="mt-2 text-right">Descuento: −{clp(sale.discount_clp)}</p>}
                   {sale.note && <p className="mt-2 text-muted-foreground">Nota: {sale.note}</p>}
-                  <PosVoidSale sale={sale} />
+                  {sale.order_id ? <Link href={`/admin/pedidos?filtro=todos&pedido=${sale.order_id}`} prefetch={false} className="mt-2 inline-block text-xs font-semibold text-link hover:underline">Ver el pedido</Link>
+                    : <PosVoidSale sale={sale} voidAction={voidSaleAction} />}
                 </div>
               </details>
             </li>)}

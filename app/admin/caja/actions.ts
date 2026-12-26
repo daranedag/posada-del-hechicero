@@ -29,7 +29,7 @@ export async function createSaleAction(input: unknown): Promise<PosSaleResult> {
   } catch (error) {
     if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
     console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
-    return { ok: false, error: "No se pudo registrar la venta. Revisa la conexión e inténtalo de nuevo." };
+    return { ok: false, error: "No se pudo confirmar la venta. Revisa en «Ventas de hoy» si quedó registrada antes de repetirla." };
   }
 }
 
