@@ -1,5 +1,4 @@
 import { LogOut } from "lucide-react";
-import Link from "next/link";
 import { AdminActionForm } from "@/components/admin-action-form";
 import { BrandMark } from "@/components/brand-mark";
 import { PosTerminal } from "@/components/pos-terminal";
@@ -26,9 +25,8 @@ export default async function PosApp() {
         <span className="flex items-center gap-3"><BrandMark className="h-12" /><b>Caja</b></span>
         <div className="flex items-center gap-3 text-sm">
           <span>{user.name}</span>
-          {user.role === "admin" && <Link href="/admin/caja" prefetch={false} className="pdh-button-secondary h-10 px-4">Ir al admin</Link>}
           <ThemeToggle />
-          <AdminActionForm action={posLogoutAction}><button className="pdh-button-secondary h-10 px-4"><LogOut aria-hidden="true" className="size-4" /> Salir</button></AdminActionForm>
+          <AdminActionForm action={posLogoutAction}><button className="pdh-button-secondary h-10 px-4"><LogOut aria-hidden="true" className="size-4" /> Cambiar de vendedor</button></AdminActionForm>
         </div>
       </header>
       <main id="contenido-principal" tabIndex={-1} className="p-4 sm:p-6">

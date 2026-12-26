@@ -1,5 +1,5 @@
 import "server-only";
-import { queryDatabase } from "@/lib/db/server";
+import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { posMaxLines, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
 export class PosError extends Error {
@@ -33,16 +33,19 @@ export async function listPosCatalog(): Promise<PosCatalogItem[]> {
   }));
 }
 
-export async function createPosSale(input: PosSaleInput, user: { id: string; name: string }) {
+export async function createPosSale(input: PosSaleInput, user: { id: string | null; sellerId?: string; name: string }) {
   if (input.lines.length > posMaxLines) throw new PosError("La venta tiene demasiadas líneas.");
   const items = input.lines.map(line => line.type === "free"
     ? { type: "free", name: line.name, quantity: line.quantity, unit_price_clp: line.unitPrice }
     : { type: line.type, id: line.id, quantity: line.quantity, ...(line.unitPrice !== undefined ? { unit_price_clp: line.unitPrice } : {}) });
   try {
-    const { rows } = await queryDatabase("admin",
-      "SELECT public.pdh_pos_create_sale($1::jsonb, $2, $3, $4, $5, $6, $7, $8) AS sale",
-      [JSON.stringify(items), input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
-    const sale = rows[0].sale as { id: string; number: number; total_clp: number; short: string[] };
+    const sale = await withDatabaseTransaction("admin", async client => {
+      const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
+        "SELECT public.pdh_pos_create_sale($1::jsonb, $2, $3, $4, $5, $6, $7, $8) AS sale",
+        [JSON.stringify(items), input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
+      if (user.sellerId) await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2 WHERE id = $1", [rows[0].sale.id, user.sellerId]);
+      return rows[0].sale;
+    });
     return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [] };
   } catch (error) {
     const { message, detail } = errorParts(error);
@@ -84,12 +87,12 @@ const toSale = (row: Record<string, unknown>) => ({
   total_clp: Number(row.total_clp), created_at: new Date(row.created_at as string).toISOString(), voided_at: row.voided_at ? new Date(row.voided_at as string).toISOString() : null,
 }) as PosSale;
 
-/** Ventas del día en la caja. Con userId, solo las que registró esa persona. */
-export async function listTodaySales(userId: string | null = null) {
+/** Ventas del día en la caja. Con sellerId, solo las de ese vendedor. */
+export async function listTodaySales(sellerId: string | null = null) {
   const { rows } = await queryDatabase("admin", `SELECT ${saleColumns} FROM public.pdh_pos_sales
     WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago')
-      AND ($1::uuid IS NULL OR created_by = $1::uuid)
-    ORDER BY created_at DESC LIMIT 300`, [userId]);
+      AND ($1::uuid IS NULL OR seller_id = $1::uuid)
+    ORDER BY created_at DESC LIMIT 300`, [sellerId]);
   return rows.map(toSale);
 }
 

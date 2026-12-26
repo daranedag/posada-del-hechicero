@@ -28,10 +28,10 @@ test("public API routes bypass middleware while auth callbacks and other APIs re
   // Read the actual static Next matcher without initializing the auth SDK or needing secrets.
   const source = readFileSync("proxy.ts", "utf8");
   const matcher = JSON.parse(source.match(/matcher: (\[.*\])/)![1]) as string[];
-  for (const url of ["/api/mi-posada", "/api/mi-posada/jugador", "/api/tournaments/a-code/submit", "/api/cron/instagram", "/api/compras/cotizar", "/api/compras/confirmar", "/api/compras/webhook", "/api/cron/compras", "/magic"]) {
+  for (const url of ["/api/mi-posada", "/api/mi-posada/jugador", "/api/tournaments/a-code/submit", "/api/cron/instagram", "/api/compras/cotizar", "/api/compras/confirmar", "/api/compras/webhook", "/api/cron/compras", "/magic", "/caja", "/caja/ingresar"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig, url }), false, url);
   }
-  for (const url of ["/caja", "/caja/ingresar", "/api/auth/caja", "/api/auth/cliente", "/api/auth/callback", "/api/auth/get-session", "/api/admin/tournaments/id/export", "/admin/login", "/admin", "/api/mi-posada/future", "/api/tournaments/code/private", "/api/cron/instagram/future", "/api/compras/future", "/api/compras/webhook/future", "/api/cron/compras/future", "/api/new"]) {
+  for (const url of ["/api/auth/cliente", "/api/auth/callback", "/api/auth/get-session", "/api/admin/tournaments/id/export", "/admin/login", "/admin", "/api/mi-posada/future", "/api/tournaments/code/private", "/api/cron/instagram/future", "/api/compras/future", "/api/compras/webhook/future", "/api/cron/compras/future", "/api/new"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig, url }), true, url);
   }
 });
