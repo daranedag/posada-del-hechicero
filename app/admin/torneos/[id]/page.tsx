@@ -1,9 +1,9 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { CalendarClock, Clipboard, Download, ExternalLink, Save, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 import { deleteTournamentAction, deleteTournamentPlayerAction, saveStandingsAction, updateTournamentDeadlineAction, updateTournamentStartAction, updateTournamentStatusAction } from "@/app/admin/actions";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { TournamentDateTimeFields } from "@/components/tournament-date-time-fields";
@@ -53,14 +53,13 @@ export default async function TournamentAdminPage({
   const standingsFormId = `standings-${id}`;
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       {estado && (
         <p className={`mb-6 rounded-lg border p-3 text-sm font-semibold ${operationSucceeded ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200" : "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"}`}>
           {operationMessages[estado] ?? "No pudimos actualizar el estado del torneo. Inténtalo nuevamente."}
         </p>
       )}
       <div className="rounded-[1.25rem] pdh-art bg-brand-night p-7 text-brand-parchment sm:p-10">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-lavender">{tournament.format_code} · {tournament.status}</p><h1 className="mt-3 text-4xl leading-none sm:text-5xl">{tournament.name}</h1><p className="mt-4 text-sm text-white/90">{formatChileDate(tournament.starts_at)} · Cierre {formatChileDate(tournament.submission_deadline)}</p></div><form action={updateTournamentStatusAction} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={id} /><select name="status" defaultValue={tournament.status} className="h-10 rounded-full border border-white/20 bg-white/10 px-4 text-sm font-bold text-white"><option className="text-black" value="open">Abierto</option><option className="text-black" value="locked">Bloqueado</option><option className="text-black" value="completed">Finalizado</option><option className="text-black" value="cancelled">Cancelado</option></select><button className="h-10 rounded-md bg-brand-purple px-5 text-sm font-bold">Actualizar</button></form></div>
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-lavender">{tournament.format_code} · {tournament.status}</p><h1 className="mt-3 text-4xl leading-none sm:text-5xl">{tournament.name}</h1><p className="mt-4 text-sm text-white/90">{formatChileDate(tournament.starts_at)} · Cierre {formatChileDate(tournament.submission_deadline)}</p></div><AdminActionForm action={updateTournamentStatusAction} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={id} /><select name="status" defaultValue={tournament.status} className="h-10 rounded-full border border-white/20 bg-white/10 px-4 text-sm font-bold text-white"><option className="text-black" value="open">Abierto</option><option className="text-black" value="locked">Bloqueado</option><option className="text-black" value="completed">Finalizado</option><option className="text-black" value="cancelled">Cancelado</option></select><button className="h-10 rounded-md bg-brand-purple px-5 text-sm font-bold">Actualizar</button></AdminActionForm></div>
         <div className="mt-7 flex flex-col gap-2 rounded-xl border border-white/10 bg-black/15 p-4 sm:flex-row sm:items-center"><input readOnly value={shareUrl} className="min-w-0 flex-1 bg-transparent text-sm text-white/75 outline-none" /><Link href={`/torneos/${tournament.code}`} target="_blank" className="inline-flex items-center gap-2 text-sm font-bold text-brand-lavender">Abrir <ExternalLink className="size-4" /></Link><span className="hidden items-center gap-2 text-sm font-bold text-white/85 sm:inline-flex"><Clipboard className="size-4" /> Código {tournament.code}</span></div>
       </div>
 
@@ -70,11 +69,11 @@ export default async function TournamentAdminPage({
           <h2 className="mt-3 text-3xl">Actualizar inicio</h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">El inicio actual es {formatChileDate(tournament.starts_at)}. Puedes cambiar la fecha y hora de inicio del torneo.</p>
         </div>
-        <form action={updateTournamentStartAction} className="grid gap-3 sm:w-80 sm:shrink-0">
+        <AdminActionForm action={updateTournamentStartAction} className="grid gap-3 sm:w-80 sm:shrink-0">
           <input type="hidden" name="id" value={id} />
           <TournamentDateTimeFields name="startsAt" label="Nuevo inicio" defaultValue={tournament.starts_at} />
           <button className="pdh-button-primary"><Save className="size-4" /> Guardar nuevo inicio</button>
-        </form>
+        </AdminActionForm>
       </div>
 
       <div className="pdh-panel mt-6 flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-end sm:p-6">
@@ -83,15 +82,15 @@ export default async function TournamentAdminPage({
           <h2 className="mt-3 text-3xl">Actualizar plazo</h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">El cierre actual es {formatChileDate(tournament.submission_deadline)}. Puedes fijar el nuevo plazo antes o después del inicio del torneo.</p>
         </div>
-        <form action={updateTournamentDeadlineAction} className="grid gap-3 sm:w-80 sm:shrink-0">
+        <AdminActionForm action={updateTournamentDeadlineAction} className="grid gap-3 sm:w-80 sm:shrink-0">
           <input type="hidden" name="id" value={id} />
           <TournamentDateTimeFields name="deadline" label="Nuevo cierre" defaultValue={tournament.submission_deadline} />
           <button className="pdh-button-primary"><Save className="size-4" /> Guardar nuevo cierre</button>
-        </form>
+        </AdminActionForm>
       </div>
 
       <div className="mt-9 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="pdh-kicker"><Users className="size-4" /> Participantes</p><h2 className="mt-3 text-4xl">{players.length} inscritos</h2></div><a href={`/api/admin/tournaments/${id}/export`} className="pdh-button-primary"><Download className="size-4" /> Exportar MTGTop8</a></div>
-      <form id={standingsFormId} action={saveStandingsAction}><input type="hidden" name="tournamentId" value={id} /></form>
+      <AdminActionForm id={standingsFormId} action={saveStandingsAction}><input type="hidden" name="tournamentId" value={id} /></AdminActionForm>
       <div className="pdh-panel mt-6 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] text-sm">
@@ -110,11 +109,11 @@ export default async function TournamentAdminPage({
                     <td className="p-4">{submission ? <><Link href={`/admin/torneos/${id}/jugadores/${player.id}`} className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">v{submission.version_number} · {submission.main_count}+{submission.sideboard_count}</Link><p className="mt-2 text-xs text-muted-foreground">{submission.archetype ?? "Sin arquetipo"}</p></> : <span className="text-xs text-red-700">Sin lista</span>}</td>
                     {[["rank", standing?.rank], ["points", standing?.match_points], ["wins", standing?.wins], ["losses", standing?.losses], ["draws", standing?.draws]].map(([field, value]) => <td key={String(field)} className="p-4"><input form={standingsFormId} name={`${field}:${player.id}`} type="number" min="0" defaultValue={value ?? ""} className="h-9 w-20 rounded-md border border-input bg-background px-2" /></td>)}
                     <td className="p-4 text-right">
-                      <form action={deleteTournamentPlayerAction} className="inline-flex">
+                      <AdminActionForm action={deleteTournamentPlayerAction} className="inline-flex">
                         <input type="hidden" name="tournamentId" value={id} />
                         <input type="hidden" name="playerIdToDelete" value={player.id} />
                         <AdminDeleteButton label="Eliminar" confirmationMessage={`¿Eliminar a ${player.first_name} ${player.last_name} y todas sus listas?`} />
-                      </form>
+                      </AdminActionForm>
                     </td>
                   </tr>
                 );
@@ -128,7 +127,7 @@ export default async function TournamentAdminPage({
 
       <div className="mt-10 flex flex-col justify-between gap-4 rounded-xl border border-red-200 bg-red-50/70 p-5 dark:border-red-900 dark:bg-red-950/20 sm:flex-row sm:items-center">
         <div><h2 className="font-display text-2xl font-semibold text-red-900 dark:text-red-200">Eliminar torneo</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-red-800/80 dark:text-red-200/70">Esta acción elimina también sus participantes, decklists y standings. No se puede deshacer.</p></div>
-        <form action={deleteTournamentAction} className="shrink-0"><input type="hidden" name="id" value={id} /><AdminDeleteButton label="Eliminar torneo" confirmationMessage={`¿Eliminar definitivamente “${tournament.name}” y todos sus datos asociados?`} /></form>
+        <AdminActionForm action={deleteTournamentAction} className="shrink-0"><input type="hidden" name="id" value={id} /><AdminDeleteButton label="Eliminar torneo" confirmationMessage={`¿Eliminar definitivamente “${tournament.name}” y todos sus datos asociados?`} /></AdminActionForm>
       </div>
     </section>
   );

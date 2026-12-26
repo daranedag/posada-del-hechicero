@@ -13,8 +13,8 @@ test("los filtros del administrador contienen los cinco estados solicitados", ()
 });
 
 test("la navegación mantiene el filtro y valida la paginación", () => {
-  assert.equal(adminTournamentsHref("completed", 2), "/admin?torneos=completed&pagina=2#torneos");
-  assert.equal(adminTournamentsHref("all"), "/admin?torneos=all#torneos");
+  assert.equal(adminTournamentsHref("completed", 2), "/admin/torneos?torneos=completed&pagina=2");
+  assert.equal(adminTournamentsHref("all"), "/admin/torneos?torneos=all");
   assert.equal(parseTournamentPage("2"), 2);
   for (const value of [undefined, "0", "-1", "1.5", "1e6", ["1"], "1000000"]) assert.equal(parseTournamentPage(value), 1);
 });

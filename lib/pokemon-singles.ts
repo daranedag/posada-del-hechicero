@@ -61,6 +61,7 @@ export interface PokemonSingle {
 }
 
 export interface AdminPokemonSingle extends PokemonSingle {
+  reserved_stock: number;
   image_key: string | null;
   status: keyof typeof cardStatuses;
   version: string;
@@ -73,11 +74,16 @@ export function parseCardFilters(params: CardSearchParams) {
   const condition = conditionSchema.safeParse(one("estado"));
   const sort = z.enum(Object.keys(cardSorts) as (keyof typeof cardSorts)[]).safeParse(one("orden"));
   const page = Number(one("pagina"));
+  const price = (key: string) => /^\d{1,10}$/.test(one(key)) && Number(one(key)) <= 2147483647 ? Number(one(key)) : null;
+  const min = price("min"), max = price("max");
   return {
     query: one("q").trim().slice(0, 160),
     language: language.success ? language.data : "" as const,
     condition: condition.success ? condition.data : "" as const,
     inStock: one("stock") === "1",
+    onlineOnly: one("online") === "1",
+    min: min !== null && max !== null && min > max ? max : min,
+    max: min !== null && max !== null && min > max ? min : max,
     sort: sort.success ? sort.data : "name" as const,
     page: Number.isSafeInteger(page) && page > 0 && page <= 100000 ? page : 1,
   };
@@ -88,7 +94,7 @@ export type CardFilters = ReturnType<typeof parseCardFilters>;
 // Cache common first pages and stock/sort variants, not arbitrary search strings
 // or combinations of language and condition that could multiply cache entries.
 export function cacheableCardFilters(filters: CardFilters) {
-  return !filters.query && !filters.language && !filters.condition && filters.page <= 5;
+  return !filters.query && !filters.language && !filters.condition && !filters.onlineOnly && filters.min === null && filters.max === null && filters.page <= 5;
 }
 
 export function cardCatalogHref(path: string, filters: CardFilters, page = filters.page, id?: string) {
@@ -97,6 +103,9 @@ export function cardCatalogHref(path: string, filters: CardFilters, page = filte
   if (filters.language) params.set("idioma", filters.language);
   if (filters.condition) params.set("estado", filters.condition);
   if (filters.inStock) params.set("stock", "1");
+  if (filters.onlineOnly) params.set("online", "1");
+  if (filters.min !== null) params.set("min", String(filters.min));
+  if (filters.max !== null) params.set("max", String(filters.max));
   if (filters.sort !== "name") params.set("orden", filters.sort);
   if (page > 1) params.set("pagina", String(page));
   if (id) params.set("editar", id);

@@ -1,3 +1,4 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getAdminUser, hasConfiguredAdminEmails } from "@/lib/auth/admin";
@@ -27,12 +28,12 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
         <p className="mt-3 text-sm leading-6 text-muted-foreground">Crea torneos, revisa listas y prepara los resultados para publicación.</p>
         {error && <p className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{errors[error] ?? "Ocurrió un problema al ingresar."}</p>}
         {!isConfigured && <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Configura al menos un correo en <code>PDH_ADMIN_EMAILS</code> para habilitar el panel.</p>}
-        <form action={loginWithGoogleAction} className="mt-6">
+        <AdminActionForm action={loginWithGoogleAction} className="mt-6">
           <button disabled={!isConfigured} className="pdh-button-secondary w-full disabled:pointer-events-none disabled:opacity-50">
             <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-white font-bold text-[#4285f4] shadow-sm">G</span>
             Continuar con Google
           </button>
-        </form>
+        </AdminActionForm>
         <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs leading-5 text-muted-foreground"><ShieldCheck className="size-4 text-ornament" /> Solo las cuentas autorizadas en la configuración privada pueden acceder.</p>
       </div>
     </section>

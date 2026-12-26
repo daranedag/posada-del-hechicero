@@ -15,6 +15,7 @@ const routes: { path: string; changeFrequency: MetadataRoute.Sitemap[number]["ch
   { path: "/singles/pokemon", changeFrequency: "daily", priority: 0.8 },
   { path: "/accesorios/tcg", changeFrequency: "weekly", priority: 0.7 },
   { path: "/accesorios/imprimantes", changeFrequency: "weekly", priority: 0.7 },
+  { path: "/calendario", changeFrequency: "daily", priority: 0.8 },
   { path: "/torneos", changeFrequency: "weekly", priority: 0.6 },
   { path: "/nosotros", changeFrequency: "monthly", priority: 0.6 },
   { path: "/preguntas-frecuentes", changeFrequency: "monthly", priority: 0.5 },

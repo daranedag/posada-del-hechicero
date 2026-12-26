@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { ShelfCard } from "@/components/product-shelf";
-import { productCatalogKeys } from "@/lib/board-games";
-import { getBoardGames } from "@/lib/data/board-games";
+import { searchPublicProducts } from "@/lib/data/board-games";
 import { searchPokemonSingles } from "@/lib/data/pokemon-singles";
-import { magicSinglesUrl, pokemonSinglesPath } from "@/lib/pokemon-singles";
-import { productSearchItems, searchWords, singleShelfItem } from "@/lib/store-showcase";
+import { magicSinglesUrl, pokemonSinglesPath, parseCardFilters, cardSorts, type CardSearchParams } from "@/lib/pokemon-singles";
+import { searchWords, singleShelfItem } from "@/lib/store-showcase";
 
 export const metadata: Metadata = {
   title: "Buscar",
@@ -19,15 +18,15 @@ const gridSizes = "(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw";
 const pageSize = 24;
 
 type ResultGroup = "productos" | "cartas";
-type SearchParams = Partial<Record<"q" | ResultGroup, string | string[]>>;
+type SearchParams = CardSearchParams;
 
 function pageNumber(value: string | string[] | undefined) {
   const page = typeof value === "string" ? Number(value) : 1;
   return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
 
-function ResultPagination({ query, pages, group, total }: {
-  query: string;
+function ResultPagination({ criteria, pages, group, total }: {
+  criteria: string;
   pages: Record<ResultGroup, number>;
   group: ResultGroup;
   total: number;
@@ -38,7 +37,7 @@ function ResultPagination({ query, pages, group, total }: {
 
   function href(target: number) {
     const next = { ...pages, [group]: target };
-    const params = new URLSearchParams({ q: query });
+    const params = new URLSearchParams(criteria);
     if (next.productos > 1) params.set("productos", String(next.productos));
     if (next.cartas > 1) params.set("cartas", String(next.cartas));
     return `/buscar?${params}#resultados-${group}`;
@@ -54,26 +53,31 @@ function ResultPagination({ query, pages, group, total }: {
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { q, productos, cartas } = await searchParams;
+  const raw = await searchParams;
+  const { q, productos, cartas } = raw;
+  const filters = parseCardFilters(raw);
   const query = (typeof q === "string" ? q : "").trim().slice(0, 80);
   const words = searchWords(query);
   const shouldSearch = query.length >= 2 && words.length > 0;
 
-  const [catalogResults, singlesResult] = shouldSearch ? await Promise.all([
-    Promise.all(productCatalogKeys.map(async catalog => [catalog, await getBoardGames(catalog)] as const)),
-    searchPokemonSingles(words, pageNumber(cartas), pageSize),
-  ]) : [[], null] as const;
-  const catalogs = Object.fromEntries(catalogResults.map(([catalog, result]) => [catalog, result.games]));
-  const products = productSearchItems(catalogs, words);
+  const [productResult, singlesResult] = shouldSearch ? await Promise.all([
+    searchPublicProducts(words, pageNumber(productos), pageSize, filters),
+    searchPokemonSingles(words, pageNumber(cartas), pageSize, filters),
+  ]) : [null, null] as const;
+  const criteria = new URLSearchParams({ q: query });
+  if (filters.min !== null) criteria.set("min", String(filters.min));
+  if (filters.max !== null) criteria.set("max", String(filters.max));
+  if (filters.onlineOnly) criteria.set("online", "1");
+  if (filters.sort !== "name") criteria.set("orden", filters.sort);
   const pages = {
-    productos: Math.min(pageNumber(productos), Math.max(1, Math.ceil(products.length / pageSize))),
+    productos: productResult?.page ?? 1,
     cartas: singlesResult?.page ?? 1,
   };
-  const productOffset = (pages.productos - 1) * pageSize;
-  const visibleProducts = products.slice(productOffset, productOffset + pageSize);
+  const visibleProducts = productResult?.items ?? [];
+  const productTotal = productResult?.total ?? 0;
   const singles = singlesResult?.cards.map(singleShelfItem) ?? [];
-  const total = products.length + (singlesResult?.total ?? 0);
-  const failed = catalogResults.some(([, result]) => result.error) || singlesResult?.error;
+  const total = productTotal + (singlesResult?.total ?? 0);
+  const failed = productResult?.error || singlesResult?.error;
 
   return (
     <section className="pdh-container py-10 sm:py-14" aria-labelledby="search-title">
@@ -82,12 +86,20 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <h1 id="search-title" className="mt-3 pdh-display-xl">Buscar</h1>
       </div>
 
-      <form action="/buscar" role="search" className="pdh-panel mt-7 flex max-w-3xl items-center gap-2 p-2">
+      <form action="/buscar" role="search" className="pdh-panel mt-7 grid gap-3 p-4">
+        <div className="flex items-center gap-2">
         <label htmlFor="buscar-q" className="sr-only">Buscar productos y cartas</label>
         <Search className="ml-2 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <input id="buscar-q" name="q" type="search" defaultValue={query} autoFocus={!query} minLength={2} maxLength={80}
           placeholder="Ej.: Catan, Commander, Charizard, fundas…" className="h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground" />
         <button type="submit" className="pdh-button-primary">Buscar</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="grid gap-1 text-sm">Ordenar<select name="orden" defaultValue={filters.sort} className="pdh-input">{Object.entries(cardSorts).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="grid gap-1 text-sm">Precio mínimo (CLP)<input name="min" type="number" min={0} max={2147483647} defaultValue={filters.min ?? ""} className="pdh-input" /></label>
+          <label className="grid gap-1 text-sm">Precio máximo (CLP)<input name="max" type="number" min={0} max={2147483647} defaultValue={filters.max ?? ""} className="pdh-input" /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="online" value="1" defaultChecked={filters.onlineOnly} /> Solo compra online</label>
+        </div>
       </form>
 
       {shouldSearch && (
@@ -97,14 +109,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               : `${total} ${total === 1 ? "resultado" : "resultados"} para «${query}».${failed ? " Parte del catálogo no se pudo cargar." : ""}`}
         </p>
       )}
+      {total > 0 && <nav aria-label="Grupos de resultados" className="mt-4 flex flex-wrap gap-2">{productTotal > 0 && <a className="pdh-button-secondary" href="#resultados-productos">Productos ({productTotal})</a>}{!!singlesResult?.total && <a className="pdh-button-secondary" href="#resultados-cartas">Singles Pokémon ({singlesResult.total})</a>}</nav>}
 
       {visibleProducts.length > 0 && (
         <section id="resultados-productos" aria-labelledby="productos-titulo" className="mt-8 scroll-mt-28">
-          <h2 id="productos-titulo" className="text-xl">Productos ({products.length})</h2>
+          <h2 id="productos-titulo" className="text-xl">Productos ({productTotal})</h2>
           <ul className="pdh-catalog-grid mt-4">
             {visibleProducts.map(item => <li key={item.id} className="min-w-0"><ShelfCard item={item} sizes={gridSizes} /></li>)}
           </ul>
-          <ResultPagination query={query} pages={pages} group="productos" total={products.length} />
+          <ResultPagination criteria={criteria.toString()} pages={pages} group="productos" total={productTotal} />
         </section>
       )}
 
@@ -114,7 +127,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <ul className="pdh-catalog-grid mt-4">
             {singles.map(item => <li key={item.id} className="min-w-0"><ShelfCard item={item} sizes={gridSizes} /></li>)}
           </ul>
-          <ResultPagination query={query} pages={pages} group="cartas" total={singlesResult.total} />
+          <ResultPagination criteria={criteria.toString()} pages={pages} group="cartas" total={singlesResult.total} />
         </section>
       )}
 

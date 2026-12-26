@@ -1,6 +1,6 @@
+import { AdminActionForm } from "@/components/admin-action-form";
 import { Archive, Mail, MessageSquareText } from "lucide-react";
 import { AdminDeleteButton } from "@/components/admin-delete-button";
-import { AdminNav } from "@/components/admin-nav";
 import { requireAdmin } from "@/lib/auth/admin";
 import { formatChileDate } from "@/lib/dates";
 import { adminDb } from "@/lib/db/admin";
@@ -31,7 +31,6 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
 
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div><p className="pdh-kicker">Historial</p><h1 className="mt-4 text-5xl leading-none">Historial de consultas</h1></div>
         <p className="max-w-md text-sm leading-6 text-muted-foreground">Consultas recibidas antes del cambio a Instagram. Los mensajes nuevos se atienden directamente en Instagram.</p>
@@ -52,18 +51,18 @@ export default async function ContactSubmissionsPage({ searchParams }: { searchP
                 <p className="mt-1 text-sm font-bold">{submission.name}</p>
                 <a href={`mailto:${submission.email}`} className="mt-1 inline-flex items-center gap-2 text-sm text-link hover:underline"><Mail className="size-3.5" /> {submission.email}</a>
               </div>
-              <form action={updateContactStatusAction} className="flex shrink-0 gap-2">
+              <AdminActionForm action={updateContactStatusAction} className="flex shrink-0 gap-2">
                 <input type="hidden" name="id" value={submission.id} />
                 <select name="status" defaultValue={submission.status} className="h-9 rounded-lg border border-input bg-background px-3 text-sm font-semibold">
                   <option value="new">Nueva</option><option value="read">Leída</option><option value="archived">Archivada</option>
                 </select>
                 <button className="pdh-button-secondary h-9 px-4 text-xs">Actualizar</button>
-              </form>
+              </AdminActionForm>
             </div>
             <p className="mt-5 whitespace-pre-wrap rounded-xl bg-secondary/55 p-4 text-sm leading-7">{submission.message}</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <a href={`mailto:${submission.email}?subject=${encodeURIComponent(`Re: ${submission.subject}`)}`} className="pdh-button-primary h-9 px-4 text-xs"><Mail className="size-3.5" /> Responder por correo</a>
-              <form action={deleteContactSubmissionAction}><input type="hidden" name="id" value={submission.id} /><AdminDeleteButton label="Eliminar consulta" /></form>
+              <AdminActionForm action={deleteContactSubmissionAction}><input type="hidden" name="id" value={submission.id} /><AdminDeleteButton label="Eliminar consulta" /></AdminActionForm>
             </div>
           </article>
         )) : (

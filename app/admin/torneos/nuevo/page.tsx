@@ -1,4 +1,4 @@
-import { AdminNav } from "@/components/admin-nav";
+import { AdminActionForm } from "@/components/admin-action-form";
 import { createTournamentAction } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth/admin";
 import { TournamentDateTimeFields } from "@/components/tournament-date-time-fields";
@@ -12,10 +12,9 @@ export default async function NewTournamentPage({ searchParams }: { searchParams
   const { error } = await searchParams;
   return (
     <section className="pdh-container py-10 sm:py-14">
-      <AdminNav />
       <div className="mx-auto max-w-3xl"><p className="pdh-kicker">Nuevo evento competitivo</p><h1 className="mt-4 text-5xl leading-none">Crear torneo</h1><p className="mt-4 text-sm leading-6 text-muted-foreground">Al guardarlo quedará abierto y recibirás un código único para compartir.</p>
         {error && <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{errors[error] ?? errors.guardar}</p>}
-        <form action={createTournamentAction} className="pdh-panel mt-8 grid gap-5 p-6 sm:p-8">
+        <AdminActionForm action={createTournamentAction} className="pdh-panel mt-8 grid gap-5 p-6 sm:p-8">
           <label className="grid gap-2"><span className="pdh-label">Nombre del torneo</span><input name="name" required maxLength={180} className="pdh-input" placeholder="RCQ La Posada · Standard" /></label>
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="grid gap-2"><span className="pdh-label">Formato</span><select name="formatCode" className="pdh-input"><option value="standard">Standard</option><option value="pioneer">Pioneer</option><option value="modern">Modern</option><option value="pauper">Pauper</option></select></label>
@@ -28,7 +27,7 @@ export default async function NewTournamentPage({ searchParams }: { searchParams
           <label className="grid gap-2"><span className="pdh-label">Lugar</span><input name="location" required defaultValue="La Posada del Hechicero, Aníbal Pinto 1843 Local 3, Valdivia" className="pdh-input" /></label>
           <label className="grid gap-2"><span className="pdh-label">Indicaciones públicas <span className="font-normal text-muted-foreground">(opcional)</span></span><textarea name="notes" maxLength={3000} className="min-h-28 w-full rounded-xl border border-input bg-background p-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20" placeholder="Hora de llegada, requisitos, contacto..." /></label>
           <button className="pdh-button-primary mt-2">Crear y abrir inscripciones</button>
-        </form>
+        </AdminActionForm>
       </div>
     </section>
   );

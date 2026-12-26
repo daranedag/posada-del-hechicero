@@ -62,7 +62,7 @@ test("la consulta agrupada conserva el orden, la portada, los catálogos y los p
 test("los singles destacados solo incluyen cartas con stock y foto", () => {
   const items = singleShelfItems([card("1"), card("2", { stock: 0 }), card("3", { image_url: null })]);
   assert.deepEqual(items.map(item => item.id), ["pokemon-single-1"]);
-  assert.equal(items[0].href, "/singles/pokemon?q=Carta%201");
+  assert.equal(items[0].href, "/singles/pokemon/1");
   assert.equal(items[0].detail, "Set · #12");
 });
 
@@ -160,8 +160,21 @@ test("«Recién agregado» marca solo la última tanda y reemplaza a la anterior
 });
 
 test("los recién agregados encabezan el orden por defecto y las vitrinas", () => {
-  const sorted = filterBoardGames([game("a", { name: "Azul" }), game("z", { name: "Zombicide", recent: true })], { name: "", min: null, max: null, sort: "name" });
+  const sorted = filterBoardGames([game("a", { name: "Azul" }), game("z", { name: "Zombicide", recent: true })], { name: "", min: null, max: null, sort: "recent" });
   assert.deepEqual(sorted.map(item => item.name), ["Zombicide", "Azul"]);
+  assert.deepEqual(filterBoardGames(sorted, { name: "", min: null, max: null, sort: "name" }).map(item => item.name), ["Azul", "Zombicide"]);
+  assert.deepEqual(filterBoardGames(sorted, { name: "", min: null, max: null, sort: "name", recentOnly: true }).map(item => item.name), ["Zombicide"]);
   const shelf = productShelfItems({ magic: [game("x", { availability: "preventa" }), game("y", { recent: true })] });
   assert.deepEqual(shelf.map(item => [item.id, item.recent]), [["magic-y", true], ["magic-x", false]]);
+});
+
+test("el catálogo y las vitrinas distinguen consulta de compra online", () => {
+  const games = [game("ready", { stock: 2 }), game("unknown"), game("sold", { stock: 0 }), game("quote", { stock: 2, price_clp: null })];
+  const filtered = filterBoardGames(games, { name: "", min: null, max: null, sort: "name", availability: "disponible" });
+  assert.deepEqual(filtered.map(item => item.id), ["ready"]);
+  const shelf = productShelfItems({ magic: games });
+  assert.equal(shelf.find(item => item.reference.id === "unknown")?.badge, "Consultar");
+  assert.equal(shelf.find(item => item.reference.id === "ready")?.purchasable, true);
+  assert.equal(singleShelfItem(card("sold", { stock: 0 })).badge, "Agotado");
+  assert.equal(singleShelfItem(card("quote", { price_clp: null })).purchasable, false);
 });

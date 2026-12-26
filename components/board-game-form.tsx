@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Image from "@/components/site-image";
 import { useActionState, useState } from "react";
 import { saveBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
@@ -7,6 +8,7 @@ import { FormSubmitButton } from "@/components/form-submit-button";
 import { ImageKitPicker } from "@/components/imagekit-picker";
 import { boardGameAvailabilityLabels, productCatalogs, stockAvailability, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 import type { ImageKitAsset } from "@/lib/imagekit";
+import { physicalStock } from "@/lib/inventory";
 
 const fields = [
   { name: "name", label: "Nombre", maxLength: 160 },
@@ -31,10 +33,12 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     recommended_age: game?.recommended_age?.toString() ?? "",
     description: game?.description ?? "",
     price_clp: game?.price_clp?.toString() ?? "",
-    stock: game?.stock?.toString() ?? "",
+    stock: game ? physicalStock(game.stock, game.reserved_stock)?.toString() ?? "" : "",
     availability: game?.availability ?? "disponible",
   });
   const saveLabel = `${game ? "Guardar" : "Publicar"} ${item}`;
+  const reserved = game?.reserved_stock ?? 0;
+  const available = values.stock === "" ? null : Math.max(0, Number(values.stock) - reserved);
   function setField(name: keyof typeof values, value: string) {
     setValues(previous => ({ ...previous, [name]: value }));
   }
@@ -55,7 +59,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
   }
 
   return (
-    <form action={action} className="mt-5">
+    <AdminActionForm action={action} className="mt-5">
       <input type="hidden" name="id" value={game?.id ?? ""} />
       <input type="hidden" name="version" value={game?.version ?? ""} />
       <input type="hidden" name="catalog" value={catalog} />
@@ -89,10 +93,12 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             {fieldError("price_clp")}
           </label>
           <label className="grid gap-2">
-            <span className="pdh-label">Stock (unidades)</span>
-            <input className="pdh-input" name="stock" type="number" min={0} max={2147483647} step={1}
+            <span className="pdh-label">Stock físico total (unidades)</span>
+            <input className="pdh-input" name="stock" type="number" min={reserved} max={2147483647} step={1} required={reserved > 0}
               value={values.stock} onChange={event => setField("stock", event.target.value)} placeholder="Sin informar" />
-            <span className="text-xs text-muted-foreground">Vacío = sin informar (o 0 si el estado es Agotado). Se conservan los estados de preventa y por encargo.</span>
+            <span className="text-xs text-muted-foreground">Incluye las unidades apartadas para pedidos. No cuentes productos ya entregados. Vacío = sin informar (o 0 si el estado es Agotado y no hay reservas).</span>
+            <span className="text-sm font-semibold">{reserved} reservadas · {available === null ? "Disponibilidad sin informar" : `${available} libres para venta`}</span>
+            {reserved > 0 && <span className="text-xs text-muted-foreground">No vendas las unidades reservadas presencialmente. Resuelve los pedidos antes de eliminar o cambiar la identidad del producto.</span>}
             {fieldError("stock")}
           </label>
         </div>
@@ -109,7 +115,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             {Object.entries(boardGameAvailabilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {fieldError("availability")}
-          {values.stock !== "" && stockAvailability(values.availability, Number(values.stock)) !== values.availability && <span className="text-sm text-muted-foreground">Al guardar, el estado pasará a {boardGameAvailabilityLabels[stockAvailability(values.availability, Number(values.stock))]} según el stock.</span>}
+          {available !== null && stockAvailability(values.availability, available) !== values.availability && <span className="text-sm text-muted-foreground">Al guardar, el estado pasará a {boardGameAvailabilityLabels[stockAvailability(values.availability, available)]} según el stock libre.</span>}
         </label>
         <div className="grid gap-3" role="group" aria-labelledby="board-game-photos">
           <p className="pdh-label" id="board-game-photos">Imágenes del {item}</p>
@@ -155,6 +161,6 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
         </div>
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
       </fieldset>
-    </form>
+    </AdminActionForm>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import { Trash2 } from "lucide-react";
 import { useActionState, useId, useRef } from "react";
 import { deleteBoardGameAction } from "@/app/admin/juegos-de-mesa/actions";
 import { productCatalogs, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 
 export function BoardGameDelete({ game, catalog }: {
-  game: Pick<AdminBoardGame, "id" | "name" | "version">;
+  game: Pick<AdminBoardGame, "id" | "name" | "version" | "reserved_stock">;
   catalog: ProductCatalogKey;
 }) {
   const { item, title } = productCatalogs[catalog];
@@ -14,6 +15,7 @@ export function BoardGameDelete({ game, catalog }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  if (game.reserved_stock > 0) return <p className="text-xs font-semibold text-muted-foreground">No se puede eliminar: {game.reserved_stock} unidades reservadas.</p>;
 
   return (
     <>
@@ -28,7 +30,7 @@ export function BoardGameDelete({ game, catalog }: {
         <p id={descriptionId} className="mt-3 break-words text-sm leading-6">
           <strong>{game.name}</strong> se eliminará del catálogo de {title}. Esta acción es permanente.
         </p>
-        <form action={action} className="mt-5">
+        <AdminActionForm action={action} className="mt-5">
           <input type="hidden" name="catalog" value={catalog} />
           <input type="hidden" name="id" value={game.id} />
           <input type="hidden" name="version" value={game.version} />
@@ -43,7 +45,7 @@ export function BoardGameDelete({ game, catalog }: {
               {pending ? "Eliminando…" : "Confirmar eliminación"}
             </button>
           </div>
-        </form>
+        </AdminActionForm>
       </dialog>
     </>
   );

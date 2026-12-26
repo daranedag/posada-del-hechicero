@@ -15,10 +15,10 @@ test("only calendar month and singles filter requests bypass their default ISR p
     { source: "/", destination: "/inicio-calendario", has: [{ type: "query", key: "mes" }] },
   ]);
   const singles = routes.filter(route => route.source === "/singles/pokemon");
-  assert.equal(singles.length, 6);
-  assert.deepEqual(singles.map(route => route.has?.[0].key), ["q", "idioma", "estado", "orden", "stock", "pagina"]);
+  assert.equal(singles.length, 9);
+  assert.deepEqual(singles.map(route => route.has?.[0].key), ["q", "idioma", "estado", "orden", "stock", "pagina", "online", "min", "max"]);
   assert.ok(singles.every(route => route.destination === "/singles/pokemon/filtrados" && route.has?.[0].type === "query"));
-  assert.equal(routes.length, 7);
+  assert.equal(routes.length, 10);
 });
 
 test("public API routes bypass middleware while auth callbacks and other APIs remain matched", () => {
@@ -28,10 +28,10 @@ test("public API routes bypass middleware while auth callbacks and other APIs re
   // Read the actual static Next matcher without initializing the auth SDK or needing secrets.
   const source = readFileSync("proxy.ts", "utf8");
   const matcher = JSON.parse(source.match(/matcher: (\[.*\])/)![1]) as string[];
-  for (const url of ["/api/mi-posada", "/api/mi-posada/jugador", "/api/tournaments/a-code/submit", "/api/cron/instagram", "/magic"]) {
+  for (const url of ["/api/mi-posada", "/api/mi-posada/jugador", "/api/tournaments/a-code/submit", "/api/cron/instagram", "/api/compras/cotizar", "/api/compras/confirmar", "/api/compras/webhook", "/api/cron/compras", "/magic"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig, url }), false, url);
   }
-  for (const url of ["/api/auth/cliente", "/api/auth/callback", "/api/auth/get-session", "/api/admin/tournaments/id/export", "/admin/login", "/admin", "/api/mi-posada/future", "/api/tournaments/code/private", "/api/cron/instagram/future", "/api/new"]) {
+  for (const url of ["/api/auth/cliente", "/api/auth/callback", "/api/auth/get-session", "/api/admin/tournaments/id/export", "/admin/login", "/admin", "/api/mi-posada/future", "/api/tournaments/code/private", "/api/cron/instagram/future", "/api/compras/future", "/api/compras/webhook/future", "/api/cron/compras/future", "/api/new"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig, url }), true, url);
   }
 });

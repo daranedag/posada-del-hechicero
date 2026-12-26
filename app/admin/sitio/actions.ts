@@ -40,6 +40,7 @@ function refreshSiteAdmin() {
   updateTag(publicCacheTags.home);
   updateTag(publicCacheTags.appearance);
   revalidatePath("/");
+  revalidatePath("/nosotros");
   revalidatePath("/admin");
   revalidatePath("/admin/sitio");
 }

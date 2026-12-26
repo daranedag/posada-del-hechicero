@@ -7,28 +7,23 @@ const dateFormat = new Intl.DateTimeFormat("es-CL", {
 });
 
 export function InstagramFeed({ posts }: { posts: InstagramPost[] }) {
-  // On desktop, the heading and cards occupy separate rows of SocialSection's grid.
-  // All three cards share the text panel's row, so both their top and bottom align.
   return (
-    <div className="min-w-0 lg:contents">
-      <p className="mb-3 text-xs font-bold text-muted-foreground lg:col-start-2 lg:row-start-1 lg:mb-0">Últimas publicaciones · @posada.delhechicero</p>
-      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3 lg:col-start-2 lg:row-start-2 lg:auto-rows-fr">
+    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         {posts.map(post => (
-          <a key={post.id} href={post.permalink} target="_blank" rel="noopener noreferrer" className="group flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-border bg-card transition hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" aria-label={`Ver publicación en Instagram: ${post.caption.slice(0, 100) || dateFormat.format(new Date(post.timestamp))}`}>
-            <div className="relative aspect-[4/5] overflow-hidden bg-muted lg:shrink-0">
+          <a key={post.id} href={post.permalink} target="_blank" rel="noopener noreferrer" className="group grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:flex sm:flex-col" aria-label={`Ver publicación en Instagram: ${post.caption.slice(0, 100) || dateFormat.format(new Date(post.timestamp))} (abre en otra pestaña)`}>
+            <div className="relative aspect-square overflow-hidden bg-muted sm:shrink-0">
               <InstagramThumbnail key={post.imageUrl ?? post.id} src={post.imageUrl} alt={post.caption.slice(0, 180) || "Publicación de La Posada del Hechicero"} />
               {post.type !== "IMAGE" && <span className="absolute right-3 top-3 rounded-full bg-black/60 p-2 text-white">{post.type === "VIDEO" ? <Play className="size-4" aria-label="Video" /> : <Images className="size-4" aria-label="Varias imágenes" />}</span>}
             </div>
-            <div className="flex flex-1 flex-col p-4">
-              <p className="mb-4 line-clamp-3 break-words text-sm leading-6 lg:line-clamp-6">{post.caption || "Ver publicación en Instagram"}</p>
-              <div className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground lg:border-t lg:border-border lg:pt-3">
+            <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-4">
+              <p className="mb-2 line-clamp-3 break-words text-sm leading-5 sm:mb-3 sm:leading-6">{post.caption || "Ver publicación en Instagram"}</p>
+              <div className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <time dateTime={post.timestamp}>{dateFormat.format(new Date(post.timestamp))}</time>
                 <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
               </div>
             </div>
           </a>
         ))}
-      </div>
     </div>
   );
 }

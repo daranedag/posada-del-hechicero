@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { consultMessage, sameConsultItem, type ConsultItem } from "@/lib/consult-cart";
 import { itemKey } from "@/lib/mi-posada";
 import { useMiPosada } from "@/components/mi-posada/provider";
+import { HeaderTooltip, headerIconButton } from "@/components/header-tooltip";
 
 export function AddToConsultButton({ item, className = "" }: { item: ConsultItem; className?: string }) {
   const { consultItems, toggleConsult, busy, account } = useMiPosada();
@@ -57,17 +58,19 @@ export function ConsultList({ sheet = false }: { sheet?: boolean }) {
   );
 }
 
-export function ConsultCartButton() {
+export function ConsultCartButton({ className = "" }: { className?: string }) {
   const { consultItems } = useMiPosada();
   const [open, setOpen] = useState(false);
   const count = consultItems.length;
   return (
     <Sheet open={open} onOpenChange={setOpen}>
+      <HeaderTooltip label="Ver lista de consultas por Instagram" disabled={open}>
       <SheetTrigger aria-label={count ? `Mi consulta, ${count} ${count === 1 ? "producto" : "productos"}` : "Mi consulta"}
-        className="relative grid size-10 place-items-center rounded-md border border-input bg-card text-foreground hover:bg-secondary">
+        className={`${headerIconButton} ${className}`}>
         <ClipboardList className="size-5" aria-hidden="true" />
         {count > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-brand-plum px-1 text-[0.68rem] font-bold leading-5 text-white">{count}</span>}
       </SheetTrigger>
+      </HeaderTooltip>
       <SheetContent className="flex w-[92%] flex-col overflow-y-auto border-l-foreground/10 bg-background sm:max-w-md">
         <SheetHeader className="border-b border-foreground/10 p-6 text-left">
           <SheetTitle className="font-display text-2xl uppercase">Mi consulta</SheetTitle>

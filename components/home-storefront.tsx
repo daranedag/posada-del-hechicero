@@ -6,7 +6,7 @@ import { ProductShelf } from "@/components/product-shelf";
 import { ReviewCarousel } from "@/components/review-carousel";
 import { SectionLoadingSkeleton } from "@/components/loading-skeletons";
 import { JsonLd } from "@/components/json-ld";
-import { getStoreShowcase, getUpcomingEvents } from "@/lib/data/store-showcase";
+import { getStoreShowcase } from "@/lib/data/store-showcase";
 import { eventTime, eventTypeLabels, type EventOccurrence } from "@/lib/events/calendar";
 import { eventsJsonLd } from "@/lib/structured-data";
 import { formatRating, googleReviews } from "@/lib/reviews";
@@ -83,7 +83,7 @@ export function CategoryTiles({ tiles }: { tiles: CategoryTile[] }) {
 export function PromoBanners() {
   return (
     <section aria-label="Destacados de la Posada" className="pdh-container grid gap-4 py-6 md:grid-cols-2">
-      <Link href="/#calendario" className="pdh-art pdh-starfield group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-xl border border-white/10 p-6 sm:p-8">
+      <Link href="/calendario" className="pdh-art pdh-starfield group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-xl border border-white/10 p-6 sm:p-8">
         <span aria-hidden="true" className="absolute -right-10 -top-10 size-56 rounded-full bg-brand-purple/60 blur-3xl" />
         <Swords aria-hidden="true" className="absolute right-6 top-6 size-14 text-brand-gold/80" strokeWidth={1.25} />
         <span className="relative pdh-kicker"><CalendarDays className="size-4" aria-hidden="true" /> Comunidad</span>
@@ -118,7 +118,7 @@ export function UpcomingEvents({ events }: { events: EventOccurrence[] }) {
           <p className="pdh-kicker">Agenda de la Posada</p>
           <h2 id="upcoming-title" className="mt-3 pdh-display-lg">Próximos torneos</h2>
         </div>
-        <Link href="/#calendario" className="inline-flex items-center gap-1.5 text-sm font-bold text-link hover:underline">
+        <Link href="/calendario" className="inline-flex items-center gap-1.5 text-sm font-bold text-link hover:underline">
           Ver calendario completo <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       </div>
@@ -144,7 +144,7 @@ export function UpcomingEvents({ events }: { events: EventOccurrence[] }) {
                 <div className="mt-auto pt-3">
                   {registration
                     ? <Link href={registration} className="pdh-button-primary w-full">Inscribirme <ArrowRight className="size-4" aria-hidden="true" /></Link>
-                    : <Link href={`/?mes=${event.occurrence_date.slice(0, 7)}#calendario`} className="pdh-button-secondary w-full">Ver detalles</Link>}
+                    : <Link href={`/calendario?mes=${event.occurrence_date.slice(0, 7)}#calendario`} className="pdh-button-secondary w-full">Ver detalles</Link>}
                 </div>
               </div>
             </li>
@@ -173,33 +173,27 @@ function Stars({ rating, className = "size-5" }: { rating: number; className?: s
 export function GoogleReviews() {
   const { rating, count, url, reviews, checkedAt } = googleReviews;
   return (
-    <section className="pdh-container py-10 sm:py-12" aria-labelledby="reviews-title">
-      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:items-stretch">
-        <div className="pdh-art pdh-starfield flex flex-col justify-between gap-6 rounded-xl border border-white/10 p-6 sm:p-8">
+    <section id="opiniones" className="pdh-container scroll-mt-28 py-8" aria-labelledby="reviews-title">
+      <div className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-6">
+        <div className="flex flex-col gap-3 lg:border-r lg:border-border lg:pr-6">
+          <h2 id="reviews-title" className="font-display text-2xl font-bold leading-tight text-foreground">Opiniones en Google</h2>
           <div>
-            <p className="pdh-kicker">Lo que dicen los jugadores</p>
-            <h2 id="reviews-title" className="mt-3 font-display text-2xl uppercase leading-tight [text-shadow:var(--sombra-texto-afiche)] sm:text-3xl">Opiniones en Google</h2>
-          </div>
-          <div>
-            <p className="flex items-end gap-3">
-              <span className="font-display text-6xl leading-none">{formatRating(rating)}</span>
-              <span className="pb-1 text-sm text-brand-parchment/90">de 5</span>
+            <p className="flex items-center gap-3">
+              <span className="font-display text-4xl font-bold leading-none tabular-nums">{formatRating(rating)}<span className="ml-1 text-lg font-normal text-muted-foreground">/5</span></span>
+              <Stars rating={rating} className="size-4" />
             </p>
-            <div className="mt-3"><Stars rating={rating} /></div>
-            <p className="mt-2 text-sm text-brand-parchment/90">
-              <span className="sr-only">{formatRating(rating)} de 5 estrellas, </span>{count} opiniones en Google · {checkedAt}
-            </p>
+            <p className="mt-2 text-xs text-muted-foreground">{count} opiniones · {checkedAt}</p>
           </div>
-          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-lavender hover:underline">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-bold text-link hover:underline">
             Ver todas las opiniones <ArrowUpRight className="size-4" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span>
           </a>
         </div>
         <ReviewCarousel count={reviews.length}>
           {reviews.map(review => (
-            <li key={review.author} className="pdh-panel relative flex w-full min-w-0 shrink-0 snap-start flex-col gap-4 p-5 sm:w-auto sm:p-6">
-              <Quote className="size-7 text-ornament" strokeWidth={1.5} aria-hidden="true" />
-              <blockquote className="flex-1 text-sm leading-7 text-foreground">«{review.text}»</blockquote>
-              <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+            <li key={review.author} className="relative flex w-full min-w-0 shrink-0 snap-start flex-col gap-3 rounded-lg bg-secondary/60 p-4 sm:p-5">
+              <Quote className="size-5 shrink-0 text-ornament" strokeWidth={1.5} aria-hidden="true" />
+              <blockquote className="flex-1 break-words text-sm leading-6 text-foreground">«{review.text}»</blockquote>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                 <p className="text-sm font-bold">{review.author} <span className="font-normal text-muted-foreground">· Google</span></p>
                 <span role="img" aria-label="5 de 5 estrellas" className="flex shrink-0 items-center"><Stars rating={5} className="size-3.5" /></span>
               </div>
@@ -210,13 +204,9 @@ export function GoogleReviews() {
     </section>
   );
 }
-
 /** Storefront blocks shown right after the home hero, inspired by leading game stores. */
 type ShowcasePromise = Promise<Awaited<ReturnType<typeof getStoreShowcase>> | null>;
 
-async function UpcomingEventsBlock({ events }: { events: Promise<EventOccurrence[]> }) {
-  return <UpcomingEvents events={await events} />;
-}
 
 async function CatalogBlocks({ snapshot }: { snapshot: ShowcasePromise }) {
   const showcase = await snapshot;
@@ -238,17 +228,13 @@ async function SinglesBlock({ snapshot }: { snapshot: ShowcasePromise }) {
 }
 
 export function HomeStorefront() {
-  // The two independent requests start together; slow catalog data never blocks the other sections.
+  // Keep the home focused on products; the full event calendar and reviews live on their own pages.
   const showcase = getStoreShowcase().catch(() => null);
-  const events = getUpcomingEvents().catch(() => [] as EventOccurrence[]);
+
 
   return (
     <div className="pdh-storefront">
-      <TrustStrip />
-      <Suspense fallback={<SectionLoadingSkeleton kind="events" id="proximos-torneos" />}><UpcomingEventsBlock events={events} /></Suspense>
       <Suspense fallback={<SectionLoadingSkeleton kind="catalog" id="tienda" />}><CatalogBlocks snapshot={showcase} /></Suspense>
-      <PromoBanners />
-      <GoogleReviews />
       <Suspense fallback={<SectionLoadingSkeleton kind="singles" id="singles" />}><SinglesBlock snapshot={showcase} /></Suspense>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HeaderTooltip, headerIconButton } from "@/components/header-tooltip";
 
 const STORAGE_KEY = "pdh-theme";
 
@@ -15,18 +16,17 @@ export function ThemeToggle({ className }: { className?: string }) {
   }
 
   return (
-    <button
+    <HeaderTooltip label="Cambiar entre tema claro y oscuro"><button
       type="button"
       onClick={toggleTheme}
       aria-label="Cambiar tema claro u oscuro"
-      title="Cambiar tema"
       className={cn(
-        "grid size-10 place-items-center rounded-md border border-input bg-card text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-copper/60 hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        headerIconButton,
         className,
       )}
     >
-      <Moon className="size-4.5 dark:hidden" />
-      <Sun className="hidden size-4.5 dark:block" />
-    </button>
+      <Moon aria-hidden="true" className="size-5 dark:hidden" />
+      <Sun aria-hidden="true" className="hidden size-5 dark:block" />
+    </button></HeaderTooltip>
   );
 }

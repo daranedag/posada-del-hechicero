@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, AtSign, Clock3, Globe2, Mail, MapPin, Truck } from "lucide-react";
+import { AtSign, Clock3, ExternalLink, Globe2, Mail, MapPin, Truck } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { brand, brandCopy } from "@/lib/brand";
 import { productCatalogs } from "@/lib/board-games";
@@ -22,14 +22,12 @@ const footerColumns = [
   {
     title: "Comunidad",
     links: [
-      { href: "/nosotros", label: "La Posada" },
-      { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
-      { href: "/buscar", label: "Buscar en la tienda" },
-      { href: "/#calendario", label: "Calendario de actividades" },
+      { href: "/calendario", label: "Calendario de actividades" },
       { href: "/torneos", label: "Inscribir mazo" },
-      { href: "/#redes", label: "Redes sociales" },
-      { href: "/#horarios", label: "Horarios" },
-      { href: "/#contacto", label: "Contacto" },
+      { href: "/mi-posada", label: "Mi Posada" },
+      { href: "/nosotros", label: "Conoce la Posada" },
+      { href: "/preguntas-frecuentes", label: "Preguntas frecuentes" },
+      { href: "/compras", label: "Mis pedidos" },
     ],
   },
 ] as const;
@@ -39,52 +37,52 @@ export function SiteFooter({ description }: { description: string }) {
 
   return (
     <footer className="pdh-site-footer border-t border-border bg-card">
-      <div className="pdh-container grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_0.8fr_1.1fr] lg:gap-10">
-        <div className="min-w-0 max-w-md">
-          <Link href="/" className="inline-flex items-center gap-6 text-foreground">
-            <BrandMark className="h-24 shrink-0" />
+      <div className="pdh-container grid grid-cols-2 gap-x-4 gap-y-7 py-8 lg:grid-cols-[1fr_1.25fr_0.85fr_1.2fr] lg:gap-6 lg:py-10">
+        <div className="col-span-2 min-w-0 lg:col-span-1">
+          <Link href="/" className="inline-flex items-center gap-3 text-foreground">
+            <BrandMark className="h-16 shrink-0" />
             <div className="min-w-0">
-              <p className="pdh-display-lg text-xl">{brand.name}</p>
-              <p className="mt-2 text-sm font-semibold text-muted-foreground">{brand.seal} · Valdivia</p>
+              <p className="font-display text-xl font-bold leading-tight">{brand.name}</p>
+              <p className="mt-1 text-xs font-semibold text-muted-foreground">{brand.seal} · Valdivia</p>
             </div>
           </Link>
-          {description && <p className="mt-5 break-words text-sm leading-6 text-muted-foreground">{brandCopy(description)}</p>}
-          <Link href="/torneos" className="pdh-button-secondary mt-6">
-            Portal de torneos <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          {description && <p className="mt-3 max-w-sm break-words text-sm leading-6 text-muted-foreground">{brandCopy(description)}</p>}
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <a href={brand.instagramUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-link hover:underline"><AtSign className="size-4" aria-hidden="true" />Instagram <span className="sr-only">(abre en otra pestaña)</span></a>
+            <a href={brand.facebookUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-link hover:underline"><Globe2 className="size-4" aria-hidden="true" />Facebook <span className="sr-only">(abre en otra pestaña)</span></a>
+          </div>
         </div>
         {footerColumns.map(column => (
           <nav key={column.title} aria-label={column.title} className="min-w-0">
-            <div className="pdh-heading-rule"><p className="pdh-kicker">{column.title}</p></div>
-            <ul className="mt-5 grid gap-2.5 text-sm">
+            <h2 className="text-base font-bold">{column.title}</h2>
+            <ul className="mt-3 grid gap-x-3 gap-y-2 break-words text-sm">
               {column.links.map(link => (
                 <li key={link.href}>
                   {"external" in link
-                    ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="text-muted-foreground transition hover:text-foreground hover:underline">{link.label}<span className="sr-only"> (abre en otra pestaña)</span></a>
+                    ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground hover:underline">{link.label}<ExternalLink className="size-3 shrink-0" aria-hidden="true" /><span className="sr-only"> (abre en otra pestaña)</span></a>
                     : <Link href={link.href} className="text-muted-foreground transition hover:text-foreground hover:underline">{link.label}</Link>}
                 </li>
               ))}
             </ul>
           </nav>
         ))}
-        <div className="min-w-0">
-          <div className="pdh-heading-rule"><p className="pdh-kicker">Encuéntranos</p></div>
-          <address className="mt-5 grid gap-4 text-sm not-italic">
+        <div className="col-span-2 min-w-0 lg:col-span-1">
+          <h2 className="text-base font-bold">Visítanos</h2>
+          <address className="mt-3 grid gap-3 text-sm not-italic">
             <a href={brand.maps} target="_blank" rel="noreferrer" className="flex items-start gap-3 leading-6 hover:underline">
               <MapPin className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
               <span>{brand.address}</span>
             </a>
             <p className="flex items-start gap-3 leading-6 text-muted-foreground">
               <Clock3 className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
-              <span>{brand.hours}</span>
+              <span className="grid gap-1">{brand.schedule.map(day => <span key={day.title}>{day.title}: {day.body}</span>)}</span>
             </p>
             <p className="flex items-start gap-3 leading-6 text-muted-foreground">
               <Truck className="mt-1 size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />
               <span>{brand.shipping}</span>
             </p>
             <a href={`mailto:${brand.email}`} className="flex items-start gap-3 break-all hover:underline"><Mail className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.email}</a>
-            <a href={brand.instagramUrl} target="_blank" rel="noreferrer" className="flex items-start gap-3 break-all hover:underline"><AtSign className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.instagram}</a>
-            <Link href="/" className="flex items-start gap-3 break-all hover:underline"><Globe2 className="size-5 shrink-0 text-ornament" aria-hidden="true" strokeWidth={1.75} />{brand.website}</Link>
+            <Link href="/nosotros#contacto" className="font-semibold text-link hover:underline">Formulario de contacto</Link>
           </address>
         </div>
       </div>

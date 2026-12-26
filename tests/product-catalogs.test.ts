@@ -1,7 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accessoryCatalogLinks, adminCatalogHref, productCatalogKeys, productCatalogs, stockAvailability } from "../lib/board-games";
+import { accessoryCatalogLinks, adminCatalogHref, productCatalogKeys, productCatalogs, stockAvailability, purchaseAvailability } from "../lib/board-games";
+
+test("la disponibilidad pública exige stock y precio para comprar", () => {
+  assert.equal(purchaseAvailability("disponible", null, 5000), "consultar");
+  assert.equal(purchaseAvailability("disponible", 2, null), "consultar");
+  assert.equal(purchaseAvailability("disponible", 2, 0), "consultar");
+  assert.equal(purchaseAvailability("disponible", 0, 5000), "agotado");
+  assert.equal(purchaseAvailability("agotado", 2, 5000), "disponible");
+  assert.equal(purchaseAvailability("preventa", 2, 5000), "preventa");
+});
 import { parseCsv, validateCatalogImport, importHeaders } from "../lib/catalog-import";
+import { adminCatalogPageSize, catalogAdminHref, parseAdminCatalogFilters } from "../lib/admin-catalog-filters";
+import { orderGroups, orderAdminHref, orderPageSize, parseOrderFilter } from "../lib/admin-order-filters";
+
+test("el inventario administrativo limita los resultados y conserva búsqueda y página al editar", () => {
+  assert.equal(adminCatalogPageSize, 12);
+  assert.deepEqual(parseAdminCatalogFilters({ q: "  Pokémon  ", pagina: "2" }), { query: "Pokémon", page: 2 });
+  for (const pagina of [undefined, "0", "-1", "1.5", "1000000", ["2"]]) {
+    assert.equal(parseAdminCatalogFilters({ pagina }).page, 1);
+  }
+  assert.equal(catalogAdminHref("pokemon", "Pikachu & Eevee", 2, "new"), "/admin/juegos-de-mesa?catalogo=pokemon&q=Pikachu+%26+Eevee&pagina=2&nuevo=1");
+  assert.equal(catalogAdminHref("magic", "box", 3, "123"), "/admin/juegos-de-mesa?catalogo=magic&q=box&pagina=3&editar=123");
+});
+
+test("pedidos muestra cuatro grupos, conserva filtros específicos y prioriza la gestión", () => {
+  assert.deepEqual(orderGroups.map(group => group.id), ["por-atender", "seguimiento", "cerrados", "todos"]);
+  assert.equal(parseOrderFilter(undefined), "por-atender");
+  assert.equal(parseOrderFilter("invalid"), "por-atender");
+  assert.equal(parseOrderFilter(undefined, true), "todos");
+  assert.equal(parseOrderFilter("paid"), "paid");
+  assert.equal(parseOrderFilter("entregados"), "entregados");
+  assert.equal(orderAdminHref("cerrados", 3), "/admin/pedidos?filtro=cerrados&pagina=3");
+  assert.equal(orderPageSize, 15);
+});
 
 test("los accesorios TCG conservan la categoría existente y los de imprimantes tienen una categoría independiente", () => {
   assert.equal(productCatalogs.accesorios.category, "accessory");

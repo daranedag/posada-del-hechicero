@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import { useActionState, useState } from "react";
 import { importCatalogAction } from "@/app/admin/juegos-de-mesa/actions";
 import { boardGameAvailabilityLabels, productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
@@ -55,13 +56,13 @@ export function CatalogImport({ catalog }: { catalog: ProductCatalogKey }) {
             <tbody className="divide-y divide-input">{preview.products.map(product => <tr key={product.row}><td className="p-3">{product.row}</td><td className="min-w-36 p-3 font-semibold">{product.name}</td><td className="p-3">{productCatalogs[product.catalog].title}</td><td className="p-3 whitespace-nowrap">{product.price_clp === null ? "—" : currency.format(product.price_clp)}</td><td className="p-3">{product.stock ?? "—"}</td><td className="p-3">{boardGameAvailabilityLabels[product.availability]}</td></tr>)}</tbody>
           </table>
         </div>}
-        {!preview.errors.length && preview.products.length > 0 && <form action={action} className="flex flex-wrap items-center justify-end gap-3">
+        {!preview.errors.length && preview.products.length > 0 && <AdminActionForm action={action} className="flex flex-wrap items-center justify-end gap-3">
           <input type="hidden" name="catalog" value={catalog} />
           <input type="hidden" name="rows" value={JSON.stringify(rows)} />
           <input type="hidden" name="confirmation" value="import" />
           <button type="button" className="pdh-button-secondary" disabled={pending} onClick={() => { setPreview(null); setRows([]); }}>Cancelar</button>
           <FormSubmitButton label={`Confirmar importación de ${preview.products.length} productos`} />
-        </form>}
+        </AdminActionForm>}
         {state.message && <p role="alert" className="text-sm font-bold text-destructive">{state.message}</p>}
       </>}
     </div>

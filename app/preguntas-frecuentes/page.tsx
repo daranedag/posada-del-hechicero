@@ -69,7 +69,7 @@ export default function FaqPage() {
           <p className="text-sm text-muted-foreground">
             Atajos: <Link href={pokemonSinglesPath} className="font-bold">Singles Pokémon</Link> ·{" "}
             <a href={magicSinglesUrl} target="_blank" rel="noopener noreferrer" className="font-bold">Singles Magic en Scry</a> ·{" "}
-            <Link href="/#calendario" className="font-bold">Calendario</Link> · <Link href="/torneos" className="font-bold">Inscribir mazo</Link>
+            <Link href="/calendario" className="font-bold">Calendario</Link> · <Link href="/torneos" className="font-bold">Inscribir mazo</Link>
           </p>
         </div>
       </div>

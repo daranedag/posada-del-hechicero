@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { AdminNav } from "@/components/admin-nav";
 import { EventForm } from "@/components/events/event-form";
 import { EventManagement } from "@/components/events/event-management";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -40,7 +39,6 @@ export default async function EditEventPage({ params, searchParams }: { params: 
   const formKey = `${id}:${date}:${event.updated_at}`;
   return (
     <section className="pdh-container max-w-4xl py-10">
-      <AdminNav />
       <p className="pdh-kicker">Agenda de la Posada</p>
       <h1 className="mt-3 text-4xl">Editar evento</h1>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">

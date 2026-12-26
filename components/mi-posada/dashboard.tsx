@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ChartColumn, CalendarDays, Check, ClipboardList, Heart, Layers, LogOut, Package, RefreshCw, Sparkles, Trophy, UserRound } from "lucide-react";
+import { ArrowRight, ChevronDown, ChartColumn, CalendarDays, Check, ClipboardList, Heart, Layers, LogOut, Package, RefreshCw, Sparkles, Trophy, UserRound } from "lucide-react";
 import Image from "@/components/site-image";
 import { AddToConsultButton, ConsultList } from "@/components/consult-cart";
 import { CustomerAvatar } from "./avatar";
@@ -23,6 +23,11 @@ const panels = [
   { id: "logros", label: "Logros y experiencia", icon: Sparkles },
 ] as const;
 export type MiPosadaPanelId = typeof panels[number]["id"];
+const panelGroups: { label: string; ids: MiPosadaPanelId[] }[] = [
+  { label: "Compras", ids: ["favoritos", "consultas"] },
+  { label: "Juego organizado", ids: ["eventos", "mazos", "torneos", "estadisticas", "logros"] },
+  { label: "Cuenta", ids: ["perfil"] },
+];
 
 function ProfileForm({ account }: { account: CustomerAccount }) {
   const { busy, mutate } = useMiPosada();
@@ -39,13 +44,13 @@ function ProfileForm({ account }: { account: CustomerAccount }) {
   return <form onSubmit={save} className="grid gap-7">
     <div className="grid gap-5 sm:grid-cols-2">
       <label className="pdh-label">Nombre
-        <input className="pdh-input mt-2" required maxLength={80} value={draft.displayName} onChange={e => update("displayName", e.target.value)} />
+        <input className="pdh-input mt-2" name="displayName" autoComplete="name" required maxLength={80} value={draft.displayName} onChange={e => update("displayName", e.target.value)} />
       </label>
       <label className="pdh-label">Apodo (opcional)
-        <input className="pdh-input mt-2" maxLength={40} value={draft.nickname} placeholder="Tu nombre en el gremio" onChange={e => update("nickname", e.target.value)} />
+        <input className="pdh-input mt-2" name="nickname" autoComplete="nickname" maxLength={40} value={draft.nickname} placeholder="Tu nombre en el gremio" onChange={e => update("nickname", e.target.value)} />
       </label>
       <label className="pdh-label sm:col-span-2">Correo de tu cuenta
-        <input className="pdh-input mt-2 opacity-75" type="email" readOnly value={account.email} />
+        <input className="pdh-input mt-2 opacity-75" type="email" name="email" autoComplete="email" readOnly value={account.email} />
         <span className="mt-1 block text-xs font-normal text-muted-foreground">Administrado por tu cuenta de Google.</span>
       </label>
     </div>
@@ -54,7 +59,7 @@ function ProfileForm({ account }: { account: CustomerAccount }) {
       <p className="mb-3 mt-1 text-sm text-muted-foreground">Un símbolo para representar tu aventura.</p>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
         {(Object.entries(avatars) as [CustomerProfile["avatar"], string][]).map(([value, label]) =>
-          <label key={value} className={`grid cursor-pointer justify-items-center gap-2 rounded-lg border p-2 text-center text-xs transition hover:bg-secondary ${draft.avatar === value ? "border-primary bg-secondary" : "border-input"}`}>
+          <label key={value} className={`grid cursor-pointer focus-within:ring-2 focus-within:ring-ring justify-items-center gap-2 rounded-lg border p-2 text-center text-xs transition hover:bg-secondary ${draft.avatar === value ? "border-primary bg-secondary" : "border-input"}`}>
             <input className="sr-only" type="radio" name="avatar" value={value} checked={draft.avatar === value} onChange={() => update("avatar", value)} />
             <CustomerAvatar avatar={value} name={draft.displayName} className="!size-10 !text-sm" />
             <span>{label}</span>
@@ -108,7 +113,7 @@ function Favorites({ account }: { account: CustomerAccount }) {
 export function MiPosadaDashboard({initialPanel="perfil"}:{initialPanel?:MiPosadaPanelId}) {
   const { account, status, notice, busy, refresh, mutate } = useMiPosada();
   const router = useRouter();
-  const [panel, setPanel] = useState<MiPosadaPanelId>(initialPanel);
+  const panel = initialPanel;
   if (status === "loading") return <section className="pdh-container py-16" aria-busy="true">
     <div className="pdh-panel max-w-3xl animate-pulse space-y-4 p-8"><div className="h-6 w-32 rounded bg-secondary" /><div className="h-10 w-3/4 rounded bg-secondary" /><p className="text-sm text-muted-foreground">Preparando tu rincón en la Posada…</p></div>
   </section>;
@@ -132,6 +137,22 @@ export function MiPosadaDashboard({initialPanel="perfil"}:{initialPanel?:MiPosad
     if (await mutate({ action: "logout" })) router.refresh();
   }
   const displayName = account.profile.nickname || account.profile.displayName;
+  const panelNavigation = (
+      <nav aria-label="Mi Posada" className="pdh-panel grid h-fit gap-4 p-3">
+        {panelGroups.map(group => <div key={group.label}>
+          <p className="mb-1 px-3 text-xs font-semibold text-muted-foreground">{group.label}</p>
+          {group.label === "Compras" && <Link href="/compras" className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold text-foreground hover:bg-secondary"><Package aria-hidden="true" className="size-4" />Mis pedidos</Link>}
+          {group.ids.map(id => {
+            const { label, icon: Icon } = panels.find(item => item.id === id)!;
+            return <Link key={id} href={`/mi-posada?seccion=${id}`} scroll={false} prefetch={false} aria-current={panel === id ? "page" : undefined}
+              className={`flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-bold ${panel === id ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-secondary"}`}>
+              <span className="flex items-center gap-2"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</span>
+              {["favoritos","consultas","eventos"].includes(id) && <span className="rounded-full bg-background/15 px-2 tabular-nums">{id === "favoritos" ? account.favorites.length : id === "eventos" ? account.eventChoices.length : account.consult.length}</span>}
+            </Link>;
+          })}
+        </div>)}
+      </nav>
+  );
   return <section className="pdh-container py-10 sm:py-14">
     <div className="pdh-art pdh-starfield flex flex-wrap items-center justify-between gap-5 rounded-xl bg-brand-night p-6 text-brand-parchment sm:p-8">
       <div className="flex min-w-0 items-center gap-4">
@@ -141,16 +162,19 @@ export function MiPosadaDashboard({initialPanel="perfil"}:{initialPanel?:MiPosad
       <button onClick={() => void logout()} disabled={busy} className="pdh-button-secondary text-xs disabled:opacity-50"><LogOut className="size-4" /> Cerrar sesión</button>
     </div>
     <div className="mt-7 grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
-      <nav aria-label="Mi Posada" className="pdh-panel flex h-fit flex-wrap gap-2 p-3 lg:grid">
-        {panels.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-current={panel === id ? "page" : undefined} onClick={() => setPanel(id)}
-          className={`flex flex-1 items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm font-bold transition lg:flex-none ${panel === id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}>
-          <span className="flex items-center gap-2"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</span>
-          {["favoritos","consultas","eventos"].includes(id) && <span className="rounded-full bg-background/15 px-2 tabular-nums">{id === "favoritos" ? account.favorites.length : id === "eventos" ? account.eventChoices.length : account.consult.length}</span>}
-        </button>)}
-      </nav>
+      <div className="lg:hidden">
+        <details className="group rounded-lg border border-border bg-card">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+            <span><span className="block text-xs font-normal text-muted-foreground">Sección de Mi Posada</span>{panels.find(item => item.id === panel)?.label}</span>
+            <ChevronDown aria-hidden="true" className="size-5 shrink-0 group-open:rotate-180" />
+          </summary>
+          {panelNavigation}
+        </details>
+      </div>
+      <div className="hidden lg:block">{panelNavigation}</div>
       <div className="pdh-panel min-w-0 p-5 sm:p-7">
         <div className="mb-6 border-b border-border pb-4">
-          <p className="pdh-kicker">Tu espacio personal</p><h2 className="mt-2 text-3xl">{panels.find(item => item.id === panel)?.label}</h2>
+          <h2 className="text-2xl">{panels.find(item => item.id === panel)?.label}</h2>
         </div>
         {notice && panel !== "consultas" && <p role="status" className="mb-4 rounded-lg border border-input bg-secondary p-3 text-sm">{notice}</p>}
         {panel === "perfil" && <ProfileForm key={account.userId} account={account} />}

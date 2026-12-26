@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import Image from "@/components/site-image";
 import { Trash2 } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
@@ -13,7 +14,7 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
   const [values, setValues] = useState({
     name: card?.name ?? "", set_name: card?.set_name ?? "", collector_number: card?.collector_number ?? "",
     rarity: card?.rarity ?? "", language: card?.language ?? "es", condition: card?.condition ?? "NM",
-    variant: card?.variant ?? "Normal", price_clp: card?.price_clp?.toString() ?? "", stock: String(card?.stock ?? 1),
+    variant: card?.variant ?? "Normal", price_clp: card?.price_clp?.toString() ?? "", stock: String(card ? card.stock + card.reserved_stock : 1),
     description: card?.description ?? "", status: card?.status ?? "published",
   });
   const [image, setImage] = useState(card?.image_url ? { url: card.image_url, reference: "existing" } : null);
@@ -27,8 +28,9 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
     { name: "variant", label: "Variante", maxLength: 80, placeholder: "Ej. Normal, Holo, Reverse Holo", required: true },
   ] as const;
   const saveLabel = card ? "Guardar carta" : "Agregar carta";
+  const reserved = card?.reserved_stock ?? 0;
   return (
-    <form action={action} className="mt-5">
+    <AdminActionForm action={action} className="mt-5">
       <input type="hidden" name="id" value={card?.id ?? ""} />
       <input type="hidden" name="version" value={card?.version ?? ""} />
       <input type="hidden" name="image" value={image?.reference ?? ""} />
@@ -51,8 +53,10 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
           <label className="grid min-w-0 gap-2"><span className="pdh-label">Precio CLP (opcional)</span>
             <input name="price_clp" type="number" min={0} max={2147483647} step={1} className="pdh-input" value={values.price_clp} onChange={event => setField("price_clp", event.target.value)} />{fieldError("price_clp")}
           </label>
-          <label className="grid min-w-0 gap-2"><span className="pdh-label">Stock</span>
-            <input name="stock" type="number" min={0} max={2147483647} step={1} required className="pdh-input" value={values.stock} onChange={event => setField("stock", event.target.value)} />{fieldError("stock")}
+          <label className="grid min-w-0 gap-2"><span className="pdh-label">Stock físico total</span>
+            <input name="stock" type="number" min={reserved} max={2147483647} step={1} required className="pdh-input" value={values.stock} onChange={event => setField("stock", event.target.value)} />{fieldError("stock")}
+            <span className="text-sm font-semibold">{reserved} reservadas · {Math.max(0, Number(values.stock) - reserved)} libres para venta</span>
+            <span className="text-xs text-muted-foreground">Incluye las cartas apartadas. No vendas las reservadas ni las cuentes una vez entregadas.</span>
           </label>
         </div>
         <label className="grid gap-2"><span className="pdh-label">Descripción / observaciones (opcional)</span>
@@ -71,7 +75,7 @@ export function PokemonCardForm({ card }: { card?: AdminPokemonSingle }) {
         </div>
         {state.message && <p role="alert" className="text-sm font-semibold text-destructive">{state.message}</p>}
       </fieldset>
-    </form>
+    </AdminActionForm>
   );
 }
 
@@ -80,17 +84,18 @@ export function PokemonCardDelete({ card }: { card: AdminPokemonSingle }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const description = useId();
+  if (card.reserved_stock > 0) return <p className="text-xs font-semibold text-muted-foreground">No se puede eliminar: {card.reserved_stock} unidades reservadas.</p>;
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()} className="pdh-button-secondary h-9 border-destructive/40 bg-destructive/10 px-4 text-destructive hover:border-destructive hover:bg-destructive/20"><Trash2 aria-hidden="true" className="size-4" /> Eliminar carta</button>
       <dialog ref={dialog} aria-labelledby={title} aria-describedby={description} onCancel={event => { if (pending) event.preventDefault(); }} className="max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-input bg-card p-6 text-card-foreground shadow-xl backdrop:bg-black/60">
         <h3 id={title} className="text-3xl">¿Eliminar carta?</h3>
         <p id={description} className="mt-3 break-words text-sm leading-6"><strong>{card.name} · {card.collector_number}</strong> se eliminará del catálogo de Singles Pokémon. Esta acción es permanente.</p>
-        <form action={action} className="mt-5">
+        <AdminActionForm action={action} className="mt-5">
           <input type="hidden" name="id" value={card.id} /><input type="hidden" name="version" value={card.version} />
           {state.message && <p role="alert" className="mb-4 text-sm font-semibold text-destructive">{state.message}</p>}
           <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={pending} onClick={() => dialog.current?.close()} className="pdh-button-secondary h-9 px-4">Cancelar</button><button type="submit" name="confirmation" value="delete" disabled={pending} className="pdh-button-primary h-9 bg-destructive px-4 text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50">{pending ? "Eliminando..." : "Confirmar eliminación"}</button></div>
-        </form>
+        </AdminActionForm>
       </dialog>
     </>
   );

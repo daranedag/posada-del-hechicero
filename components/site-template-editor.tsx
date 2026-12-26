@@ -1,12 +1,13 @@
 "use client";
 
+import { AdminActionForm } from "@/components/admin-action-form";
 import { ArrowDown, ArrowUp, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { saveSiteAppearanceAction } from "@/app/admin/sitio/actions";
 import { FormSubmitButton } from "@/components/form-submit-button";
 import {
   DEFAULT_SECTION_ORDERS, HOME_SECTIONS, SITE_TEMPLATES, SITE_TEMPLATE_IDS, templateOrderKey,
-  type SiteTemplate, type TemplateOrders,
+  type HomeSection, type SiteTemplate, type TemplateOrders,
 } from "@/lib/site-appearance";
 
 export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
@@ -14,24 +15,28 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
   initialOrders: TemplateOrders;
 }) {
   const [template, setTemplate] = useState(activeTemplate);
-  const [orders, setOrders] = useState(initialOrders);
+  const [orders, setOrders] = useState<TemplateOrders>(() => Object.fromEntries(
+    SITE_TEMPLATE_IDS.map(id => [id, ["hero", ...initialOrders[id].filter(section => section !== "hero")] as HomeSection[]]),
+  ) as TemplateOrders);
   const [mode, setMode] = useState<"light" | "dark">("dark");
   const [announcement, setAnnouncement] = useState("");
   const order = orders[template];
+  const visitOrder = order.filter(section => section !== "hero" && section !== "calendar");
 
   function move(index: number, direction: -1 | 1) {
     const position = index + direction;
-    if (position < 0 || position >= order.length) return;
+    if (index < 0 || position < 0 || position >= visitOrder.length) return;
     const next = [...order];
-    [next[index], next[position]] = [next[position], next[index]];
+    const from = next.indexOf(visitOrder[index]), to = next.indexOf(visitOrder[position]);
+    [next[from], next[to]] = [next[to], next[from]];
     setOrders({ ...orders, [template]: next });
-    setAnnouncement(`${HOME_SECTIONS[next[position]]}, posición ${position + 1} de ${next.length}.`);
+    setAnnouncement(`${HOME_SECTIONS[next[to]]}, posición ${position + 1} de ${visitOrder.length}.`);
   }
 
   return (
-    <form action={saveSiteAppearanceAction} className="pdh-panel p-5 sm:p-7" aria-labelledby="appearance-title">
+    <AdminActionForm action={saveSiteAppearanceAction} className="pdh-panel p-5 sm:p-7" aria-labelledby="appearance-title">
       <h2 id="appearance-title" className="text-3xl">Diseño de la portada</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Elige una distribución y ordena sus secciones. Todas usan la identidad oficial; el tema oscuro es el principal y cada visitante puede elegir el claro.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Elige el diseño de la portada. La tienda y las publicaciones de Instagram se muestran en el inicio; puedes ordenar la información de visita de la página Nosotros.</p>
 
       <fieldset className="mt-6">
         <legend className="pdh-label">Vista previa</legend>
@@ -63,9 +68,9 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
       </fieldset>
 
       <fieldset className="mt-7 max-w-2xl">
-        <legend className="pdh-label">Orden de secciones de {SITE_TEMPLATES[template].name}</legend>
+        <legend className="pdh-label">Orden de secciones de Nosotros</legend>
         <ol className="mt-3 divide-y divide-foreground/10 rounded-xl border border-foreground/10 bg-background/50">
-          {order.map((section, index) => (
+          {visitOrder.map((section, index) => (
             <li key={section} className="flex items-center justify-between gap-2 px-3 py-1.5 sm:px-4">
               <span className="flex items-center gap-2 text-sm font-semibold">
                 <span aria-hidden="true" className="w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
@@ -74,7 +79,7 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
               <span className="flex shrink-0 gap-1">
                 {([-1, 1] as const).map((direction) => {
                   const label = `${direction === -1 ? "Subir" : "Bajar"} ${HOME_SECTIONS[section]}`;
-                  return <button key={direction} type="button" aria-disabled={direction === -1 ? index === 0 : index === order.length - 1} onClick={() => move(index, direction)} aria-label={label} title={label} className="pdh-order-button">
+                  return <button key={direction} type="button" aria-disabled={direction === -1 ? index === 0 : index === visitOrder.length - 1} onClick={() => move(index, direction)} aria-label={label} title={label} className="pdh-order-button">
                     {direction === -1 ? <ArrowUp size={16} aria-hidden="true" /> : <ArrowDown size={16} aria-hidden="true" />}
                   </button>;
                 })}
@@ -92,6 +97,6 @@ export function SiteTemplateEditor({ activeTemplate, initialOrders }: {
         <input key={id} type="hidden" name={templateOrderKey(id)} value={orders[id].join(",")} />
       ))}
       <div className="mt-6 flex justify-end"><FormSubmitButton label="Guardar y publicar diseño" /></div>
-    </form>
+    </AdminActionForm>
   );
 }
