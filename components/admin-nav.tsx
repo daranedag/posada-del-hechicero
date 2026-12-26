@@ -4,7 +4,7 @@ import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, Plug, ShoppingCart, Sparkles, Trophy } from "lucide-react";
+import { ArrowUpRight, BarChart3, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, PackagePlus, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy, UserRound } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 import { BrandMark } from "@/components/brand-mark";
@@ -13,10 +13,13 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 
 const groups = [
   { label: "Ventas", links: [
+    { label: "Caja", href: "/admin/caja", exact: true, icon: ScanBarcode },
+    { label: "Reporte de ventas", href: "/admin/caja/ventas", icon: BarChart3 },
     { label: "Pedidos online", href: "/admin/pedidos", icon: ShoppingCart },
     { label: "Consultas", href: "/admin/consultas", icon: Inbox },
   ] },
   { label: "Inventario", links: [
+    { label: "Entrada de mercadería", href: "/admin/entradas", icon: PackagePlus },
     { label: "Catálogos y singles", href: adminCatalogPath, match: [adminCatalogPath, "/admin/singles"], icon: Layers },
   ] },
   { label: "Juego organizado", links: [
@@ -26,6 +29,7 @@ const groups = [
   ] },
   { label: "Sitio y configuración", links: [
     { label: "Contenido y apariencia", href: "/admin/sitio", icon: Globe2 },
+    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
     { label: "Integraciones", href: "/admin/integraciones", icon: Plug },
   ] },
 ];
@@ -42,8 +46,9 @@ function AdminLinks({ onNavigate }: { onNavigate?: () => void }) {
         <div key={group.label}>
           <p className="mb-1 px-3 text-xs font-semibold text-muted-foreground">{group.label}</p>
           <div className="grid gap-1">
-            {group.links.map(({ label, href, icon: Icon, match }) => {
-              const active = (match ?? [href]).some(path => pathname === path || pathname.startsWith(path + "/"));
+            {group.links.map((link: { label: string; href: string; icon: typeof Layers; match?: string[]; exact?: boolean }) => {
+              const { label, href, icon: Icon, match, exact } = link;
+              const active = exact ? pathname === href : (match ?? [href]).some(path => pathname === path || pathname.startsWith(path + "/"));
               return <Link key={href} href={href} prefetch={false} onClick={onNavigate} aria-current={active ? "page" : undefined} className={linkStyle + (active ? " bg-primary !text-primary-foreground" : "")}>
                 <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
               </Link>;
