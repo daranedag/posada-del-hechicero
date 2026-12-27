@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { expectedCash } from "../lib/cash";
+import { salePaymentLabel, summarizePosSales, type PosCatalogItem, type PosSale } from "../lib/pos";
+import { filterStock, summarizeStock } from "../lib/stock-view";
+
+test("efectivo esperado: inicial, ventas, movimientos y devoluciones de otros turnos", () => {
+  const totals = { sales: 3, refunds: 5000, payments: { efectivo: 40000, debito: 90000 } };
+  assert.equal(expectedCash(20000, totals, [{ kind: "retiro", amount: 10000 }, { kind: "ingreso", amount: 2000 }]), 47000);
+  assert.equal(expectedCash(20000, { sales: 0, refunds: 0, payments: {} }, []), 20000);
+});
+
+test("un pago dividido se reparte por medio y el total no se duplica", () => {
+  const sale: PosSale = { id: "a", number: 1, created_at: "2026-12-20T15:00:00Z", seller_name: "", items: [], subtotal_clp: 10000, discount_clp: 0, total_clp: 10000,
+    payment_method: "efectivo", payments: [{ method: "efectivo", amount: 4000 }, { method: "debito", amount: 6000 }], channel: "tienda", receipt_number: "", note: "", status: "completed", voided_at: null, void_reason: "" };
+  const summary = summarizePosSales([sale], "2026-12-20", "2026-12-20");
+  assert.equal(summary.total, 10000);
+  assert.deepEqual(summary.payments.map(pay => [pay.method, pay.total]), [["debito", 6000], ["efectivo", 4000]]);
+  assert.equal(salePaymentLabel(sale), "Efectivo + Débito");
+});
+
+test("stock: por reponer, sin cargar y valor con lo apartado", () => {
+  const item = (name: string, stock: number | null, over: Partial<PosCatalogItem> = {}): PosCatalogItem => ({ type: "product", id: name, name, detail: "", barcode: null, price: 1000, stock, reserved: 0, published: true, ...over });
+  const catalog = [item("Uno", 1), item("Cero", 0, { reserved: 2 }), item("Cinco", 5), item("Nada", null), item("Carta", 0, { type: "pokemon-single" })];
+  assert.deepEqual(filterStock(catalog, "reponer", "").map(i => i.name), ["Cero", "Uno"]);
+  assert.deepEqual(filterStock(catalog, "sin-cargar", "").map(i => i.name), ["Nada"]);
+  assert.deepEqual(summarizeStock(catalog), { units: 8, value: 8000, counts: { todos: 5, reponer: 2, "sin-cargar": 1 } });
+});

@@ -1,0 +1,16 @@
+{
+  "id": "/caja",
+  "name": "Caja Posada del Hechicero",
+  "short_name": "Caja Posada",
+  "description": "Ventas en la tienda física.",
+  "lang": "es-CL",
+  "start_url": "/caja",
+  "scope": "/caja",
+  "display": "standalone",
+  "background_color": "#0f0a20",
+  "theme_color": "#1a1233",
+  "icons": [
+    { "src": "/images/caja-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/images/caja-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

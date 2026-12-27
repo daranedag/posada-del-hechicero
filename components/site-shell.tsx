@@ -9,7 +9,7 @@ import { FloatingContact } from "@/components/floating-contact";
 
 export function SiteShell({ children, footer, publicExtras }: { children: ReactNode; footer: ReactNode; publicExtras: ReactNode }) {
   const pathname = usePathname();
-  const admin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const admin = pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/caja" || pathname.startsWith("/caja/");
   return <>
     <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-card focus:p-3 focus:text-foreground">Saltar al contenido principal</a>
     {admin ? children : <>
