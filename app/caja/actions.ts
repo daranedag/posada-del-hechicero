@@ -7,7 +7,7 @@ import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
 import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
-import { createPosSale, PosError } from "@/lib/data/pos";
+import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { lockMinutes, normalizeDeviceCode, pinPattern, sessionHours } from "@/lib/pos-access";
@@ -15,7 +15,13 @@ import type { BarcodeReference } from "@/lib/barcode-reference";
 import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
 import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } from "@/lib/pos";
 
-/** Un vendedor solo registra ventas, sin descuentos. */
+function refreshStock() {
+  for (const path of ["/caja", "/admin/caja", "/admin/caja/ventas", "/admin/caja/cierres"]) revalidatePath(path);
+  revalidateTag(publicCacheTags.products, { expire: 0 });
+  revalidateTag(publicCacheTags.singles, { expire: 0 });
+}
+
+/** Un vendedor registra ventas, sin descuentos. */
 export async function sellAction(input: unknown): Promise<PosSaleResult> {
   const user = await getPosUser();
   if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
@@ -24,17 +30,36 @@ export async function sellAction(input: unknown): Promise<PosSaleResult> {
   if (parsed.data.discount > 0) return { ok: false, error: "Solo un administrador puede hacer descuentos." };
   try {
     const sale = await createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name, requireCash: true });
-    revalidatePath("/caja");
-    revalidatePath("/admin/caja");
-    revalidatePath("/admin/caja/ventas");
-    revalidateTag(publicCacheTags.products, { expire: 0 });
-    revalidateTag(publicCacheTags.singles, { expire: 0 });
+    refreshStock();
     return { ok: true, ...sale };
   } catch (error) {
     if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
     console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
     return { ok: false, error: "No se pudo confirmar la venta. Aprieta Cobrar otra vez: no se registrará dos veces." };
   }
+}
+
+export async function undoSaleAction(id: string, reason: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await getPosUser();
+  if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
+  const parsed = z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }).safeParse({ id, reason });
+  if (!parsed.success) return { ok: false, error: "Escribe el motivo (mínimo 3 letras)." };
+  try {
+    await undoSellerSale(parsed.data.id, user, parsed.data.reason);
+    refreshStock();
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof PosError ? error.message : "No se pudo deshacer la venta. Inténtalo otra vez." }; }
+}
+
+export async function sellerAssignBarcodeAction(productId: string, barcode: string): Promise<{ ok: boolean; message: string }> {
+  const user = await getPosUser();
+  if (!user) return { ok: false, message: "Tu acceso a la caja terminó. Vuelve a ingresar." };
+  const parsed = z.object({ id: z.string().uuid(), code: z.string().regex(barcodePattern) }).safeParse({ id: productId, code: typeof barcode === "string" ? normalizeBarcode(barcode) : "" });
+  if (!parsed.success) return { ok: false, message: "Código de barras inválido." };
+  const name = await assignBarcodeAsSeller(parsed.data.id, parsed.data.code, user);
+  if (!name) return { ok: false, message: "El producto quedó en la venta, pero no se guardó el código: ya tiene otro o el código está en uso." };
+  revalidatePath("/caja"); revalidatePath("/admin/caja"); revalidatePath("/admin/vendedores");
+  return { ok: true, message: `Código guardado en «${name}».` };
 }
 
 /** Nombre y precio de un código en la lista del sistema anterior. */

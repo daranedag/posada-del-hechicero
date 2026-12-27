@@ -2,9 +2,10 @@ import { UserPlus } from "lucide-react";
 import { AdminActionForm } from "@/components/admin-action-form";
 import { DeviceCodeForm } from "@/components/pos-access-forms";
 import { requireAdmin } from "@/lib/auth/admin";
+import { listBarcodeAssignments, type BarcodeAssignment } from "@/lib/data/pos";
 import { listPosDevices, listSellerAccounts, type PosDevice, type Seller } from "@/lib/data/sellers";
 import { formatChileDate } from "@/lib/dates";
-import { changePinAction, createSellerAction, revokeDeviceAction, toggleSellerAction } from "./actions";
+import { changePinAction, createSellerAction, removeBarcodeAction, revokeDeviceAction, toggleSellerAction } from "./actions";
 
 export const metadata = { title: "Vendedores", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ const messages: Record<string, string> = {
   activado: "Acceso activado.",
   desactivado: "Acceso quitado: ya no puede vender.",
   "equipo-quitado": "Computador desautorizado: ya no abre la caja.",
+  "codigo-quitado": "Código quitado. La próxima vez que se escanee, se volverá a preguntar qué producto es.",
   invalido: "Revisa los datos.",
   "pin-invalido": "El PIN debe tener de 4 a 6 números, y no puede ser repetido ni seguido (como 1111 o 1234).",
   error: "No se pudo guardar. Inténtalo nuevamente.",
@@ -26,14 +28,14 @@ const pinField = { name: "pin", required: true, type: "text", inputMode: "numeri
 export default async function SellersPage({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
   await requireAdmin();
   const { estado } = await searchParams;
-  let sellers: Seller[] = [], devices: PosDevice[] = [], failed = false;
-  try { [sellers, devices] = await Promise.all([listSellerAccounts(), listPosDevices()]); } catch { failed = true; }
+  let sellers: Seller[] = [], devices: PosDevice[] = [], codes: BarcodeAssignment[] = [], failed = false;
+  try { [sellers, devices, codes] = await Promise.all([listSellerAccounts(), listPosDevices(), listBarcodeAssignments()]); } catch { failed = true; }
   return (
     <div className="pdh-container grid gap-6 py-8">
       <header>
         <h1 className="text-4xl">Vendedores</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede vender y ver sus ventas del día. No puede entrar a este panel, cambiar stock ni precios de la web, hacer descuentos, anular ventas ni ver reportes.
+          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede vender, abrir y cerrar la caja, deshacer su última venta durante 5 minutos y guardar el código de un producto que no tiene. No puede entrar a este panel, cambiar stock ni precios de la web, hacer descuentos ni ver reportes.
         </p>
       </header>
       {estado && messages[estado] && <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm font-semibold">{messages[estado]}</p>}
@@ -86,6 +88,16 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
           {!devices.length && !failed && <li className="text-sm text-muted-foreground">Todavía no hay computadores autorizados.</li>}
         </ul>
       </section>
+
+      {codes.length > 0 && <section className="grid gap-3">
+        <h2 className="text-2xl">Códigos guardados por vendedores</h2>
+        <p className="text-sm text-muted-foreground">Revisa que cada código sea del producto correcto. Si no lo es, quítalo.</p>
+        <ul className="grid gap-2">{codes.map(code => <li key={code.id} className="pdh-panel flex flex-wrap items-center justify-between gap-3 p-4">
+          <span><b>{code.productName}</b> <span className="text-sm text-muted-foreground">{code.barcode} · {code.sellerName} · {formatChileDate(code.createdAt)}</span></span>
+          {code.active ? <AdminActionForm action={removeBarcodeAction}><input type="hidden" name="id" value={code.id} /><button className="pdh-button-secondary h-10 px-4">Quitar código</button></AdminActionForm>
+            : <span className="text-xs font-semibold text-muted-foreground">Ya no se usa</span>}
+        </li>)}</ul>
+      </section>}
     </div>
   );
 }

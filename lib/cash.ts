@@ -12,6 +12,8 @@ export type CashResult = { ok: true } | { ok: false; error: string };
 export interface OpenCash { number: number; openedAt: string; openedBy: string }
 export interface CashMovement { id: string; createdAt: string; userName: string; kind: "retiro" | "ingreso"; amount: number; reason: string }
 export interface CashTotals { sales: number; refunds: number; payments: Partial<Record<PosPaymentMethod, number>> }
+/** Venta anulada de ese turno. bySeller: la deshizo quien atiende, no un administrador. */
+export interface CashVoid { id: string; number: number; voidedAt: string; name: string; bySeller: boolean; reason: string; total: number; cash: number }
 export interface CashSession extends OpenCash {
   id: string;
   opening: number;
@@ -22,6 +24,7 @@ export interface CashSession extends OpenCash {
   totals: CashTotals;
   note: string;
   movements: CashMovement[];
+  voids: CashVoid[];
 }
 
 /** Efectivo que debe haber: inicial + ventas en efectivo + ingresos − retiros − devoluciones de ventas de otros turnos. */

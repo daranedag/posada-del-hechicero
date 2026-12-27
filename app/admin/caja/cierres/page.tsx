@@ -17,6 +17,13 @@ function Difference({ session }: { session: CashSession }) {
   return <b className={value === 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}>{value === 0 ? "Cuadró" : value > 0 ? `Sobran ${clp(value)}` : `Faltan ${clp(-value)}`}</b>;
 }
 
+/** Se ve sin abrir el detalle: deshacer una venta en efectivo no descuadra la caja. */
+function Undone({ session }: { session: CashSession }) {
+  const undone = session.voids.filter(item => item.bySeller);
+  if (!undone.length) return null;
+  return <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">{undone.length} {undone.length === 1 ? "venta deshecha" : "ventas deshechas"} · {clp(undone.reduce((sum, item) => sum + item.total, 0))}</span>;
+}
+
 function Detail({ session }: { session: CashSession }) {
   const moves = (kind: "ingreso" | "retiro") => session.movements.filter(move => move.kind === kind).reduce((sum, move) => sum + move.amount, 0);
   const rows: [string, number][] = [["Efectivo inicial", session.opening], ["Ventas en efectivo", session.totals.payments.efectivo ?? 0], ["Efectivo agregado", moves("ingreso")], ["Efectivo retirado", -moves("retiro")],
@@ -33,6 +40,8 @@ function Detail({ session }: { session: CashSession }) {
       {others.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Compara débito y crédito con el cierre de tu máquina de tarjetas.</p>}</div>
     {session.movements.length > 0 && <div className="md:col-span-2"><h3 className="mb-2 font-semibold">Movimientos de efectivo</h3><ul className="grid gap-1">
       {session.movements.map(move => <li key={move.id} className="flex justify-between gap-3"><span>{formatChileDate(move.createdAt)} · {move.userName} · {move.reason}</span><span className="shrink-0 tabular-nums">{move.kind === "retiro" ? "−" : "+"}{clp(move.amount)}</span></li>)}</ul></div>}
+    {session.voids.length > 0 && <div className="md:col-span-2"><h3 className="mb-2 font-semibold">Ventas anuladas</h3><ul className="grid gap-1">
+      {session.voids.map(item => <li key={item.id} className="flex justify-between gap-3"><span>N° {item.number} · {formatChileDate(item.voidedAt)} · {item.bySeller ? <b className="text-amber-800 dark:text-amber-300">la deshizo {item.name}</b> : <>la anuló {item.name}</>} · {item.reason}{item.cash > 0 ? ` · ${clp(item.cash)} en efectivo` : ""}</span><span className="shrink-0 tabular-nums">{clp(item.total)}</span></li>)}</ul></div>}
     {session.note && <p className="md:col-span-2">Nota: {session.note}</p>}
   </div>;
 }
@@ -47,13 +56,13 @@ export default async function CashSessionsPage() {
     <header><h1 className="text-4xl">Cierres de caja</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Quien atiende cuenta el efectivo sin ver cuánto debería haber. La diferencia solo aparece aquí.</p></header>
     {failed ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los cierres. Puede faltar aplicar la migración.</p> : <>
       {current ? <section className="pdh-panel grid gap-5 border-2 border-primary p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl">Caja abierta</h2><p className="text-sm text-muted-foreground">Desde {formatChileDate(current.openedAt)} · {current.openedBy}</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl">Caja abierta</h2><p className="text-sm text-muted-foreground">Desde {formatChileDate(current.openedAt)} · {current.openedBy}</p><div className="mt-2"><Undone session={current} /></div></div>
           <CashButtons actions={{ open: openCashAction, move: cashMovementAction, close: closeCashAction }} /></div>
         <Detail session={current} />
       </section> : <OpenCashForm open={openCashAction} />}
       <section className="grid gap-3"><h2 className="text-2xl">Anteriores</h2><ul className="grid gap-2">
         {past.map(session => <li key={session.id} className="pdh-panel p-0"><details>
-          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 text-sm"><span><b>Cierre N° {session.number}</b> · {formatChileDate(session.closedAt!)} · {session.closedBy}</span><span className="flex items-center gap-3"><Difference session={session} /><ChevronDown aria-hidden="true" className="size-4" /></span></summary>
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 text-sm"><span><b>Cierre N° {session.number}</b> · {formatChileDate(session.closedAt!)} · {session.closedBy}</span><span className="flex flex-wrap items-center gap-3"><Undone session={session} /><Difference session={session} /><ChevronDown aria-hidden="true" className="size-4" /></span></summary>
           <div className="border-t border-border p-4"><Detail session={session} /></div></details></li>)}
         {!past.length && <li className="text-sm text-muted-foreground">Todavía no hay cierres.</li>}
       </ul></section>

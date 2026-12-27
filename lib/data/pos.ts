@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
-import { posMaxLines, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
+import { posMaxLines, undoMinutes, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
 export class PosError extends Error {
   constructor(message: string, public short: string[] = []) { super(message); }
@@ -74,9 +74,14 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
   }
 }
 
-export async function voidPosSale(id: string, userId: string, reason: string) {
+export async function voidPosSale(id: string, user: { id: string; name: string }, reason: string) {
   try {
-    await queryDatabase("admin", "SELECT public.pdh_pos_void_sale($1, $2, $3)", [id, userId, reason]);
+    await withDatabaseTransaction("admin", async client => {
+      // Si ya estaba anulada se conserva quién lo hizo.
+      const { rows } = await client.query("SELECT status FROM public.pdh_pos_sales WHERE id = $1 FOR UPDATE", [id]);
+      await client.query("SELECT public.pdh_pos_void_sale($1, $2, $3)", [id, user.id, reason]);
+      if (rows[0]?.status === "completed") await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2 WHERE id = $1", [id, user.name]);
+    });
   } catch (error) {
     if (errorParts(error).message === "PDH_POS_NOT_FOUND") throw new PosError("No encontramos esa venta.");
     throw error;
@@ -89,6 +94,54 @@ export async function createDraftProduct(input: { name: string; price: number; b
   const { rows } = await queryDatabase("admin", `INSERT INTO public.pdh_products (slug, category, game_system, name, description, price_clp, availability, status, barcode)
     VALUES ($1, $2, $3, $4, $4, $5, 'disponible', 'draft', $6) RETURNING id`, [`${item}-${randomUUID()}`, category, gameSystem, input.name, input.price, input.barcode]);
   return { type: "product", id: String(rows[0].id), name: input.name, detail: productCatalogs[input.catalog].title, barcode: input.barcode, price: input.price, stock: null, reserved: 0, published: false };
+}
+
+/** El vendedor deshace solo su última venta, dentro del plazo y del mismo turno de caja. */
+export async function undoSellerSale(id: string, seller: { id: string; name: string }, reason: string) {
+  await withDatabaseTransaction("admin", async client => {
+    // Primero el turno, igual que al vender y al cerrar: el cierre no puede quedar a medio camino.
+    const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
+    const { rows } = await client.query(`SELECT status, cash_session_id, voided_by_seller, created_at > now() - make_interval(mins => $3) AS recent,
+        number = (SELECT max(number) FROM public.pdh_pos_sales WHERE seller_id = $2) AS latest
+      FROM public.pdh_pos_sales WHERE id = $1 AND seller_id = $2 FOR UPDATE`, [id, seller.id, undoMinutes]);
+    const sale = rows[0];
+    if (!sale) throw new PosError("No encontramos esa venta entre las tuyas.");
+    if (sale.status === "voided") {
+      if (sale.voided_by_seller === seller.id) return;
+      throw new PosError("Esa venta ya estaba anulada.");
+    }
+    if (!sale.latest) throw new PosError("Solo puedes deshacer tu última venta. Pide al administrador que anule esta.");
+    if (!sale.recent) throw new PosError(`Pasaron más de ${undoMinutes} minutos. Pide al administrador que la anule.`);
+    if (!sessions[0] || sale.cash_session_id !== sessions[0].id) throw new PosError("Esa venta es de una caja ya cerrada. Pide al administrador que la anule.");
+    await client.query("SELECT public.pdh_pos_void_sale($1, NULL, $2)", [id, reason]);
+    await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2, voided_by_seller = $3 WHERE id = $1", [id, seller.name, seller.id]);
+  });
+}
+
+/** El vendedor guarda un código solo si el producto no tiene y nadie más lo usa. Queda registrado. */
+export async function assignBarcodeAsSeller(productId: string, barcode: string, seller: { id: string; name: string }) {
+  return withDatabaseTransaction("admin", async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 2))", [barcode]);
+    const { rows } = await client.query(`UPDATE public.pdh_products SET barcode = $2 WHERE id = $1 AND barcode IS NULL AND status <> 'archived'
+      AND NOT EXISTS (SELECT 1 FROM public.pdh_products other WHERE other.barcode = $2) RETURNING name`, [productId, barcode]);
+    if (!rows[0]) return null;
+    await client.query("INSERT INTO public.pdh_barcode_assignments (seller_id, seller_name, product_id, product_name, barcode) VALUES ($1, $2, $3, $4, $5)", [seller.id, seller.name, productId, rows[0].name, barcode]);
+    return String(rows[0].name);
+  });
+}
+
+export interface BarcodeAssignment { id: string; createdAt: string; sellerName: string; productName: string; barcode: string; active: boolean }
+
+export async function listBarcodeAssignments(limit = 50): Promise<BarcodeAssignment[]> {
+  const { rows } = await queryDatabase("admin", `SELECT a.id, a.created_at, a.seller_name, COALESCE(p.name, a.product_name) AS product_name, a.barcode, COALESCE(p.barcode = a.barcode, false) AS active
+    FROM public.pdh_barcode_assignments a LEFT JOIN public.pdh_products p ON p.id = a.product_id ORDER BY a.created_at DESC LIMIT $1`, [limit]);
+  return rows.map(row => ({ id: String(row.id), createdAt: new Date(row.created_at as string).toISOString(), sellerName: String(row.seller_name), productName: String(row.product_name), barcode: String(row.barcode), active: !!row.active }));
+}
+
+/** Quita el código mal guardado; si el administrador ya lo cambió, no toca nada. */
+export async function removeAssignedBarcode(assignmentId: string) {
+  await queryDatabase("admin", `UPDATE public.pdh_products p SET barcode = NULL FROM public.pdh_barcode_assignments a
+    WHERE a.id = $1::bigint AND p.id = a.product_id AND p.barcode = a.barcode`, [assignmentId]);
 }
 
 /** Asigna un código de barras a un producto. Devuelve el nombre del producto que ya lo tenía, si había uno. */

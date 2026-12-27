@@ -9,11 +9,11 @@ import type { OpenCash } from "@/lib/cash";
 import { getOpenCash } from "@/lib/data/cash";
 import { listPosCatalog, listTodaySales } from "@/lib/data/pos";
 import type { PosCatalogItem, PosSale } from "@/lib/pos";
-import { lookupBarcodeAction, posLogoutAction, sellAction, sellerCashMovementAction, sellerCloseCashAction, sellerOpenCashAction } from "./actions";
+import { lookupBarcodeAction, posLogoutAction, sellAction, sellerAssignBarcodeAction, sellerCashMovementAction, sellerCloseCashAction, sellerOpenCashAction, undoSaleAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-/** Caja del vendedor: vender y ver sus propias ventas del día. Nada más. */
+/** Caja del vendedor: vender, abrir y cerrar la caja, y ver sus propias ventas del día. */
 export default async function PosApp() {
   const user = await requirePosUser();
   let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, failed = false;
@@ -37,7 +37,7 @@ export default async function PosApp() {
         <h1 className="sr-only">Caja</h1>
         {failed ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950">No se pudo cargar la caja. Revisa la conexión y recarga la página.</p>
           : !cash ? <OpenCashForm open={sellerOpenCashAction} />
-          : <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: sellAction, lookup: lookupBarcodeAction }} />}
+          : <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: sellAction, lookup: lookupBarcodeAction, undo: undoSaleAction, assignMissing: sellerAssignBarcodeAction }} />}
       </main>
     </div>
   );

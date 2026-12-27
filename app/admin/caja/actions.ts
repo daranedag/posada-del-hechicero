@@ -40,7 +40,7 @@ export async function voidSaleAction(id: unknown, reason: unknown): Promise<{ ok
   const parsed = z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }).safeParse({ id, reason });
   if (!parsed.success) return { ok: false, error: "Escribe el motivo de la anulación (mínimo 3 letras)." };
   try {
-    await voidPosSale(parsed.data.id, admin.id, parsed.data.reason);
+    await voidPosSale(parsed.data.id, { id: admin.id, name: sellerName(admin) }, parsed.data.reason);
     refreshStock();
     return { ok: true };
   } catch (error) {

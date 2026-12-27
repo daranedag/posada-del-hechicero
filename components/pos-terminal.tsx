@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import {
-  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, salePaymentLabel, searchPosCatalog,
+  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, salePaymentLabel, salePayments, searchPosCatalog, undoMinutes,
   type PosCatalogItem, type PosPaymentMethod, type PosSale, type PosSaleResult,
 } from "@/lib/pos";
 
@@ -21,11 +21,13 @@ const linePrice = (line: CartLine) => line.type !== "free" && line.price !== nul
 const input = "h-11 w-full rounded-lg border border-input bg-background px-3 text-base";
 
 type VoidAction = (id: string, reason: string) => Promise<{ ok: boolean; error?: string }>;
-/** Los vendedores solo reciben "sell" y "lookup": sin anular, sin asignar códigos y sin descuentos. El servidor lo exige también. */
+/** Los vendedores no reciben "void" ni "assign": deshacen su última venta y guardan códigos faltantes. El servidor exige los mismos límites. */
 export interface PosActions {
   sell: (input: unknown) => Promise<PosSaleResult>;
   lookup: LookupBarcode;
   void?: VoidAction;
+  undo?: VoidAction;
+  assignMissing?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
   assign?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
 }
 
@@ -156,9 +158,9 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
 
   function resolveCode() { setCodes(current => current.slice(1)); search.current?.focus(); }
 
-  /** El administrador deja el código guardado; el vendedor solo vende el producto que eligió. */
+  /** Vende el producto elegido y guarda su código. El vendedor solo puede si el producto no tiene uno. */
   function pickForCode(item: PosCatalogItem) {
-    const { assign } = actions, code = unknownCode;
+    const assign = actions.assign ?? (item.barcode ? undefined : actions.assignMissing), code = unknownCode;
     if (!assign) { add(item); resolveCode(); return; }
     startTransition(async () => {
       const result = await assign(item.id, code).catch(() => ({ ok: false, message: "No se pudo guardar el código, pero el producto quedó en la venta." }));
@@ -230,7 +232,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           <button className="pdh-button-primary h-11 px-4">Agregar</button>
         </form>}
 
-        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} onChanged={() => router.refresh()} />
+        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} undoAction={actions.undo} onChanged={() => { setMessage({ tone: "ok", text: "Venta anulada. El stock volvió." }); router.refresh(); }} />
       </div>
 
       <section aria-label="Venta en curso" className="pdh-panel grid gap-4 p-5 xl:sticky xl:top-6">
@@ -321,8 +323,22 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   );
 }
 
-function TodaySales({ title, sales, voidAction, onChanged }: { title: string; sales: PosSale[]; voidAction?: VoidAction; onChanged: () => void }) {
+/** Hora del navegador, actualizada cada 10 segundos. null hasta que la página carga. */
+function useNow() {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0), timer = window.setInterval(tick, 10_000);
+    return () => { window.clearTimeout(first); window.clearInterval(timer); };
+  }, []);
+  return now;
+}
+
+function TodaySales({ title, sales, voidAction, undoAction, onChanged }: { title: string; sales: PosSale[]; voidAction?: VoidAction; undoAction?: VoidAction; onChanged: () => void }) {
+  const now = useNow();
   const valid = sales.filter(sale => sale.status === "completed");
+  // Vienen de la más nueva a la más antigua: solo la primera se puede deshacer.
+  const canUndo = (sale: PosSale) => sale === sales[0] && now !== null && now - Date.parse(sale.created_at) < undoMinutes * 60_000;
   return (
     <section className="pdh-panel p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -336,7 +352,7 @@ function TodaySales({ title, sales, voidAction, onChanged }: { title: string; sa
             <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>
           </div>
           <p className="mt-1 text-muted-foreground">{sale.items.map(item => `${item.quantity}× ${item.name}`).join(" · ")}</p>
-          <PosVoidSale sale={sale} voidAction={voidAction} onChanged={onChanged} />
+          <PosVoidSale sale={sale} voidAction={voidAction ?? (canUndo(sale) ? undoAction : undefined)} undo={!voidAction} onChanged={onChanged} />
         </li>) : <li className="text-sm text-muted-foreground">Todavía no hay ventas hoy.</li>}
       </ul>
     </section>
@@ -344,7 +360,7 @@ function TodaySales({ title, sales, voidAction, onChanged }: { title: string; sa
 }
 
 /** Anular una venta: pide motivo y repone el stock que se descontó. */
-export function PosVoidSale({ sale, voidAction, onChanged }: { sale: PosSale; voidAction?: VoidAction; onChanged?: () => void }) {
+export function PosVoidSale({ sale, voidAction, undo = false, onChanged }: { sale: PosSale; voidAction?: VoidAction; undo?: boolean; onChanged?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -352,19 +368,23 @@ export function PosVoidSale({ sale, voidAction, onChanged }: { sale: PosSale; vo
   const [pending, startTransition] = useTransition();
   if (sale.status === "voided") return <p className="mt-1 text-xs font-semibold text-destructive">Anulada: {sale.void_reason}</p>;
   if (!voidAction) return null;
-  if (!open) return <button type="button" onClick={() => { setOpen(true); setReason(""); setError(null); }} className="mt-2 text-xs font-semibold text-destructive hover:underline">Anular venta</button>;
+  if (!open) return <button type="button" onClick={() => { setOpen(true); setReason(""); setError(null); }} className="mt-2 text-xs font-semibold text-destructive hover:underline">{undo ? "Deshacer venta" : "Anular venta"}</button>;
+  const paid = salePayments(sale), cash = paid.find(part => part.method === "efectivo")?.amount ?? 0;
   return <form className="mt-2 grid gap-1" onSubmit={event => {
     event.preventDefault();
     startTransition(async () => {
-      const result = await voidAction(sale.id, reason);
+      const result = await voidAction(sale.id, reason).catch(() => ({ ok: false, error: "Se cortó la conexión. Inténtalo otra vez." }));
       if (!result.ok) { setError(result.error ?? "No se pudo anular."); return; }
       setOpen(false);
       if (onChanged) onChanged(); else router.refresh();
     });
   }}>
+    {cash > 0 && <p className="font-semibold">Devuelve {clp(cash)} en efectivo al cliente.</p>}
+    {paid.some(part => part.method === "debito" || part.method === "credito") && <p className="font-semibold">Anula también el pago en la máquina de tarjetas: desde aquí no se devuelve.</p>}
+    {paid.some(part => part.method === "transferencia") && <p className="font-semibold">La transferencia se devuelve aparte: desde aquí no se devuelve.</p>}
     <div className="flex flex-wrap gap-2">
-      <input autoFocus required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder="Motivo de la anulación" aria-label="Motivo de la anulación" className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2" />
-      <button disabled={pending} className="h-9 rounded-md bg-destructive px-3 text-sm font-semibold text-white disabled:opacity-60">Anular y reponer stock</button>
+      <input autoFocus required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder="Motivo" aria-label="Motivo de la anulación" className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2" />
+      <button disabled={pending} className="h-9 rounded-md bg-destructive px-3 text-sm font-semibold text-white disabled:opacity-60">{undo ? "Deshacer" : "Anular"} y reponer stock</button>
       <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-md px-3 text-sm font-semibold hover:bg-secondary">Cancelar</button>
     </div>
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
+import { removeAssignedBarcode } from "@/lib/data/pos";
 import { createDeviceCode, createSeller, revokeDevice, setSellerActive, setSellerPin } from "@/lib/data/sellers";
 import { isWeakPin, pinPattern } from "@/lib/pos-access";
 
@@ -46,6 +47,13 @@ export async function revokeDeviceAction(form: FormData) {
   const id = z.string().uuid().safeParse(form.get("id"));
   if (!id.success) redirect(`${page}?estado=invalido`);
   await finish(async () => { await revokeDevice(id.data); return "equipo-quitado"; });
+}
+
+export async function removeBarcodeAction(form: FormData) {
+  await requireAdmin();
+  const id = z.string().regex(/^\d{1,18}$/).safeParse(form.get("id"));
+  if (!id.success) redirect(`${page}?estado=invalido`);
+  await finish(async () => { await removeAssignedBarcode(id.data); revalidatePath("/caja"); revalidatePath("/admin/caja"); return "codigo-quitado"; });
 }
 
 export interface DeviceCodeState { code?: string; url?: string; error?: string }

@@ -14,6 +14,8 @@ export const reportPaymentMethods = { ...posPaymentMethods, mercadopago: "Mercad
 export type ReportPaymentMethod = keyof typeof reportPaymentMethods;
 export const reportChannels = { tienda: "Local", online: "Online" } as const;
 export type ReportChannel = keyof typeof reportChannels;
+/** Plazo del vendedor para deshacer su última venta. */
+export const undoMinutes = 5;
 export const posMaxLines = 60;
 export const posMaxQuantity = 999;
 export const barcodePattern = /^[0-9A-Za-z._-]{1,64}$/;

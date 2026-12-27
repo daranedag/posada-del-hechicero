@@ -37,6 +37,14 @@ async function sessionMovements(client: PoolClient, ids: string[]) {
   return rows.map(row => ({ sessionId: String(row.session_id), id: String(row.id), createdAt: iso(row.created_at), userName: String(row.user_name), kind: row.kind as CashMovement["kind"], amount: Number(row.amount_clp), reason: String(row.reason) }));
 }
 
+async function sessionVoids(client: PoolClient, ids: string[]) {
+  const { rows } = await client.query(`SELECT v.id, v.number, v.cash_session_id, v.voided_at, v.voided_by_name, v.voided_by_seller IS NOT NULL AS by_seller, v.void_reason, v.total_clp,
+      COALESCE((SELECT sum((p->>'amount')::int) FROM (SELECT 1) one ${paymentLines} WHERE p->>'method' = 'efectivo'), 0)::bigint AS cash
+    FROM public.pdh_pos_sales v WHERE v.cash_session_id = ANY($1::uuid[]) AND v.status = 'voided' ORDER BY v.voided_at`, [ids]);
+  return rows.map(row => ({ sessionId: String(row.cash_session_id), id: String(row.id), number: Number(row.number), voidedAt: iso(row.voided_at), name: String(row.voided_by_name ?? "Administrador"),
+    bySeller: !!row.by_seller, reason: String(row.void_reason ?? ""), total: Number(row.total_clp), cash: Number(row.cash) }));
+}
+
 export async function addCashMovement(input: CashMovementInput, name: string): Promise<CashResult> {
   return withDatabaseTransaction("admin", async client => {
     const { rows } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
@@ -65,13 +73,14 @@ export async function listCashSessions(limit = 60): Promise<CashSession[]> {
   return withDatabaseTransaction("admin", async client => {
     const { rows } = await client.query("SELECT * FROM public.pdh_cash_sessions ORDER BY closed_at IS NOT NULL, opened_at DESC LIMIT $1", [limit]);
     const moves = await sessionMovements(client, rows.map(row => String(row.id)));
+    const voids = await sessionVoids(client, rows.map(row => String(row.id)));
     const sessions: CashSession[] = [];
     for (const row of rows) {
       const id = String(row.id), opening = Number(row.opening_clp), movements = moves.filter(move => move.sessionId === id);
       const totals = row.totals ? row.totals as CashTotals : await sessionTotals(client, id, row.opened_at);
       sessions.push({ id, number: Number(row.number), openedAt: iso(row.opened_at), openedBy: String(row.opened_by), opening, closedAt: row.closed_at ? iso(row.closed_at) : null,
         closedBy: String(row.closed_by ?? ""), counted: row.counted_clp === null ? null : Number(row.counted_clp),
-        expected: row.expected_clp === null ? expectedCash(opening, totals, movements) : Number(row.expected_clp), totals, note: String(row.note), movements });
+        expected: row.expected_clp === null ? expectedCash(opening, totals, movements) : Number(row.expected_clp), totals, note: String(row.note), movements, voids: voids.filter(item => item.sessionId === id) });
     }
     return sessions;
   });
