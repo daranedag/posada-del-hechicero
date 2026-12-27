@@ -50,6 +50,8 @@ export interface PosSale {
   discount_clp: number;
   total_clp: number;
   payment_method: ReportPaymentMethod;
+  /** Solo en pagos divididos. */
+  payments?: { method: PosPaymentMethod; amount: number }[] | null;
   /** Pedido online: number es 0 y order_id identifica el pedido. */
   channel: ReportChannel;
   order_id?: string;
@@ -68,6 +70,8 @@ export const posSaleSchema = z.object({
     z.object({ type: z.literal("free"), name: z.string().trim().min(1).max(160), quantity: z.number().int().min(1).max(posMaxQuantity), unitPrice: price }),
   ])).min(1).max(posMaxLines),
   payment: z.enum(["efectivo", "debito", "credito", "transferencia", "otro"]),
+  /** Pago dividido: cuánto se paga con un segundo medio; el resto va con `payment`. */
+  split: z.object({ payment: z.enum(["efectivo", "debito", "credito", "transferencia", "otro"]), amount: price.min(1) }).optional(),
   receipt: z.string().trim().max(40),
   discount: price,
   note: z.string().trim().max(300),
@@ -211,6 +215,9 @@ const chileParts = (iso: string) => {
   return { day: `${get("year")}-${get("month")}-${get("day")}`, hour: get("hour") };
 };
 
+export const salePayments = (sale: PosSale): { method: ReportPaymentMethod; amount: number }[] => sale.payments ?? [{ method: sale.payment_method, amount: sale.total_clp }];
+export const salePaymentLabel = (sale: PosSale) => salePayments(sale).map(part => reportPaymentMethods[part.method]).join(" + ");
+
 export interface PosSummary {
   total: number;
   count: number;
@@ -243,8 +250,10 @@ export function summarizePosSales(sales: PosSale[], from: string, to: string): P
     const key = bucket === "hora" ? hour : bucket === "dia" ? day : day.slice(0, 7);
     const point = series.get(key) ?? { key, label: bucket === "hora" ? `${hour}:00` : key, total: 0, count: 0 };
     point.total += sale.total_clp; point.count += 1; series.set(key, point);
-    const pay = payments.get(sale.payment_method) ?? { method: sale.payment_method, total: 0, count: 0 };
-    pay.total += sale.total_clp; pay.count += 1; payments.set(sale.payment_method, pay);
+    for (const part of salePayments(sale)) {
+      const pay = payments.get(part.method) ?? { method: part.method, total: 0, count: 0 };
+      pay.total += part.amount; pay.count += 1; payments.set(part.method, pay);
+    }
     discounts += sale.discount_clp;
     channels[sale.channel].total += sale.total_clp; channels[sale.channel].count += 1;
     for (const item of sale.items) {

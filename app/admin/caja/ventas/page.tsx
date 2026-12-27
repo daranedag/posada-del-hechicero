@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { listSalesInRange, listSellers } from "@/lib/data/pos";
 import { formatChileDate } from "@/lib/dates";
 import {
-  parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, summarizePosSales,
+  parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, salePaymentLabel, summarizePosSales,
   type PosSale, type ReportChannel, type ReportPaymentMethod,
 } from "@/lib/pos";
 import { orderNumber } from "@/lib/shop";
@@ -134,7 +134,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             {sales.map(sale => <li key={sale.id} className={`pdh-panel p-0 ${sale.status === "voided" ? "opacity-70" : ""}`}>
               <details>
                 <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4 text-sm">
-                  <span className="min-w-0"><b>{sale.order_id ? `Online ${orderNumber(sale.order_id)}` : `N° ${sale.number}`}</b> · {formatChileDate(sale.created_at)} · {reportPaymentMethods[sale.payment_method]}
+                  <span className="min-w-0"><b>{sale.order_id ? `Online ${orderNumber(sale.order_id)}` : `N° ${sale.number}`}</b> · {formatChileDate(sale.created_at)} · {salePaymentLabel(sale)}
                     {sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}
                     {sale.status === "voided" && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-200">Anulada</span>}</span>
                   <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>

@@ -1,0 +1,78 @@
+import "server-only";
+import type { PoolClient } from "pg";
+import { expectedCash, type CashMovement, type CashMovementInput, type CashResult, type CashSession, type CashTotals, type OpenCash } from "@/lib/cash";
+import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
+import type { PosPaymentMethod } from "@/lib/pos";
+
+const iso = (value: unknown) => new Date(value as string).toISOString();
+const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.code === "23505";
+const closed: CashResult = { ok: false, error: "La caja ya está cerrada. Recarga la página." };
+/** Reparte una venta por medio de pago, dividida o no. */
+const paymentLines = `CROSS JOIN LATERAL jsonb_array_elements(COALESCE(v.payments, jsonb_build_array(jsonb_build_object('method', v.payment_method, 'amount', v.total_clp)))) p`;
+
+export async function getOpenCash(): Promise<OpenCash | null> {
+  const { rows } = await queryDatabase("admin", "SELECT number, opened_at, opened_by FROM public.pdh_cash_sessions WHERE closed_at IS NULL");
+  return rows[0] ? { number: Number(rows[0].number), openedAt: iso(rows[0].opened_at), openedBy: String(rows[0].opened_by) } : null;
+}
+
+export async function openCash(opening: number, name: string): Promise<CashResult> {
+  try {
+    await queryDatabase("admin", "INSERT INTO public.pdh_cash_sessions (opening_clp, opened_by) VALUES ($1, $2)", [opening, name]);
+    return { ok: true };
+  } catch (error) { if (isDuplicate(error)) return { ok: false, error: "La caja ya estaba abierta. Recarga la página." }; throw error; }
+}
+
+async function sessionTotals(client: PoolClient, id: string, openedAt: unknown): Promise<CashTotals> {
+  const { rows } = await client.query(`SELECT p->>'method' AS method, sum((p->>'amount')::int)::bigint AS total
+    FROM public.pdh_pos_sales v ${paymentLines} WHERE v.cash_session_id = $1 AND v.status = 'completed' GROUP BY 1`, [id]);
+  const { rows: counts } = await client.query("SELECT count(*)::int AS sales FROM public.pdh_pos_sales WHERE cash_session_id = $1 AND status = 'completed'", [id]);
+  // Anular hoy una venta de otro turno saca ese efectivo del cajón de hoy.
+  const { rows: refunds } = await client.query(`SELECT COALESCE(sum((p->>'amount')::int), 0)::bigint AS total FROM public.pdh_pos_sales v ${paymentLines}
+    WHERE v.status = 'voided' AND v.voided_at >= $2 AND v.cash_session_id IS DISTINCT FROM $1 AND p->>'method' = 'efectivo'`, [id, openedAt]);
+  return { sales: Number(counts[0].sales), refunds: Number(refunds[0].total), payments: Object.fromEntries(rows.map(row => [row.method as PosPaymentMethod, Number(row.total)])) };
+}
+
+async function sessionMovements(client: PoolClient, ids: string[]) {
+  const { rows } = await client.query("SELECT id, session_id, created_at, user_name, kind, amount_clp, reason FROM public.pdh_cash_movements WHERE session_id = ANY($1::uuid[]) ORDER BY created_at", [ids]);
+  return rows.map(row => ({ sessionId: String(row.session_id), id: String(row.id), createdAt: iso(row.created_at), userName: String(row.user_name), kind: row.kind as CashMovement["kind"], amount: Number(row.amount_clp), reason: String(row.reason) }));
+}
+
+export async function addCashMovement(input: CashMovementInput, name: string): Promise<CashResult> {
+  return withDatabaseTransaction("admin", async client => {
+    const { rows } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
+    if (!rows[0]) return closed;
+    await client.query(`INSERT INTO public.pdh_cash_movements (id, session_id, user_name, kind, amount_clp, reason) VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (id) DO NOTHING`, [input.id, rows[0].id, name, input.kind, input.amount, input.reason]);
+    return { ok: true };
+  });
+}
+
+/** El bloqueo espera a las ventas en curso (que toman FOR SHARE): ninguna queda fuera del cierre. */
+export async function closeCash(counted: number, note: string, name: string): Promise<CashResult> {
+  return withDatabaseTransaction("admin", async client => {
+    const { rows } = await client.query("SELECT id, opened_at, opening_clp FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR UPDATE");
+    if (!rows[0]) return closed;
+    const id = String(rows[0].id), totals = await sessionTotals(client, id, rows[0].opened_at);
+    const expected = expectedCash(Number(rows[0].opening_clp), totals, await sessionMovements(client, [id]));
+    await client.query(`UPDATE public.pdh_cash_sessions SET closed_at = now(), closed_by = $2, counted_clp = $3, expected_clp = $4, totals = $5::jsonb, note = $6 WHERE id = $1`,
+      [id, name, counted, expected, JSON.stringify(totals), note]);
+    return { ok: true };
+  });
+}
+
+/** Turno abierto (con sus totales al momento) y los últimos cerrados. */
+export async function listCashSessions(limit = 60): Promise<CashSession[]> {
+  return withDatabaseTransaction("admin", async client => {
+    const { rows } = await client.query("SELECT * FROM public.pdh_cash_sessions ORDER BY closed_at IS NOT NULL, opened_at DESC LIMIT $1", [limit]);
+    const moves = await sessionMovements(client, rows.map(row => String(row.id)));
+    const sessions: CashSession[] = [];
+    for (const row of rows) {
+      const id = String(row.id), opening = Number(row.opening_clp), movements = moves.filter(move => move.sessionId === id);
+      const totals = row.totals ? row.totals as CashTotals : await sessionTotals(client, id, row.opened_at);
+      sessions.push({ id, number: Number(row.number), openedAt: iso(row.opened_at), openedBy: String(row.opened_by), opening, closedAt: row.closed_at ? iso(row.closed_at) : null,
+        closedBy: String(row.closed_by ?? ""), counted: row.counted_clp === null ? null : Number(row.counted_clp),
+        expected: row.expected_clp === null ? expectedCash(opening, totals, movements) : Number(row.expected_clp), totals, note: String(row.note), movements });
+    }
+    return sessions;
+  });
+}

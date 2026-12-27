@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import {
-  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, reportPaymentMethods, searchPosCatalog,
+  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, salePaymentLabel, searchPosCatalog,
   type PosCatalogItem, type PosPaymentMethod, type PosSale, type PosSaleResult,
 } from "@/lib/pos";
 
@@ -35,6 +35,8 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [payment, setPayment] = useState<PosPaymentMethod | null>(null);
+  // Pago dividido: null = un solo medio.
+  const [split, setSplit] = useState<{ payment: PosPaymentMethod | null; amount: string } | null>(null);
   const [receipt, setReceipt] = useState("");
   const [discount, setDiscount] = useState("");
   const [note, setNote] = useState("");
@@ -62,7 +64,10 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const missingPrice = lines.some(line => (line.type === "free" || line.price === null) && !/^\d{1,8}$/.test(line.manualPrice));
   const blocked = !lines.length || missingPrice || codes.length > 0;
   const held = lines.filter(line => line.type !== "free" && line.reserved > 0 && !!short?.includes(line.name)) as Extract<CartLine, { reserved: number }>[];
-  const change = payment === "efectivo" && Number(cash) > 0 ? Number(cash) - total : null;
+  const splitAmount = Number(split?.amount || "0");
+  const splitReady = !split || (!!split.payment && split.payment !== payment && splitAmount > 0 && splitAmount < total);
+  const cashDue = payment === "efectivo" ? total - (split ? splitAmount : 0) : split?.payment === "efectivo" ? splitAmount : 0;
+  const change = cashDue > 0 && Number(cash) > 0 ? Number(cash) - cashDue : null;
 
   // La caja queda abierta todo el día: al volver a ella se actualizan precios y stock.
   useEffect(() => {
@@ -112,12 +117,12 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   }
 
   function clear() {
-    setCart([]); setReceipt(""); setDiscount(""); setNote(""); setCash(""); setShort(null); setPayment(null); setCodes([]);
+    setCart([]); setReceipt(""); setDiscount(""); setNote(""); setCash(""); setShort(null); setPayment(null); setSplit(null); setCodes([]);
     search.current?.focus();
   }
 
   function charge(allowShort = false) {
-    if (blocked || pending || !payment) return;
+    if (blocked || pending || !payment || !splitReady) return;
     const id = requestId ?? crypto.randomUUID();
     setRequestId(id); setMessage(null); setShort(null);
     startTransition(async () => {
@@ -127,7 +132,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           lines: lines.map(line => line.type === "free"
             ? { type: "free", name: line.name, quantity: line.quantity, unitPrice: Number(line.manualPrice) }
             : { type: line.type, id: line.id, quantity: line.quantity, ...(line.price === null ? { unitPrice: Number(line.manualPrice) } : {}) }),
-          payment, receipt, discount: discountValue, note, allowShort, requestId: id, total,
+          payment, ...(split?.payment ? { split: { payment: split.payment, amount: splitAmount } } : {}), receipt, discount: discountValue, note, allowShort, requestId: id, total,
         });
       } catch {
         result = { ok: false, error: "Se cortó la conexión. La venta sigue aquí: aprieta Cobrar otra vez, no se registrará dos veces." };
@@ -272,7 +277,18 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
               </label>))}
           </div>
         </fieldset>
-        {payment === "efectivo" && <label className="flex items-center justify-between gap-3 text-sm">Paga con
+        {payment && total > 1 && (split ? <div className="grid gap-2 rounded-lg border border-border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Segundo medio de pago" value={split.payment ?? ""} onChange={e => setSplit({ ...split, payment: (e.target.value || null) as PosPaymentMethod | null })} className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-2">
+              <option value="">¿Con qué más paga?</option>
+              {(Object.keys(posPaymentMethods) as PosPaymentMethod[]).filter(method => method !== payment).map(method => <option key={method} value={method}>{posPaymentMethods[method]}</option>)}
+            </select>
+            <input inputMode="numeric" aria-label="Monto con el segundo medio" value={split.amount} placeholder="$" onChange={e => setSplit({ ...split, amount: e.target.value.replace(/\D/g, "").slice(0, 8) })} className="h-10 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" />
+          </div>
+          <div className="flex items-center justify-between gap-3"><span>{posPaymentMethods[payment]}: <b className="tabular-nums">{clp(Math.max(0, total - splitAmount))}</b></span>
+            <button type="button" onClick={() => setSplit(null)} className="font-semibold text-muted-foreground hover:text-foreground">Quitar</button></div>
+        </div> : <button type="button" onClick={() => setSplit({ payment: null, amount: "" })} className="justify-self-start text-sm font-semibold text-link hover:underline">Pagar con dos medios</button>)}
+        {(payment === "efectivo" || split?.payment === "efectivo") && <label className="flex items-center justify-between gap-3 text-sm">Efectivo recibido
           <span className="flex items-center gap-3">
             <input inputMode="numeric" value={cash} placeholder="$" onChange={e => setCash(e.target.value.replace(/\D/g, "").slice(0, 8))} className="h-9 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" />
             {change !== null && <b className={`tabular-nums ${change < 0 ? "text-destructive" : ""}`}>{change < 0 ? `Faltan ${clp(-change)}` : `Vuelto ${clp(change)}`}</b>}
@@ -295,10 +311,10 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           </div>
         </div>}
 
-        {!short && <button id="pos-charge" type="button" disabled={blocked || !payment || pending} onClick={() => charge(false)}
+        {!short && <button id="pos-charge" type="button" disabled={blocked || !payment || !splitReady || pending} onClick={() => charge(false)}
           className="pdh-button-primary h-14 text-lg disabled:opacity-50">
           {pending ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : null}
-          {pending ? "Registrando…" : codes.length ? "Falta resolver un código nuevo" : missingPrice ? "Falta escribir un precio" : lines.length && !payment ? "Elige cómo paga" : `Cobrar ${clp(total)}`}
+          {pending ? "Registrando…" : codes.length ? "Falta resolver un código nuevo" : missingPrice ? "Falta escribir un precio" : lines.length && !payment ? "Elige cómo paga" : !splitReady ? "Completa el pago dividido" : `Cobrar ${clp(total)}`}
         </button>}
       </section>
     </div>
@@ -316,7 +332,7 @@ function TodaySales({ title, sales, voidAction, onChanged }: { title: string; sa
       <ul className="mt-3 grid gap-2">
         {sales.length ? sales.map(sale => <li key={sale.id} className={`rounded-lg border border-border p-3 text-sm ${sale.status === "voided" ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <span className="min-w-0"><b>N° {sale.number}</b> · {hour(sale.created_at)} · {reportPaymentMethods[sale.payment_method]}{sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}</span>
+            <span className="min-w-0"><b>N° {sale.number}</b> · {hour(sale.created_at)} · {salePaymentLabel(sale)}{sale.receipt_number ? ` · Boleta ${sale.receipt_number}` : ""}{sale.seller_name ? ` · ${sale.seller_name}` : ""}</span>
             <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>
           </div>
           <p className="mt-1 text-muted-foreground">{sale.items.map(item => `${item.quantity}× ${item.name}`).join(" · ")}</p>

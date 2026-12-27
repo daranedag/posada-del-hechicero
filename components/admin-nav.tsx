@@ -4,7 +4,7 @@ import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, BarChart3, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, PackagePlus, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy, UserRound } from "lucide-react";
+import { ArrowUpRight, BarChart3, Boxes, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, PackagePlus, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy, UserRound, Wallet } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 import { BrandMark } from "@/components/brand-mark";
@@ -14,12 +14,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 const groups = [
   { label: "Ventas", links: [
     { label: "Caja", href: "/admin/caja", exact: true, icon: ScanBarcode },
+    { label: "Cierres de caja", href: "/admin/caja/cierres", icon: Wallet },
     { label: "Reporte de ventas", href: "/admin/caja/ventas", icon: BarChart3 },
-    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
+    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound, Wallet },
     { label: "Pedidos online", href: "/admin/pedidos", icon: ShoppingCart },
     { label: "Consultas", href: "/admin/consultas", icon: Inbox },
   ] },
   { label: "Inventario", links: [
+    { label: "Stock", href: "/admin/stock", icon: Boxes },
     { label: "Llegadas y conteo", href: "/admin/entradas", icon: PackagePlus },
     { label: "Catálogos y singles", href: adminCatalogPath, match: [adminCatalogPath, "/admin/singles"], icon: Layers },
   ] },

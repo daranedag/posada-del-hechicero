@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
+import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
+import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
 import { createPosSale, PosError } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
 import { publicCacheTags } from "@/lib/data/public-cache";
@@ -21,7 +23,7 @@ export async function sellAction(input: unknown): Promise<PosSaleResult> {
   if (!parsed.success) return { ok: false, error: "Revisa la venta: hay datos inválidos." };
   if (parsed.data.discount > 0) return { ok: false, error: "Solo un administrador puede hacer descuentos." };
   try {
-    const sale = await createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name });
+    const sale = await createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name, requireCash: true });
     revalidatePath("/caja");
     revalidatePath("/admin/caja");
     revalidatePath("/admin/caja/ventas");
@@ -40,6 +42,31 @@ export async function lookupBarcodeAction(barcode: string): Promise<BarcodeRefer
   if (!await getPosUser()) return null;
   const code = typeof barcode === "string" ? normalizeBarcode(barcode) : "";
   return barcodePattern.test(code) ? lookupBarcodeReference(code) : null;
+}
+
+async function cash(work: (name: string) => Promise<CashResult>): Promise<CashResult> {
+  const user = await getPosUser();
+  if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
+  try {
+    const result = await work(user.name);
+    for (const path of ["/caja", "/admin/caja", "/admin/caja/cierres"]) revalidatePath(path);
+    return result;
+  } catch { return { ok: false, error: "No se pudo guardar. Inténtalo nuevamente." }; }
+}
+const invalidCash: CashResult = { ok: false, error: "Revisa los datos." };
+
+export async function sellerOpenCashAction(input: unknown): Promise<CashResult> {
+  const parsed = openCashSchema.safeParse(input);
+  return cash(async name => parsed.success ? openCash(parsed.data.opening, name) : invalidCash);
+}
+export async function sellerCashMovementAction(input: unknown): Promise<CashResult> {
+  const parsed = cashMovementSchema.safeParse(input);
+  return cash(async name => parsed.success ? addCashMovement(parsed.data, name) : invalidCash);
+}
+/** Cierre a ciegas: el vendedor informa lo que contó y nunca recibe cuánto debía haber. */
+export async function sellerCloseCashAction(input: unknown): Promise<CashResult> {
+  const parsed = closeCashSchema.safeParse(input);
+  return cash(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalidCash);
 }
 
 export interface PosAccessState { error?: string }

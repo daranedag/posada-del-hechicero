@@ -35,22 +35,28 @@ export async function listPosCatalog(): Promise<PosCatalogItem[]> {
   }));
 }
 
-export async function createPosSale(input: PosSaleInput, user: { id: string | null; sellerId?: string; name: string }) {
+export async function createPosSale(input: PosSaleInput, user: { id: string | null; sellerId?: string; name: string; requireCash?: boolean }) {
   if (input.lines.length > posMaxLines) throw new PosError("La venta tiene demasiadas líneas.");
   const items = input.lines.map(line => line.type === "free"
     ? { type: "free", name: line.name, quantity: line.quantity, unit_price_clp: line.unitPrice }
     : { type: line.type, id: line.id, quantity: line.quantity, ...(line.unitPrice !== undefined ? { unit_price_clp: line.unitPrice } : {}) });
+  const { split } = input;
+  if (split && (split.payment === input.payment || split.amount >= input.total)) throw new PosError("Revisa el pago dividido: usa dos medios distintos y un monto menor al total.");
+  const payments = split ? [{ method: input.payment, amount: input.total - split.amount }, { method: split.payment, amount: split.amount }] : null;
   try {
     const sale = await withDatabaseTransaction("admin", async client => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestId]);
       const { rows: previous } = await client.query("SELECT id, number, total_clp FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
       if (previous[0]) return { ...previous[0], short: [] } as { id: string; number: number; total_clp: number; short: string[] };
+      const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
+      if (user.requireCash && !sessions[0]) throw new PosError("La caja está cerrada. Recarga la página para abrirla.");
       const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
         "SELECT public.pdh_pos_create_sale($1::jsonb, $2, $3, $4, $5, $6, $7, $8) AS sale",
         [JSON.stringify(items), input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
       // Lanzar aquí deshace la venta: nunca se registra un monto distinto del que se cobró.
       if (Number(rows[0].sale.total_clp) !== input.total) throw new PosError("Un precio cambió mientras armabas la venta. Ya está actualizado: revisa el total y cobra de nuevo.");
-      await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3 WHERE id = $1", [rows[0].sale.id, user.sellerId ?? null, input.requestId]);
+      await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3, cash_session_id = $4, payments = $5::jsonb WHERE id = $1",
+        [rows[0].sale.id, user.sellerId ?? null, input.requestId, sessions[0]?.id ?? null, payments ? JSON.stringify(payments) : null]);
       return rows[0].sale;
     });
     return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [] };
@@ -95,7 +101,7 @@ export async function assignBarcode(productId: string, barcode: string) {
   return { name: String(rows[0].name), previous: rows[0].previous ? String(rows[0].previous) : null };
 }
 
-const saleColumns = `id, number, created_at, seller_name, items, subtotal_clp, discount_clp, total_clp, payment_method,
+const saleColumns = `id, number, created_at, seller_name, items, subtotal_clp, discount_clp, total_clp, payment_method, payments,
   receipt_number, note, status, voided_at, void_reason`;
 const toSale = (row: Record<string, unknown>) => ({
   ...row, channel: "tienda", number: Number(row.number), subtotal_clp: Number(row.subtotal_clp), discount_clp: Number(row.discount_clp),
@@ -121,7 +127,7 @@ async function listStoreSales(filter: PosFilter) {
   const { rows } = await queryDatabase("admin", `
     SELECT ${saleColumns} FROM public.pdh_pos_sales
     WHERE ${inRange("created_at")}
-      AND ($5 = '' OR payment_method = $5)
+      AND ($5 = '' OR payment_method = $5 OR payments @> jsonb_build_array(jsonb_build_object('method', $5::text)))
       AND ($6 = '' OR seller_name = $6)
       AND ($7 = '' OR receipt_number = $7 OR EXISTS (
         SELECT 1 FROM jsonb_array_elements(items) i WHERE i->>'name' ILIKE '%' || $9 || '%'))
