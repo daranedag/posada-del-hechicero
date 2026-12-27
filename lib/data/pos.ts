@@ -1,4 +1,6 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { posMaxLines, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
@@ -40,10 +42,15 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
     : { type: line.type, id: line.id, quantity: line.quantity, ...(line.unitPrice !== undefined ? { unit_price_clp: line.unitPrice } : {}) });
   try {
     const sale = await withDatabaseTransaction("admin", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestId]);
+      const { rows: previous } = await client.query("SELECT id, number, total_clp FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
+      if (previous[0]) return { ...previous[0], short: [] } as { id: string; number: number; total_clp: number; short: string[] };
       const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
         "SELECT public.pdh_pos_create_sale($1::jsonb, $2, $3, $4, $5, $6, $7, $8) AS sale",
         [JSON.stringify(items), input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
-      if (user.sellerId) await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2 WHERE id = $1", [rows[0].sale.id, user.sellerId]);
+      // Lanzar aquí deshace la venta: nunca se registra un monto distinto del que se cobró.
+      if (Number(rows[0].sale.total_clp) !== input.total) throw new PosError("Un precio cambió mientras armabas la venta. Ya está actualizado: revisa el total y cobra de nuevo.");
+      await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3 WHERE id = $1", [rows[0].sale.id, user.sellerId ?? null, input.requestId]);
       return rows[0].sale;
     });
     return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [] };
@@ -68,6 +75,14 @@ export async function voidPosSale(id: string, userId: string, reason: string) {
     if (errorParts(error).message === "PDH_POS_NOT_FOUND") throw new PosError("No encontramos esa venta.");
     throw error;
   }
+}
+
+/** Producto mínimo creado al escanear: se puede vender y contar, y queda oculto en la web hasta completarlo con foto. */
+export async function createDraftProduct(input: { name: string; price: number; barcode: string; catalog: ProductCatalogKey }): Promise<PosCatalogItem> {
+  const { category, gameSystem, item } = productCatalogs[input.catalog];
+  const { rows } = await queryDatabase("admin", `INSERT INTO public.pdh_products (slug, category, game_system, name, description, price_clp, availability, status, barcode)
+    VALUES ($1, $2, $3, $4, $4, $5, 'disponible', 'draft', $6) RETURNING id`, [`${item}-${randomUUID()}`, category, gameSystem, input.name, input.price, input.barcode]);
+  return { type: "product", id: String(rows[0].id), name: input.name, detail: productCatalogs[input.catalog].title, barcode: input.barcode, price: input.price, stock: null, reserved: 0, published: false };
 }
 
 /** Asigna un código de barras a un producto. Devuelve el nombre del producto que ya lo tenía, si había uno. */

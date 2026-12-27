@@ -9,7 +9,7 @@ const xml = (value: string) => {
 };
 const cellText = (root: Element) => elements(root, "t").map(item => item.textContent ?? "").join("");
 
-export async function readCatalogSpreadsheet(file: File): Promise<string[][]> {
+export async function readCatalogSpreadsheet(file: File, maxRows = MAX_IMPORT_ROWS): Promise<string[][]> {
   if (!file.size || file.size > 2 * 1024 * 1024) throw new Error("Elige un archivo de hasta 2 MB.");
   if (/\.csv$/i.test(file.name)) {
     const bytes = await file.arrayBuffer();
@@ -51,7 +51,7 @@ export async function readCatalogSpreadsheet(file: File): Promise<string[][]> {
     }
     if (!values.length) continue;
     const number = Number(row.getAttribute("r")) || rows.length + 1;
-    if (number > MAX_IMPORT_ROWS + 1) throw new Error(`El archivo admite hasta ${MAX_IMPORT_ROWS} productos, desde la primera fila de encabezados.`);
+    if (number > maxRows + 1) throw new Error(`El archivo admite hasta ${maxRows} productos, desde la primera fila de encabezados.`);
     while (rows.length < number - 1) rows.push([]);
     rows.push(values);
   }

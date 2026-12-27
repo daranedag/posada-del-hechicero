@@ -51,7 +51,7 @@ test("resumen: anuladas no suman, serie por día y productos agrupados", () => {
 });
 
 test("esquema de venta y CSV", () => {
-  assert.equal(posSaleSchema.safeParse({ lines: [], payment: "efectivo", receipt: "", discount: 0, note: "", allowShort: false }).success, false);
-  assert.equal(posSaleSchema.safeParse({ lines: [{ type: "free", name: "Bebida", quantity: 1, unitPrice: 1200 }], payment: "efectivo", receipt: "", discount: 0, note: "", allowShort: false }).success, true);
+  assert.equal(posSaleSchema.safeParse({ lines: [], payment: "efectivo", receipt: "", discount: 0, note: "", allowShort: false, requestId: crypto.randomUUID(), total: 1200 }).success, false);
+  assert.equal(posSaleSchema.safeParse({ lines: [{ type: "free", name: "Bebida", quantity: 1, unitPrice: 1200 }], payment: "efectivo", receipt: "", discount: 0, note: "", allowShort: false, requestId: crypto.randomUUID(), total: 1200 }).success, true);
   assert.equal(toCsv([["=HYPERLINK(1)", "a;b"]]), "\uFEFF'=HYPERLINK(1);\"a;b\"");
 });

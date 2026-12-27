@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
 import { adminCatalogProducts, getAdminBoardGame } from "@/lib/data/board-games";
 import { adminDb } from "@/lib/db/admin";
+import { queryDatabase } from "@/lib/db/server";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
@@ -120,6 +121,8 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     .select("id").maybeSingle();
   if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
+  // Un producto creado con el lector nace oculto: se publica al completarlo aquí con su foto.
+  if (id && cover) await queryDatabase("admin", "UPDATE public.pdh_products SET status = 'published' WHERE id = $1 AND status = 'draft'", [id]);
 
   invalidatePublicProducts();
   revalidatePath(adminCatalogPath);

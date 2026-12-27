@@ -9,9 +9,11 @@ import { createPosSale, PosError } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { lockMinutes, normalizeDeviceCode, pinPattern, sessionHours } from "@/lib/pos-access";
-import { posSaleSchema, type PosSaleResult } from "@/lib/pos";
+import type { BarcodeReference } from "@/lib/barcode-reference";
+import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
+import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } from "@/lib/pos";
 
-/** Única acción con datos que tiene un vendedor: registrar una venta, sin descuentos. */
+/** Un vendedor solo registra ventas, sin descuentos. */
 export async function sellAction(input: unknown): Promise<PosSaleResult> {
   const user = await getPosUser();
   if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
@@ -29,8 +31,15 @@ export async function sellAction(input: unknown): Promise<PosSaleResult> {
   } catch (error) {
     if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
     console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
-    return { ok: false, error: "No se pudo confirmar la venta. Revisa en «Ventas de hoy» si quedó registrada antes de repetirla." };
+    return { ok: false, error: "No se pudo confirmar la venta. Aprieta Cobrar otra vez: no se registrará dos veces." };
   }
+}
+
+/** Nombre y precio de un código en la lista del sistema anterior. */
+export async function lookupBarcodeAction(barcode: string): Promise<BarcodeReference | null> {
+  if (!await getPosUser()) return null;
+  const code = typeof barcode === "string" ? normalizeBarcode(barcode) : "";
+  return barcodePattern.test(code) ? lookupBarcodeReference(code) : null;
 }
 
 export interface PosAccessState { error?: string }

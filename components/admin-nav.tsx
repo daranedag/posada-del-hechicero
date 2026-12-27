@@ -15,11 +15,12 @@ const groups = [
   { label: "Ventas", links: [
     { label: "Caja", href: "/admin/caja", exact: true, icon: ScanBarcode },
     { label: "Reporte de ventas", href: "/admin/caja/ventas", icon: BarChart3 },
+    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
     { label: "Pedidos online", href: "/admin/pedidos", icon: ShoppingCart },
     { label: "Consultas", href: "/admin/consultas", icon: Inbox },
   ] },
   { label: "Inventario", links: [
-    { label: "Entrada de mercadería", href: "/admin/entradas", icon: PackagePlus },
+    { label: "Llegadas y conteo", href: "/admin/entradas", icon: PackagePlus },
     { label: "Catálogos y singles", href: adminCatalogPath, match: [adminCatalogPath, "/admin/singles"], icon: Layers },
   ] },
   { label: "Juego organizado", links: [
@@ -29,7 +30,6 @@ const groups = [
   ] },
   { label: "Sitio y configuración", links: [
     { label: "Contenido y apariencia", href: "/admin/sitio", icon: Globe2 },
-    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
     { label: "Integraciones", href: "/admin/integraciones", icon: Plug },
   ] },
 ];

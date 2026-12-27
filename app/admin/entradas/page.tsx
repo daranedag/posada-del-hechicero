@@ -1,29 +1,32 @@
 import { ChevronDown } from "lucide-react";
-import { assignBarcodeAction } from "@/app/admin/caja/actions";
+import { assignBarcodeAction, lookupBarcodeAction } from "@/app/admin/caja/actions";
+import { BarcodeReferenceImport } from "@/components/barcode-reference-import";
 import { StockEntryForm } from "@/components/stock-entry-form";
 import { requireAdmin } from "@/lib/auth/admin";
+import { countBarcodeReference } from "@/lib/data/barcode-reference";
 import { listPosCatalog } from "@/lib/data/pos";
 import { listStockEntries } from "@/lib/data/stock-entries";
 import { formatChileDate } from "@/lib/dates";
 import type { PosCatalogItem } from "@/lib/pos";
 import { stockEntryKinds, type StockEntry } from "@/lib/stock-entries";
-import { saveStockEntryAction } from "./actions";
+import { createProductAction, saveReferenceAction, saveStockEntryAction } from "./actions";
 
-export const metadata = { title: "Entrada de mercadería", robots: { index: false } };
+export const metadata = { title: "Llegadas y conteo", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function StockEntriesPage() {
   await requireAdmin();
-  let catalog: PosCatalogItem[] = [], entries: StockEntry[] = [], failed = false;
-  try { [catalog, entries] = await Promise.all([listPosCatalog(), listStockEntries()]); } catch { failed = true; }
+  let catalog: PosCatalogItem[] = [], entries: StockEntry[] = [], failed = false, references = 0;
+  try { [catalog, entries, references] = await Promise.all([listPosCatalog(), listStockEntries(), countBarcodeReference()]); } catch { failed = true; }
   return (
     <div className="grid gap-6 p-4 sm:p-8">
       <header>
-        <h1 className="text-4xl">Entrada de mercadería</h1>
+        <h1 className="text-4xl">Llegadas y conteo</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Escanea lo que llega o cuenta lo que tienes. El stock se actualiza en la caja y en la web al guardar.</p>
       </header>
       {failed ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">No se pudo cargar esta página. Puede faltar aplicar la migración de entradas.</p> : <>
-        <StockEntryForm catalog={catalog} save={saveStockEntryAction} assign={assignBarcodeAction} />
+        <StockEntryForm catalog={catalog} save={saveStockEntryAction} assign={assignBarcodeAction} lookup={lookupBarcodeAction} create={createProductAction} />
+        <BarcodeReferenceImport total={references} save={saveReferenceAction} />
         <section className="pdh-panel p-4 sm:p-5">
           <h2 className="text-xl">Últimos movimientos</h2>
           <ul className="mt-3 grid gap-2">

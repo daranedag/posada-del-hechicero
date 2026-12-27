@@ -5,6 +5,8 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { assignBarcode, createPosSale, PosError, voidPosSale } from "@/lib/data/pos";
+import type { BarcodeReference } from "@/lib/barcode-reference";
+import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
 import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } from "@/lib/pos";
 
 function refreshStock() {
@@ -29,7 +31,7 @@ export async function createSaleAction(input: unknown): Promise<PosSaleResult> {
   } catch (error) {
     if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
     console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
-    return { ok: false, error: "No se pudo confirmar la venta. Revisa en «Ventas de hoy» si quedó registrada antes de repetirla." };
+    return { ok: false, error: "No se pudo confirmar la venta. Aprieta Cobrar otra vez: no se registrará dos veces." };
   }
 }
 
@@ -61,4 +63,10 @@ export async function assignBarcodeAction(productId: unknown, barcode: unknown):
   } catch (error) {
     return { ok: false, message: error instanceof PosError ? error.message : "No se pudo guardar el código." };
   }
+}
+
+export async function lookupBarcodeAction(barcode: string): Promise<BarcodeReference | null> {
+  await requireAdmin();
+  const code = typeof barcode === "string" ? normalizeBarcode(barcode) : "";
+  return barcodePattern.test(code) ? lookupBarcodeReference(code) : null;
 }

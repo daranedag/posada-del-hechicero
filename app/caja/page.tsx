@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { requirePosUser } from "@/lib/auth/pos";
 import { listPosCatalog, listTodaySales } from "@/lib/data/pos";
 import type { PosCatalogItem, PosSale } from "@/lib/pos";
-import { posLogoutAction, sellAction } from "./actions";
+import { lookupBarcodeAction, posLogoutAction, sellAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export default async function PosApp() {
       <main id="contenido-principal" tabIndex={-1} className="p-4 sm:p-6">
         <h1 className="sr-only">Caja</h1>
         {failed ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950">No se pudo cargar la caja. Revisa la conexión y recarga la página.</p>
-          : <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: sellAction }} />}
+          : <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: sellAction, lookup: lookupBarcodeAction }} />}
       </main>
     </div>
   );

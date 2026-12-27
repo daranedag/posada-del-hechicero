@@ -72,6 +72,10 @@ export const posSaleSchema = z.object({
   discount: price,
   note: z.string().trim().max(300),
   allowShort: z.boolean(),
+  /** Identifica el intento de cobro: repetirlo tras un corte no registra otra venta. */
+  requestId: uuid,
+  /** Total que vio quien cobra. Si la web tiene otro precio, la venta no se registra. */
+  total: price,
 });
 export type PosSaleInput = z.infer<typeof posSaleSchema>;
 

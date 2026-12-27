@@ -1,10 +1,11 @@
 "use client";
 
-import { Barcode, Check, LoaderCircle, Minus, Plus, Trash2, TriangleAlert, X } from "lucide-react";
-import Link from "next/link";
+import { Barcode, Check, LoaderCircle, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { adminCatalogPath } from "@/lib/board-games";
+import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
+import type { LookupBarcode } from "@/lib/barcode-reference";
+import { productCatalogKeys, productCatalogs } from "@/lib/board-games";
 import { barcodePattern, normalizeBarcode, searchPosCatalog, type PosCatalogItem } from "@/lib/pos";
 import { stockEntryMaxLines, type StockEntryKind, type StockEntryResult } from "@/lib/stock-entries";
 
@@ -15,10 +16,12 @@ const physical = (item: PosCatalogItem) => item.stock === null ? null : item.sto
 const keyOf = (item: PosCatalogItem) => `${item.type}:${item.id}`;
 const input = "h-11 w-full rounded-lg border border-input bg-background px-3 text-base";
 
-export function StockEntryForm({ catalog, save, assign }: {
+export function StockEntryForm({ catalog, save, assign, lookup, create }: {
   catalog: PosCatalogItem[];
   save: (input: unknown) => Promise<StockEntryResult>;
   assign: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
+  lookup: LookupBarcode;
+  create: (input: unknown) => Promise<{ ok: true; item: PosCatalogItem } | { ok: false; message: string }>;
 }) {
   const router = useRouter();
   const [kind, setKind] = useState<StockEntryKind>("entrada");
@@ -28,13 +31,13 @@ export function StockEntryForm({ catalog, save, assign }: {
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<Message | null>(null);
-  const [unknownCode, setUnknownCode] = useState<string | null>(null);
-  const [assignQuery, setAssignQuery] = useState("");
+  // Se puede seguir escaneando: los códigos nuevos esperan en fila.
+  const [codes, setCodes] = useState<string[]>([]);
+  const unknownCode = codes[0];
   const [pending, startTransition] = useTransition();
   const search = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => searchPosCatalog(catalog, query), [catalog, query]);
-  const assignResults = useMemo(() => searchPosCatalog(catalog.filter(item => item.type === "product"), assignQuery, 8), [catalog, assignQuery]);
   const units = lines.reduce((sum, line) => sum + line.quantity, 0);
 
   useEffect(() => {
@@ -49,9 +52,11 @@ export function StockEntryForm({ catalog, save, assign }: {
     setLines(update); setEntryId(null);
   }
 
+  function resolveCode() { setCodes(current => current.slice(1)); search.current?.focus(); }
+
   function add(item: PosCatalogItem) {
     const key = keyOf(item);
-    setQuery(""); setUnknownCode(null);
+    setQuery("");
     search.current?.focus();
     if (!lines.some(line => line.key === key) && lines.length >= stockEntryMaxLines) {
       setMessage({ tone: "error", text: `La lista llegó a ${stockEntryMaxLines} productos. Guárdala y sigue con otra.` });
@@ -71,7 +76,7 @@ export function StockEntryForm({ catalog, save, assign }: {
     if (exact.length === 1) return add(exact[0]);
     if (exact.length > 1) return;
     if (results.length === 1) return add(results[0]);
-    if (!results.length && barcodePattern.test(code) && /\d{6,}/.test(code)) { setUnknownCode(code); setAssignQuery(""); setQuery(""); setMessage(null); }
+    if (!results.length && barcodePattern.test(code) && /\d{6,}/.test(code)) { setCodes(current => current.includes(code) ? current : [...current, code]); setQuery(""); setMessage(null); }
   }
 
   function setQuantity(key: string, quantity: number) {
@@ -83,8 +88,17 @@ export function StockEntryForm({ catalog, save, assign }: {
     const code = unknownCode;
     startTransition(async () => {
       const result = await assign(item.id, code);
-      if (result.ok) { add({ ...item, barcode: code }); router.refresh(); }
+      if (result.ok) { add({ ...item, barcode: code }); resolveCode(); router.refresh(); }
       setMessage({ tone: result.ok ? "ok" : "error", text: result.message });
+    });
+  }
+
+  function createNew(name: string, price: number, form: FormData) {
+    if (!unknownCode) return;
+    startTransition(async () => {
+      const result = await create({ name, price, barcode: unknownCode, catalog: form.get("catalog") });
+      if (result.ok) { add(result.item); resolveCode(); router.refresh(); }
+      setMessage(result.ok ? { tone: "ok", text: `«${name}» creado. Ya se puede vender en la caja; aparecerá en la web cuando le agregues una foto en Catálogos.` } : { tone: "error", text: result.message });
     });
   }
 
@@ -131,7 +145,7 @@ export function StockEntryForm({ catalog, save, assign }: {
 
       <div className="relative">
         <Barcode aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-link" />
-        <input ref={search} autoFocus value={query} onChange={event => { setQuery(event.target.value); setUnknownCode(null); }}
+        <input ref={search} autoFocus value={query} onChange={event => { setQuery(event.target.value); }}
           onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); onEnter(); } }}
           aria-label="Escanea un código de barras o busca por nombre" placeholder="Escanea o escribe el nombre…"
           className="h-16 w-full rounded-xl border-2 border-primary bg-card pl-14 pr-4 text-xl" />
@@ -140,18 +154,12 @@ export function StockEntryForm({ catalog, save, assign }: {
       {message && <p role={message.tone === "ok" ? "status" : "alert"} className={`flex items-start gap-2 rounded-lg border p-3 text-sm font-semibold ${message.tone === "ok" ? "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100" : "border-red-300 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100"}`}>
         {message.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
 
-      {unknownCode && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm"><b>El código {unknownCode} no está registrado.</b> Busca el producto para asignárselo. Si no existe en la web, <Link href={adminCatalogPath} target="_blank" className="font-semibold underline">créalo en Catálogos</Link> (se abre en otra pestaña) y después recarga esta página.</p>
-          <button type="button" aria-label="Cerrar" onClick={() => setUnknownCode(null)} className="grid size-9 shrink-0 place-items-center rounded-md"><X className="size-4" /></button>
-        </div>
-        <input value={assignQuery} onChange={event => setAssignQuery(event.target.value)} autoFocus placeholder="Nombre del producto…" aria-label="Buscar producto para asignar el código" className={`${input} mt-3 text-foreground`} />
-        <ul className="mt-2 grid gap-1">
-          {assignResults.map(item => <li key={item.id}><button type="button" disabled={pending} onClick={() => assignTo(item)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm text-foreground hover:border-primary">
-            <span className="min-w-0"><b className="block truncate">{item.name}</b><span className="text-xs text-muted-foreground">{item.barcode ? `Código actual: ${item.barcode} (se reemplaza)` : "Sin código"}</span></span>
-            <span className="shrink-0 font-semibold">Asignar</span></button></li>)}
-        </ul>
-      </div>}
+      {unknownCode && <UnknownCode key={unknownCode} code={unknownCode} catalog={catalog} lookup={lookup} busy={pending} onPick={assignTo} onDismiss={resolveCode}>
+        {(reference, primary) => <NamePriceForm primary={primary} reference={reference} title="¿No está en la web? Créalo aquí" button="Crear y agregar" busy={pending} onSubmit={createNew}
+          extra={<select name="catalog" aria-label="Catálogo" className="h-11 rounded-lg border border-input bg-background px-3 text-foreground">
+            {productCatalogKeys.map(key => <option key={key} value={key}>{productCatalogs[key].title}</option>)}</select>} />}
+      </UnknownCode>}
+      {codes.length > 1 && <p className="text-sm text-muted-foreground">Hay {codes.length - 1} {codes.length === 2 ? "código nuevo más" : "códigos nuevos más"} después de este.</p>}
 
       {query.trim() && <ul className="grid gap-2" aria-label="Resultados">
         {results.map(item => <li key={keyOf(item)}><button type="button" onClick={() => add(item)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary">
