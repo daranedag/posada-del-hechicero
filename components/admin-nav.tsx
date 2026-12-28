@@ -16,7 +16,7 @@ const groups = [
     { label: "Caja", href: "/admin/caja", exact: true, icon: ScanBarcode },
     { label: "Cierres de caja", href: "/admin/caja/cierres", icon: Wallet },
     { label: "Reporte de ventas", href: "/admin/caja/ventas", icon: BarChart3 },
-    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound },
+    { label: "Vendedores", href: "/admin/vendedores", icon: UserRound, Wallet },
     { label: "Pedidos online", href: "/admin/pedidos", icon: ShoppingCart },
     { label: "Consultas", href: "/admin/consultas", icon: Inbox },
   ] },

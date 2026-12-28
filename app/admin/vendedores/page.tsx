@@ -1,5 +1,4 @@
-import { Clock, UserPlus } from "lucide-react";
-import Link from "next/link";
+import { UserPlus } from "lucide-react";
 import { AdminActionForm } from "@/components/admin-action-form";
 import { DeviceCodeForm } from "@/components/pos-access-forms";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -36,15 +35,14 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
       <header>
         <h1 className="text-4xl">Vendedores</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede marcar su llegada y salida, vender, abrir y cerrar la caja, deshacer su última venta durante 5 minutos y guardar el código de un producto que no tiene. No puede entrar a este panel, cambiar stock ni precios de la web, hacer descuentos ni ver reportes.
+          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede vender, abrir y cerrar la caja, deshacer su última venta durante 5 minutos y guardar el código de un producto que no tiene. No puede entrar a este panel, cambiar stock ni precios de la web, hacer descuentos ni ver reportes.
         </p>
       </header>
       {estado && messages[estado] && <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm font-semibold">{messages[estado]}</p>}
       {failed && <p role="alert" className="text-sm text-destructive">No se pudo cargar esta página. Puede faltar aplicar la migración.</p>}
 
       <section className="grid gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl">Personal</h2>
-          <Link href="/admin/vendedores/asistencia" prefetch={false} className="pdh-button-secondary h-10 px-4"><Clock aria-hidden="true" className="size-4" /> Asistencia</Link></div>
+        <h2 className="text-2xl">Personal</h2>
         <AdminActionForm action={createSellerAction} className="pdh-panel grid gap-4 p-5 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
           <label className="grid gap-1 text-sm font-semibold">Nombre<input name="name" required minLength={2} maxLength={80} autoComplete="off" className={field} /></label>
           <label className="grid gap-1 text-sm font-semibold">PIN (4 a 6 números)<input {...pinField} className={field} /></label>
