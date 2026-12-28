@@ -168,6 +168,15 @@ test("los recién agregados encabezan el orden por defecto y las vitrinas", () =
   assert.deepEqual(shelf.map(item => [item.id, item.recent]), [["magic-y", true], ["magic-x", false]]);
 });
 
+test("los agotados quedan al final del catálogo con cualquier orden", () => {
+  const games = [game("a", { name: "Azul", stock: 0, price_clp: 1000, recent: true }), game("b", { name: "Bang!", stock: 1, price_clp: 5000 }), game("c", { name: "Catan", stock: 2, price_clp: 3000 }), game("d", { name: "Dixit", availability: "agotado", price_clp: 9000 })];
+  const names = (sort: Parameters<typeof filterBoardGames>[1]["sort"]) => filterBoardGames(games, { name: "", min: null, max: null, sort }).map(item => item.name);
+  assert.deepEqual(names("recent"), ["Bang!", "Catan", "Azul", "Dixit"]);
+  assert.deepEqual(names("name"), ["Bang!", "Catan", "Azul", "Dixit"]);
+  assert.deepEqual(names("price-asc"), ["Catan", "Bang!", "Azul", "Dixit"]);
+  assert.deepEqual(names("price-desc"), ["Bang!", "Catan", "Dixit", "Azul"]);
+});
+
 test("el catálogo y las vitrinas distinguen consulta de compra online", () => {
   const games = [game("ready", { stock: 2 }), game("unknown"), game("sold", { stock: 0 }), game("quote", { stock: 2, price_clp: null })];
   const filtered = filterBoardGames(games, { name: "", min: null, max: null, sort: "name", availability: "disponible" });

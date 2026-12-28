@@ -28,7 +28,6 @@ const navigation: readonly NavigationMenu[] = [
       {
         title: "Catálogos",
         links: [
-          { href: "/#tienda", label: "Ver toda la tienda" },
           { href: productCatalogs["juegos-de-mesa"].href, label: "Juegos de mesa" },
           { href: productCatalogs.magic.href, label: "Magic: The Gathering" },
           { href: productCatalogs.pokemon.href, label: "Pokémon TCG" },
