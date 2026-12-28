@@ -6,6 +6,8 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
 import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
+import type { AttendanceKind, AttendanceResult } from "@/lib/attendance";
+import { markAttendance } from "@/lib/data/attendance";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
 import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
@@ -92,6 +94,17 @@ export async function sellerCashMovementAction(input: unknown): Promise<CashResu
 export async function sellerCloseCashAction(input: unknown): Promise<CashResult> {
   const parsed = closeCashSchema.safeParse(input);
   return cash(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalidCash);
+}
+
+export async function markAttendanceAction(kind: AttendanceKind): Promise<AttendanceResult> {
+  const user = await getPosUser();
+  if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
+  if (kind !== "llegada" && kind !== "salida") return { ok: false, error: "Marca inválida." };
+  try {
+    const result = await markAttendance(kind, user);
+    revalidatePath("/caja"); revalidatePath("/admin/vendedores/asistencia");
+    return result;
+  } catch { return { ok: false, error: "No se pudo marcar. Inténtalo otra vez." }; }
 }
 
 export interface PosAccessState { error?: string }
