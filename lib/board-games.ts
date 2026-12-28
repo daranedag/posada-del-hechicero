@@ -81,6 +81,8 @@ function normalizeName(name: string) {
   return name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-CL");
 }
 
+const isSoldOut = (game: BoardGame) => purchaseAvailability(game.availability, game.stock, game.price_clp) === "agotado";
+
 export function filterBoardGames(games: BoardGame[], { name, min, max, sort, availability, recentOnly }: {
   name: string;
   min: number | null;
@@ -97,6 +99,9 @@ export function filterBoardGames(games: BoardGame[], { name, min, max, sort, ava
     if (min === null && max === null) return true;
     return game.price_clp !== null && (min === null || game.price_clp >= min) && (max === null || game.price_clp <= max);
   }).sort((a, b) => {
+    // Sold-out items always close the listing, whatever the chosen order.
+    const bySoldOut = Number(isSoldOut(a)) - Number(isSoldOut(b));
+    if (bySoldOut) return bySoldOut;
     const byName = nameOrder.compare(a.name, b.name);
     // The latest upload leads the default listing.
     if (sort === "recent") return Number(!!b.recent) - Number(!!a.recent) || byName;
