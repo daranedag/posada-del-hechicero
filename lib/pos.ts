@@ -31,6 +31,7 @@ export interface PosCatalogItem {
   stock: number | null;
   reserved: number;
   published: boolean;
+  image?: string | null;
 }
 
 export interface PosLine {

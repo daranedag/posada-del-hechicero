@@ -3,6 +3,7 @@
 import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ProductThumb } from "@/components/product-thumb";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import {
@@ -201,7 +202,8 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           {results.length ? results.map(item => {
             const out = item.stock !== null && item.stock <= 0;
             return <li key={`${item.type}:${item.id}`}><button type="button" onClick={() => add(item)}
-              className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+              className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+              <ProductThumb src={item.image} />
               <span className="min-w-0">
                 <b className="block break-words">{item.name}</b>
                 <span className="text-xs text-muted-foreground">{item.detail}{item.barcode ? ` · ${item.barcode}` : ""}{item.published ? "" : " · no publicado en la web"}</span>

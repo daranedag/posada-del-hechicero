@@ -20,18 +20,20 @@ export async function listPosCatalog(): Promise<PosCatalogItem[]> {
       concat_ws(' · ', CASE category WHEN 'board-game' THEN 'Juego de mesa' WHEN 'tcg' THEN 'TCG' WHEN 'accessory' THEN 'Accesorio'
         WHEN 'printer-accessory' THEN 'Pinturas e imprimantes' ELSE category END,
         CASE game_system WHEN 'magic' THEN 'Magic' WHEN 'pokemon' THEN 'Pokémon' WHEN 'mitos-y-leyendas' THEN 'Mitos y Leyendas' END) AS detail,
-      barcode, price_clp, stock, reserved_stock, status = 'published' AS published
+      barcode, price_clp, stock, reserved_stock, status = 'published' AS published,
+      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image
     FROM public.pdh_products WHERE status <> 'archived'
     UNION ALL
     SELECT 'pokemon-single', id, name, concat_ws(' · ', 'Single Pokémon', set_name, '#' || collector_number, condition, upper(language),
         NULLIF(variant, 'Normal')),
-      NULL, price_clp, stock, reserved_stock, status = 'published'
+      NULL, price_clp, stock, reserved_stock, status = 'published', NULLIF(image_url, '')
     FROM public.pdh_pokemon_singles
     ORDER BY name`);
   return rows.map(row => ({
     type: row.type === "pokemon-single" ? "pokemon-single" : "product", id: String(row.id), name: String(row.name), detail: String(row.detail ?? ""),
     barcode: row.barcode ? String(row.barcode) : null, price: row.price_clp === null ? null : Number(row.price_clp),
     stock: row.stock === null ? null : Number(row.stock), reserved: Number(row.reserved_stock ?? 0), published: !!row.published,
+    image: row.image ? String(row.image) : null,
   }));
 }
 
