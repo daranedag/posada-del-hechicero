@@ -21,19 +21,19 @@ export async function listPosCatalog(): Promise<PosCatalogItem[]> {
         WHEN 'printer-accessory' THEN 'Pinturas e imprimantes' ELSE category END,
         CASE game_system WHEN 'magic' THEN 'Magic' WHEN 'pokemon' THEN 'Pokémon' WHEN 'mitos-y-leyendas' THEN 'Mitos y Leyendas' END) AS detail,
       barcode, price_clp, stock, reserved_stock, status = 'published' AS published,
-      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image
+      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image, min_stock, quick_sale
     FROM public.pdh_products WHERE status <> 'archived'
     UNION ALL
     SELECT 'pokemon-single', id, name, concat_ws(' · ', 'Single Pokémon', set_name, '#' || collector_number, condition, upper(language),
         NULLIF(variant, 'Normal')),
-      NULL, price_clp, stock, reserved_stock, status = 'published', NULLIF(image_url, '')
+      NULL, price_clp, stock, reserved_stock, status = 'published', NULLIF(image_url, ''), NULL, false
     FROM public.pdh_pokemon_singles
     ORDER BY name`);
   return rows.map(row => ({
     type: row.type === "pokemon-single" ? "pokemon-single" : "product", id: String(row.id), name: String(row.name), detail: String(row.detail ?? ""),
     barcode: row.barcode ? String(row.barcode) : null, price: row.price_clp === null ? null : Number(row.price_clp),
     stock: row.stock === null ? null : Number(row.stock), reserved: Number(row.reserved_stock ?? 0), published: !!row.published,
-    image: row.image ? String(row.image) : null,
+    image: row.image ? String(row.image) : null, minStock: row.min_stock === null ? null : Number(row.min_stock), quick: !!row.quick_sale,
   }));
 }
 
@@ -88,6 +88,11 @@ export async function voidPosSale(id: string, user: { id: string; name: string }
     if (errorParts(error).message === "PDH_POS_NOT_FOUND") throw new PosError("No encontramos esa venta.");
     throw error;
   }
+}
+
+export async function setMinStock(id: string, value: number | null) {
+  const { rowCount } = await queryDatabase("admin", "UPDATE public.pdh_products SET min_stock = $2 WHERE id = $1 AND status <> 'archived'", [id, value]);
+  return !!rowCount;
 }
 
 /** Producto mínimo creado al escanear: se puede vender y contar, y queda oculto en la web hasta marcar «Mostrar en la web» en su ficha. */

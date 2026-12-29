@@ -9,6 +9,7 @@ import { ImageKitPicker } from "@/components/imagekit-picker";
 import { boardGameAvailabilityLabels, productCatalogs, stockAvailability, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 import type { ImageKitAsset } from "@/lib/imagekit";
 import { physicalStock } from "@/lib/inventory";
+import { maxMinStock } from "@/lib/stock-view";
 
 const fields = [
   { name: "name", label: "Nombre", maxLength: 160 },
@@ -35,6 +36,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     description: game?.description ?? "",
     price_clp: game?.price_clp?.toString() ?? "",
     stock: game ? physicalStock(game.stock, game.reserved_stock)?.toString() ?? "" : "",
+    min_stock: game?.min_stock?.toString() ?? "",
     availability: game?.availability ?? "disponible",
   });
   const saveLabel = `${game || !published ? "Guardar" : "Publicar"} ${item}`;
@@ -83,6 +85,13 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             {!published && reserved > 0 && <span className="text-sm">Los pedidos online que ya lo reservaron siguen su curso.</span>}
           </span>
         </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-input p-4">
+          <input type="checkbox" name="quick_sale" className="mt-0.5 size-5 shrink-0 accent-primary" defaultChecked={game?.quick_sale ?? false} />
+          <span className="grid gap-1">
+            <span className="font-semibold">Botón rápido en la caja</span>
+            <span className="text-sm text-muted-foreground">Se agrega a la venta con un toque, sin escanear ni buscar. Úsalo en pocos productos, los que no traen código.</span>
+          </span>
+        </label>
         <div className="grid gap-4 sm:grid-cols-2">
           {(isBoardGame ? fields : fields.slice(0, 1)).map(({ name, label, maxLength, ...props }) => (
             <label key={name} className={`grid gap-2 ${name === "name" ? "sm:col-span-2" : ""}`}>
@@ -112,6 +121,13 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             <span className="text-sm font-semibold">{reserved} reservadas · {available === null ? "Disponibilidad sin informar" : `${available} libres para venta`}</span>
             {reserved > 0 && <span className="text-xs text-muted-foreground">No vendas las unidades reservadas presencialmente. Resuelve los pedidos antes de eliminar o cambiar la identidad del producto.</span>}
             {fieldError("stock")}
+          </label>
+          <label className="grid content-start gap-2">
+            <span className="pdh-label">Stock mínimo (opcional)</span>
+            <input className="pdh-input" name="min_stock" type="number" min={0} max={maxMinStock} step={1}
+              value={values.min_stock} onChange={event => setField("min_stock", event.target.value)} placeholder="Avisar solo al agotarse" />
+            <span className="text-xs text-muted-foreground">Aparece en «Por reponer» cuando queden estas unidades o menos para vender.</span>
+            {fieldError("min_stock")}
           </label>
         </div>
         <label className="grid gap-2">

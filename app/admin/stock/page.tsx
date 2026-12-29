@@ -1,6 +1,8 @@
 import { Download, PackagePlus } from "lucide-react";
 import Link from "next/link";
+import { saveMinStockAction } from "@/app/admin/stock/actions";
 import { requireAdmin } from "@/lib/auth/admin";
+import { MinStockInput } from "@/components/min-stock-input";
 import { listPosCatalog } from "@/lib/data/pos";
 import type { PosCatalogItem } from "@/lib/pos";
 import { filterStock, parseStockView, stockViews, summarizeStock, type StockView } from "@/lib/stock-view";
@@ -37,13 +39,14 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           className={`rounded-full border px-4 py-2 text-sm font-semibold ${view === key ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-secondary"}`}>{stockViews[key]} ({summary.counts[key]})</Link>)}</nav>
         <form method="get" className="flex gap-2"><input type="hidden" name="ver" value={view} /><input type="search" name="q" defaultValue={query} maxLength={80} placeholder="Nombre o código" aria-label="Buscar" className="h-10 rounded-lg border border-input bg-background px-3 text-sm" /><button className="pdh-button-secondary h-10 px-4">Buscar</button></form>
       </div>
-      {view === "reponer" && <p className="text-sm text-muted-foreground">Productos con una unidad o menos para vender. No incluye cartas sueltas.</p>}
+      {view === "reponer" && <p className="text-sm text-muted-foreground">Productos agotados o que llegaron a su mínimo. Cambia el mínimo en la columna de la derecha; vacío avisa solo al agotarse. No incluye cartas sueltas.</p>}
       <div className="pdh-panel overflow-x-auto p-0"><table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Para vender</th><th className="p-3 text-right font-semibold">Apartado web</th><th className="p-3 text-right font-semibold">Precio</th></tr></thead>
+        <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Para vender</th><th className="p-3 text-right font-semibold">Apartado web</th><th className="p-3 text-right font-semibold">Precio</th><th className="p-3 text-right font-semibold">Mínimo</th></tr></thead>
         <tbody>{items.slice(0, shown).map(item => <tr key={`${item.type}:${item.id}`} className="border-t border-border">
           <td className="p-3"><b>{item.name}</b><span className="block text-xs text-muted-foreground">{item.detail}{item.published ? "" : " · oculto en la web"}</span></td>
-          <td className={`p-3 text-right font-semibold tabular-nums ${item.stock === 0 ? "text-destructive" : ""}`}>{item.stock ?? "Sin cargar"}</td><td className="p-3 text-right tabular-nums">{item.reserved || "—"}</td><td className="p-3 text-right tabular-nums">{item.price === null ? "Sin precio" : clp(item.price)}</td></tr>)}
-          {!items.length && <tr><td colSpan={4} className="p-3 text-muted-foreground">No hay productos aquí.</td></tr>}</tbody></table></div>
+          <td className={`p-3 text-right font-semibold tabular-nums ${item.stock === 0 ? "text-destructive" : ""}`}>{item.stock ?? "Sin cargar"}</td><td className="p-3 text-right tabular-nums">{item.reserved || "—"}</td><td className="p-3 text-right tabular-nums">{item.price === null ? "Sin precio" : clp(item.price)}</td>
+          <td className="p-3 text-right">{item.type === "product" ? <MinStockInput key={item.minStock} id={item.id} name={item.name} value={item.minStock ?? null} save={saveMinStockAction} /> : "—"}</td></tr>)}
+          {!items.length && <tr><td colSpan={5} className="p-3 text-muted-foreground">No hay productos aquí.</td></tr>}</tbody></table></div>
       {items.length > shown && <p className="text-sm text-muted-foreground">Se muestran {shown} de {items.length}. Busca por nombre o descarga el Excel para ver todos.</p>}
     </>}
   </div>;

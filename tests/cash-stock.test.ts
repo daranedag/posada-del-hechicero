@@ -22,7 +22,9 @@ test("un pago dividido se reparte por medio y el total no se duplica", () => {
 test("stock: por reponer, sin cargar y valor con lo apartado", () => {
   const item = (name: string, stock: number | null, over: Partial<PosCatalogItem> = {}): PosCatalogItem => ({ type: "product", id: name, name, detail: "", barcode: null, price: 1000, stock, reserved: 0, published: true, ...over });
   const catalog = [item("Uno", 1), item("Cero", 0, { reserved: 2 }), item("Cinco", 5), item("Nada", null), item("Carta", 0, { type: "pokemon-single" })];
-  assert.deepEqual(filterStock(catalog, "reponer", "").map(i => i.name), ["Cero", "Uno"]);
+  assert.deepEqual(filterStock(catalog, "reponer", "").map(i => i.name), ["Cero"]);
+  const withMin = [item("Justo", 3, { minStock: 3 }), item("Sobra", 4, { minStock: 3 }), item("Bajo", 1, { minStock: 3 }), item("Sin mínimo", 1), item("Agotado", 0)];
+  assert.deepEqual(filterStock(withMin, "reponer", "").map(i => i.name), ["Agotado", "Bajo", "Justo"]);
   assert.deepEqual(filterStock(catalog, "sin-cargar", "").map(i => i.name), ["Nada"]);
-  assert.deepEqual(summarizeStock(catalog), { units: 8, value: 8000, counts: { todos: 5, reponer: 2, "sin-cargar": 1 } });
+  assert.deepEqual(summarizeStock(catalog), { units: 8, value: 8000, counts: { todos: 5, reponer: 1, "sin-cargar": 1 } });
 });

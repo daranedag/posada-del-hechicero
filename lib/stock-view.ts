@@ -2,13 +2,13 @@ import { searchPosCatalog, type PosCatalogItem } from "@/lib/pos";
 
 export const stockViews = { todos: "Todos", reponer: "Por reponer", "sin-cargar": "Sin cargar" } as const;
 export type StockView = keyof typeof stockViews;
-/** Con una unidad o menos para vender se considera por reponer. */
-export const lowStock = 1;
+/** Igual que el límite de la columna min_stock. */
+export const maxMinStock = 99_999;
 
 const matches: Record<StockView, (item: PosCatalogItem) => boolean> = {
   todos: () => true,
-  // Un single suele ser pieza única: agotarse no significa que haya que reponerlo.
-  reponer: item => item.type === "product" && item.stock !== null && item.stock <= lowStock,
+  // Sin mínimo propio, solo se avisa al agotarse. Un single suele ser pieza única: agotarse no significa que haya que reponerlo.
+  reponer: item => item.type === "product" && item.stock !== null && item.stock <= (item.minStock ?? 0),
   "sin-cargar": item => item.stock === null,
 };
 

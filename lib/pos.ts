@@ -32,6 +32,10 @@ export interface PosCatalogItem {
   reserved: number;
   published: boolean;
   image?: string | null;
+  /** Avisar cuando queden estas unidades o menos; null = solo al agotarse. */
+  minStock?: number | null;
+  /** Botón directo en la caja. */
+  quick?: boolean;
 }
 
 export interface PosLine {
