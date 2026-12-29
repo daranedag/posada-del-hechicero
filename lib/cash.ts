@@ -6,6 +6,8 @@ export const openCashSchema = z.object({ opening: amount });
 export const closeCashSchema = z.object({ counted: amount, note: z.string().trim().max(300) });
 export const cashMovementSchema = z.object({ id: z.string().uuid(), kind: z.enum(["retiro", "ingreso"]), amount: amount.min(1), reason: z.string().trim().min(2).max(200) });
 export type CashMovementInput = z.infer<typeof cashMovementSchema>;
+/** Los vendedores solo pueden agregar efectivo; sacar queda para el administrador. */
+export const sellerCashMovementSchema = cashMovementSchema.extend({ kind: z.literal("ingreso") });
 export type CashResult = { ok: true } | { ok: false; error: string };
 
 /** Lo que ve cualquiera en la caja. No incluye cuánto efectivo debería haber. */

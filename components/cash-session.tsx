@@ -64,20 +64,20 @@ function CashDialog({ label, icon, title, children }: { label: string; icon: Rea
   </>;
 }
 
-function MovementForm({ move, onDone }: { move: CashActionSet["move"]; onDone: () => void }) {
+function MovementForm({ move, onDone, canWithdraw }: { move: CashActionSet["move"]; onDone: () => void; canWithdraw: boolean }) {
   const { error, setError, pending, run } = useCashForm(onDone);
   const [id] = useState(() => crypto.randomUUID());
-  const [kind, setKind] = useState<"retiro" | "ingreso">("retiro");
+  const [kind, setKind] = useState<"retiro" | "ingreso">(canWithdraw ? "retiro" : "ingreso");
   return <form className="grid gap-4" onSubmit={event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget), amount = money(form, "amount");
     if (!amount) return setError("Escribe el monto en pesos.");
     run(() => move({ id, kind, amount, reason: String(form.get("reason")) }));
   }}>
-    <fieldset className="grid grid-cols-2 gap-2"><legend className="sr-only">Tipo</legend>
+    {canWithdraw && <fieldset className="grid grid-cols-2 gap-2"><legend className="sr-only">Tipo</legend>
       {([["retiro", "Sacar"], ["ingreso", "Agregar"]] as const).map(([value, label]) => <label key={value} className={`cursor-pointer rounded-lg border px-3 py-3 text-center font-semibold ${kind === value ? "border-primary bg-primary text-primary-foreground" : "border-input"}`}>
         <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} className="sr-only" />{label}</label>)}
-    </fieldset>
+    </fieldset>}
     <label className="grid gap-2 text-sm font-semibold">Monto<input name="amount" {...amountProps} className={input} /></label>
     <label className="grid gap-2 text-sm font-semibold">Motivo<input name="reason" required minLength={2} maxLength={200} placeholder="Ej.: compra de bolsas" className={input} /></label>
     <Problem text={error} /><Submit pending={pending}>Guardar</Submit>
@@ -99,9 +99,10 @@ function CloseForm({ close, onDone }: { close: CashActionSet["close"]; onDone: (
   </form>;
 }
 
-export function CashButtons({ actions }: { actions: CashActionSet }) {
+/** `canWithdraw` en falso (vendedores) deja solo "Agregar efectivo". */
+export function CashButtons({ actions, canWithdraw = true }: { actions: CashActionSet; canWithdraw?: boolean }) {
   return <div className="flex flex-wrap gap-2">
-    <CashDialog label="Sacar o agregar efectivo" title="Efectivo de la caja" icon={<ArrowDownUp aria-hidden="true" className="size-4" />}>{done => <MovementForm move={actions.move} onDone={done} />}</CashDialog>
+    <CashDialog label={canWithdraw ? "Sacar o agregar efectivo" : "Agregar efectivo"} title={canWithdraw ? "Efectivo de la caja" : "Agregar efectivo a la caja"} icon={<ArrowDownUp aria-hidden="true" className="size-4" />}>{done => <MovementForm move={actions.move} onDone={done} canWithdraw={canWithdraw} />}</CashDialog>
     <CashDialog label="Cerrar caja" title="Cerrar caja" icon={<Lock aria-hidden="true" className="size-4" />}>{done => <CloseForm close={actions.close} onDone={done} />}</CashDialog>
   </div>;
 }

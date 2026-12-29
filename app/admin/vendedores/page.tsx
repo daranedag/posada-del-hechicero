@@ -35,7 +35,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
       <header>
         <h1 className="text-4xl">Vendedores</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede vender, abrir y cerrar la caja, deshacer su última venta durante 5 minutos y guardar el código de un producto que no tiene. No puede entrar a este panel, cambiar stock ni precios de la web, hacer descuentos ni ver reportes.
+          Un vendedor abre <b>/caja</b> en un computador autorizado, elige su nombre y escribe su PIN. Puede vender, abrir y cerrar la caja, agregar efectivo, deshacer su última venta durante 5 minutos y guardar el código de un producto que no tiene. No puede sacar efectivo de la caja (eso se hace en Cierres de caja), entrar a este panel, cambiar stock ni precios de la web, hacer descuentos ni ver reportes.
         </p>
       </header>
       {estado && messages[estado] && <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm font-semibold">{messages[estado]}</p>}
