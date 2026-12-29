@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { termsDocument, legalUpdatedAt } from "@/lib/legal";
 import { recoverySecret, verifyOrderAccess } from "@/lib/order-access";
 import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, sameOrderRequest, type CartItem, type Checkout, type Quote, type CartLine, type QuoteProduct } from "@/lib/shop";
+import { isShipping, shippingLines, shippingTotalLabel, type OrderDelivery } from "@/lib/shipping";
 import { productHref } from "@/lib/store-showcase";
 import { lockProductionShopEnabled } from "@/lib/data/shop-settings";
 
@@ -55,7 +56,7 @@ export type ShopOrder = {
   customer_cancel_sent_at: string | null; customer_cancel_admin_sent_at: string | null; customer_cancel_denial_sent_at: string | null;
   cancelled_at: string | null; cancellation_admin_id: string | null;
   refund_started_at: string | null; refund_started_by: string | null; refund_reason: string | null; refund_started_sent_at: string | null; refund_confirmed_at: string | null; refund_sent_at: string | null;
-};
+} & OrderDelivery;
 const tableFor = (type: CartItem["type"]) => type === "product" ? "pdh_products" : "pdh_pokemon_singles";
 function owns(order: ShopOrder, visitor: Visitor) {
   return order.user_id ? order.user_id === visitor.identity?.id : order.guest_hash === visitor.guestHash;
@@ -112,12 +113,15 @@ export async function requestOrder(input: Checkout, visitor: Visitor): Promise<S
     if (open.rows[0].count >= 3) throw new ShopError("Tienes pedidos pendientes. Revisa tus compras antes de crear otro.");
     const quote = await quoteWith(client, input.items);
     if (!quoteMatches(quote, input)) throw new ShopError("Cambió el precio o el stock. Revisa nuevamente tu carro antes de confirmar.");
+    const { shipping } = input;
+    // El retiro no usa las columnas del envío: sigue funcionando aunque falte aplicar esa migración.
     const { rows } = await client.query<ShopOrder>(`INSERT INTO public.pdh_orders
-      (id,user_id,guest_hash,customer_name,customer_email,customer_phone,items,total_clp,pickup_details,terms_version,terms_snapshot,privacy_version)
-      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12) RETURNING *`,
+      (id,user_id,guest_hash,customer_name,customer_email,customer_phone,items,total_clp,pickup_details,terms_version,terms_snapshot,privacy_version${shipping ? ",delivery_method,shipping" : ""})
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12${shipping ? ",'shipping',$13::jsonb" : ""}) RETURNING *`,
       [input.id, input.registered ? visitor.identity!.id : null, visitor.guestHash,
         input.name, input.registered ? visitor.identity!.email : input.email.toLowerCase(), input.phone,
-        JSON.stringify(quote.lines), quote.total, pickupDetails, contractVersion, contractText(), legalUpdatedAt]);
+        JSON.stringify(quote.lines), quote.total, shipping ? shippingLines(shipping).join("\n") : pickupDetails, contractVersion, contractText(), legalUpdatedAt,
+        ...(shipping ? [JSON.stringify(shipping)] : [])]);
     return rows[0];
   });
 }
@@ -170,8 +174,8 @@ export async function denyCustomerCancellation(id: string, adminId: string, reas
   return rows[0] as ShopOrder;
 }
 export async function listOrders(visitor: Visitor) {
-  const { rows } = await queryDatabase("admin", "SELECT id, status, mp_status, total_clp, created_at, fulfilled_at, customer_cancel_requested_at, customer_cancel_denied_at, cancellation_requested_at, refund_started_at, payment_create_started_at, approved_at, paid_at, stock_reserved, mp_checkout_url, decision_sent_at, mp_order_id FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND (guest_hash=$2 OR id=$3)) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash, visitor.recoveredId]);
-  return rows as Pick<ShopOrder, "id" | "status" | "mp_status" | "total_clp" | "created_at" | "fulfilled_at" | "customer_cancel_requested_at" | "customer_cancel_denied_at" | "cancellation_requested_at" | "refund_started_at" | "payment_create_started_at" | "approved_at" | "paid_at" | "stock_reserved" | "mp_checkout_url" | "decision_sent_at" | "mp_order_id">[];
+  const { rows } = await queryDatabase("admin", "SELECT id, status, mp_status, delivery_method, total_clp, created_at, fulfilled_at, customer_cancel_requested_at, customer_cancel_denied_at, cancellation_requested_at, refund_started_at, payment_create_started_at, approved_at, paid_at, stock_reserved, mp_checkout_url, decision_sent_at, mp_order_id FROM public.pdh_orders WHERE user_id=$1 OR (user_id IS NULL AND (guest_hash=$2 OR id=$3)) ORDER BY created_at DESC LIMIT 100", [visitor.identity?.id ?? null, visitor.guestHash, visitor.recoveredId]);
+  return rows as Pick<ShopOrder, "id" | "status" | "mp_status" | "total_clp" | "created_at" | "fulfilled_at" | "customer_cancel_requested_at" | "customer_cancel_denied_at" | "cancellation_requested_at" | "refund_started_at" | "payment_create_started_at" | "approved_at" | "paid_at" | "stock_reserved" | "mp_checkout_url" | "decision_sent_at" | "mp_order_id" | "delivery_method">[];
 }
 
 export function receiptText(order: ShopOrder) {
@@ -180,8 +184,8 @@ export function receiptText(order: ShopOrder) {
     "Confirmación de pedido " + order.id, "Cliente: " + order.customer_name, "Correo: " + order.customer_email, "Teléfono: " + order.customer_phone,
     "Fecha de aceptación: " + order.accepted_at, "Pago confirmado: " + (order.paid_at ?? "pendiente"),
     ...order.items.map(item => `${item.quantity} × ${item.name} — ${clp(item.unitPrice)} c/u = ${clp(item.quantity * item.unitPrice)}`),
-    "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), order.pickup_details,
-    brand.address + " · " + brand.hours, "Medio de pago: Mercado Pago",
+    isShipping(order) ? `Envío: ${shippingTotalLabel.toLowerCase()} (no incluido)` : "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), order.pickup_details,
+    ...(isShipping(order) ? [] : [brand.address + " · " + brand.hours]), "Medio de pago: Mercado Pago",
     "Condiciones aceptadas: " + order.terms_version, order.terms_snapshot,
   ].join("\n\n");
 }

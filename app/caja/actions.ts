@@ -3,10 +3,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
 import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
+import { sendLastCloseReport } from "@/lib/data/cash-report";
 import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
 import { publicCacheTags } from "@/lib/data/public-cache";
@@ -91,7 +93,9 @@ export async function sellerCashMovementAction(input: unknown): Promise<CashResu
 /** Cierre a ciegas: el vendedor informa lo que contó y nunca recibe cuánto debía haber. */
 export async function sellerCloseCashAction(input: unknown): Promise<CashResult> {
   const parsed = closeCashSchema.safeParse(input);
-  return cash(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalidCash);
+  const result = await cash(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalidCash);
+  if (result.ok) after(sendLastCloseReport);
+  return result;
 }
 
 export interface PosAccessState { error?: string }

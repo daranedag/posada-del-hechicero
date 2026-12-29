@@ -3,6 +3,7 @@
 import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ProductThumb } from "@/components/product-thumb";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import {
@@ -53,6 +54,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const [pending, startTransition] = useTransition();
   const search = useRef<HTMLInputElement>(null);
 
+  const quick = useMemo(() => catalog.filter(item => item.quick), [catalog]);
   const results = useMemo(() => searchPosCatalog(catalog, query), [catalog, query]);
   // Precio y stock siempre vienen del catálogo más reciente (se recarga después de cada venta).
   const index = useMemo(() => new Map(catalog.map(item => [`${item.type}:${item.id}`, item])), [catalog]);
@@ -201,7 +203,8 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           {results.length ? results.map(item => {
             const out = item.stock !== null && item.stock <= 0;
             return <li key={`${item.type}:${item.id}`}><button type="button" onClick={() => add(item)}
-              className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+              className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+              <ProductThumb src={item.image} />
               <span className="min-w-0">
                 <b className="block break-words">{item.name}</b>
                 <span className="text-xs text-muted-foreground">{item.detail}{item.barcode ? ` · ${item.barcode}` : ""}{item.published ? "" : " · no publicado en la web"}</span>
@@ -215,6 +218,14 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           }) : <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
             Sin resultados. Si no está en la web, agrégalo con «Vender otra cosa».</li>}
         </ul>}
+
+        {!query.trim() && quick.length > 0 && <section aria-label="Botones rápidos" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {quick.map(item => <button key={`${item.type}:${item.id}`} type="button" onClick={() => add(item)}
+            className="grid min-h-16 content-center gap-0.5 rounded-xl border border-border bg-card px-3 py-2 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+            <b className="break-words text-sm">{item.name}</b>
+            <span className="text-xs tabular-nums text-muted-foreground">{item.price === null ? "Sin precio" : clp(item.price)}{item.stock !== null && item.stock <= 0 ? " · agotado" : ""}</span>
+          </button>)}
+        </section>}
 
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setFree(free ? null : { name: "", price: "", quantity: "1" })} className="pdh-button-secondary h-10 px-4"><PackagePlus className="size-4" /> Vender otra cosa</button>

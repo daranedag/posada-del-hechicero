@@ -1,7 +1,21 @@
-import { AlertCircle, ChevronDown, Clock3, PackageCheck } from "lucide-react";
+import { AlertCircle, ChevronDown, Clock3, PackageCheck, Truck } from "lucide-react";
 import { formatChileDate } from "@/lib/dates";
 import type { ShopOrder } from "@/lib/data/shop";
 import { cancellationInProgress, paymentRejected } from "@/lib/shop";
+import { couriers, isShipping, shippingDestinations } from "@/lib/shipping";
+
+/** Datos para llenar el envío en el courier. */
+export function AdminOrderDelivery({ order }: { order: ShopOrder }) {
+  const { shipping } = order;
+  if (!isShipping(order) || !shipping) return null;
+  const rows = [["Courier", `${couriers[shipping.courier]} · por pagar`], ["Entrega", shippingDestinations[shipping.destination]], ["Recibe", order.customer_name], ["RUT", shipping.rut],
+    ["Teléfono", order.customer_phone], [shipping.destination === "sucursal" ? "Sucursal" : "Dirección", shipping.address], ["Comuna", shipping.comuna], ["Región", shipping.region]];
+  return <section aria-label="Datos de envío" className="rounded-lg border border-primary bg-secondary/50 p-3">
+    <h3 className="flex items-center gap-2 text-sm font-bold"><Truck className="size-4 text-ornament" aria-hidden="true" /> Envío por pagar</h3>
+    <dl className="mt-2 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">{rows.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>
+    <p className="mt-3 text-xs text-muted-foreground">El comprador paga el envío al courier; no está en el total. Despacha solo con el pago confirmado y envíale el número de seguimiento.</p>
+  </section>;
+}
 
 export function AdminOrderOverview({ order }: { order: ShopOrder }) {
   const units = order.items.reduce((sum, line) => sum + line.quantity, 0);
@@ -24,7 +38,7 @@ export function AdminOrderOverview({ order }: { order: ShopOrder }) {
     <div className="grid gap-2 sm:grid-cols-2">
       <div className="rounded-lg border border-border bg-secondary/50 p-3">
         <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><PackageCheck className="size-4" aria-hidden="true" /> Inventario</p>
-        <p className="mt-1 text-sm font-bold">{order.fulfilled_at ? "Unidades entregadas" : order.stock_reserved ? units === 1 ? "1 unidad reservada" : `${units} unidades reservadas` : "Sin reserva"}</p>
+        <p className="mt-1 text-sm font-bold">{order.fulfilled_at ? isShipping(order) ? "Unidades despachadas" : "Unidades entregadas" : order.stock_reserved ? units === 1 ? "1 unidad reservada" : `${units} unidades reservadas` : "Sin reserva"}</p>
       </div>
       <div className="rounded-lg border border-border bg-secondary/50 p-3">
         <p className="text-xs font-semibold text-muted-foreground">Pago</p>
@@ -49,7 +63,7 @@ export function AdminOrderHistory({ order }: { order: ShopOrder }) {
     ["Reembolso confirmado", order.refund_confirmed_at],
     ["Cancelación registrada", order.cancelled_at],
     ["Cancelación excepcional sin orden", order.no_payment_cancelled_at],
-    ["Pedido entregado", order.fulfilled_at],
+    [isShipping(order) ? "Pedido despachado" : "Pedido entregado", order.fulfilled_at],
   ].flatMap(([label, date]) => label && date ? [{label, date}] : []).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const emails = [
     ["Recepción del pedido", order.request_sent_at],

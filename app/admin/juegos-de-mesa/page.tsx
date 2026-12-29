@@ -8,6 +8,7 @@ import { BoardGameForm } from "@/components/board-game-form";
 import { CatalogImport } from "@/components/catalog-import";
 import { requireAdmin } from "@/lib/auth/admin";
 import { boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability } from "@/lib/board-games";
+import { getProductCost } from "@/lib/data/product-costs";
 import { getAdminBoardGame, getAdminBoardGames } from "@/lib/data/board-games";
 
 export const metadata = { title: "Administrar catálogos" };
@@ -24,9 +25,10 @@ export default async function AdminBoardGamesPage({ searchParams }: {
   const { title, item, items, href } = productCatalogs[catalogKey];
   const editing = !!editar || nuevo === "1";
   const id = z.string().uuid().safeParse(editar);
-  const [catalog, selected] = await Promise.all([
+  const [catalog, selected, cost] = await Promise.all([
     editing ? null : getAdminBoardGames(catalogKey, query, page),
     id.success ? getAdminBoardGame(catalogKey, id.data) : null,
+    id.success ? getProductCost(id.data) : null,
   ]);
   const game = selected?.game ?? undefined;
   const listHref = catalogAdminHref(catalogKey, query, catalog?.page ?? page);
@@ -93,7 +95,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
           </div>
           {editar && !game ? <p role="alert" className="mt-4 text-sm text-destructive">
             {selected?.error ? `No pudimos cargar este ${item}.` : `Este ${item} ya no está en el catálogo.`}
-          </p> : <BoardGameForm key={`${catalogKey}:${game?.id ?? "new"}`} game={game} catalog={catalogKey} />}
+          </p> : <BoardGameForm key={`${catalogKey}:${game?.id ?? "new"}`} game={game} cost={cost} catalog={catalogKey} />}
         </section>
       </>}
     </section>

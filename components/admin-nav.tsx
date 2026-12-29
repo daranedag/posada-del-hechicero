@@ -4,7 +4,7 @@ import { AdminActionForm } from "@/components/admin-action-form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, BarChart3, Boxes, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, PackagePlus, Plug, ScanBarcode, ShoppingCart, Sparkles, Trophy, UserRound, Wallet } from "lucide-react";
+import { ArrowUpRight, BarChart3, Boxes, CalendarDays, Globe2, Inbox, Layers, LayoutDashboard, LogOut, Menu, PackagePlus, Plug, ScanBarcode, ShoppingCart, Sparkles, Tags, Trophy, UserRound, Wallet } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { adminCatalogPath } from "@/lib/board-games";
 import { BrandMark } from "@/components/brand-mark";
@@ -23,6 +23,7 @@ const groups = [
   { label: "Inventario", links: [
     { label: "Stock", href: "/admin/stock", icon: Boxes },
     { label: "Llegadas y conteo", href: "/admin/entradas", icon: PackagePlus },
+    { label: "Etiquetas", href: "/admin/etiquetas", icon: Tags },
     { label: "Catálogos y singles", href: adminCatalogPath, match: [adminCatalogPath, "/admin/singles"], icon: Layers },
   ] },
   { label: "Juego organizado", links: [

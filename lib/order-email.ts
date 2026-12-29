@@ -2,19 +2,20 @@ import { brand } from "@/lib/brand";
 import { clp, orderNumber } from "@/lib/shop";
 import { checkoutUrl } from "@/lib/shop-payment";
 import type { ShopOrder } from "@/lib/data/shop";
+import { isShipping, shippingTotalLabel, type OrderDelivery } from "@/lib/shipping";
 
 type EmailKind = "request" | "approval_pending" | "approved" | "declined" | "cancelled" | "receipt";
-type EmailOrder = Pick<ShopOrder, "id" | "customer_name" | "customer_email" | "customer_phone" | "items" | "total_clp" | "pickup_details" | "decision_note" | "accepted_at" | "paid_at" | "terms_version" | "terms_snapshot">;
+type EmailOrder = Pick<ShopOrder, "id" | "customer_name" | "customer_email" | "customer_phone" | "items" | "total_clp" | "pickup_details" | "decision_note" | "accepted_at" | "paid_at" | "terms_version" | "terms_snapshot"> & OrderDelivery;
 
 // The website's dark theme and official brand tokens (app/globals.css).
-const color = { background: "#0F0A24", card: "#1C1338", surface: "#2A1D4F", border: "#3D2C66", text: "#F6F0FA", muted: "#B9ABD3", gold: "#E2B860", yellow: "#EBC534", ink: "#140B2E", lavender: "#C7A6F2", success: "#4FD1A5", alert: "#F07A8C" };
+export const color = { background: "#0F0A24", card: "#1C1338", surface: "#2A1D4F", border: "#3D2C66", text: "#F6F0FA", muted: "#B9ABD3", gold: "#E2B860", yellow: "#EBC534", ink: "#140B2E", lavender: "#C7A6F2", success: "#4FD1A5", alert: "#F07A8C" };
 const bodyFont = "Inter, Arial, Helvetica, sans-serif";
 const displayFont = "'Anantason Expanded', 'Archivo Black', 'Arial Black', Arial, sans-serif";
 // Keep images public and accessible even when the email is sent from a protected preview.
 const website = `https://${brand.website}`;
 const logo = `${website}/images/logo.png`;
 
-function escapeHtml(value: string | number) {
+export function escapeHtml(value: string | number) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 const multiline = (value: string) => escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
@@ -23,17 +24,20 @@ const trackingHtml = (url?: string) => url ? `<p style="margin:24px 0 0;"><a hre
 const trackingText = (url?: string) => url ? `\n\nVer estado de mi pedido (enlace personal, no compartir): ${url}` : "";
 const itemText = (order: EmailOrder, dash = "—") => order.items.map(line => `${line.quantity} × ${line.name} ${dash} ${clp(line.unitPrice)} c/u = ${clp(line.quantity * line.unitPrice)}`);
 
-function summary(order: EmailOrder, totalLabel: string, showItems = true, showPickup = true) {
+const deliveryRow = (order: EmailOrder) => isShipping(order) ? ["Envío por pagar (no incluido)", shippingTotalLabel] : ["Retiro en tienda", "$0"];
+
+function summary(order: EmailOrder, totalLabel: string, showItems = true, showDelivery = true) {
+  const [delivery, deliveryCost] = deliveryRow(order);
   return `<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${color.border};border-radius:10px;background-color:${color.surface};color:${color.text};font-size:14px;">
     <tr><td colspan="2" style="padding:16px 16px 12px;color:${color.lavender};font-weight:bold;">Detalle del pedido<br><span style="font-size:12px;font-weight:normal;word-break:break-all;color:${color.muted};">${escapeHtml(order.id)}</span></td></tr>
     ${showItems ? `<tr><th align="left" style="padding:8px 16px;border-bottom:1px solid ${color.border};color:${color.muted};font-size:12px;">Producto</th><th align="right" style="padding:8px 16px;border-bottom:1px solid ${color.border};color:${color.muted};font-size:12px;">Subtotal</th></tr>
     ${order.items.map(item => `<tr><td style="padding:12px 16px;border-bottom:1px solid ${color.border};line-height:1.5;overflow-wrap:anywhere;">${escapeHtml(item.quantity)} × ${escapeHtml(item.name)}<br><span style="color:${color.muted};font-size:12px;">${escapeHtml(clp(item.unitPrice))} c/u</span></td><td align="right" style="padding:12px 16px;border-bottom:1px solid ${color.border};white-space:nowrap;">${escapeHtml(clp(item.quantity * item.unitPrice))}</td></tr>`).join("")}` : ""}
-    ${showPickup ? `<tr><td style="padding:12px 16px;color:${color.muted};">Retiro en tienda</td><td align="right" style="padding:12px 16px;color:${color.muted};">$0</td></tr>` : ""}
+    ${showDelivery ? `<tr><td style="padding:12px 16px;color:${color.muted};">${delivery}</td><td align="right" style="padding:12px 16px;color:${color.muted};">${deliveryCost}</td></tr>` : ""}
     <tr><td style="padding:16px;font-weight:bold;border-top:1px solid ${color.border};">${escapeHtml(totalLabel)}</td><td align="right" style="padding:16px;color:${color.gold};font-size:20px;font-weight:bold;white-space:nowrap;border-top:1px solid ${color.border};">${escapeHtml(clp(order.total_clp))}</td></tr>
   </table>`;
 }
 
-function layout(title: string, status: string, accent: string, intro: string[], content: string, details: string, paymentUrl?: string) {
+export function layout(title: string, status: string, accent: string, intro: string[], content: string, details: string, paymentUrl?: string) {
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escapeHtml(title)} | ${brand.name}</title>
 <style>@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap'); @media only screen and (max-width:480px){.email-padding{padding:24px 16px!important;}.email-heading{font-size:24px!important;}}</style></head>
@@ -67,9 +71,9 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string, tra
     subject = `Confirmación de compra · Posada del Hechicero · Pedido ${orderNumber(order.id)}`;
     const buyer = [`Cliente: ${order.customer_name}`, `Correo: ${order.customer_email}`, `Teléfono: ${order.customer_phone}`, `Fecha de aceptación: ${order.accepted_at}`, `Pago confirmado: ${order.paid_at ?? "pendiente"}`];
     const seller = [brand.name + " · " + brand.legalName + " · RUT " + brand.rut, brand.address, brand.email + " · " + brand.phone];
-    const fulfillment = [order.pickup_details, brand.address + " · " + brand.hours, "Medio de pago: Mercado Pago"];
+    const fulfillment = [order.pickup_details, ...(isShipping(order) ? [] : [brand.address + " · " + brand.hours]), "Medio de pago: Mercado Pago"];
     const terms = `Condiciones aceptadas: ${order.terms_version}`;
-    const text = [...seller, "Confirmación de pedido " + order.id, ...buyer, ...itemText(order), "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), ...fulfillment, terms, order.terms_snapshot].join("\n\n");
+    const text = [...seller, "Confirmación de pedido " + order.id, ...buyer, ...itemText(order), isShipping(order) ? deliveryRow(order).join(": ") : "Retiro: $0", "Total (impuestos incluidos): " + clp(order.total_clp), ...fulfillment, terms, order.terms_snapshot].join("\n\n");
     const receiptDetails = `<h2 style="font-size:16px;color:${color.gold};margin:0 0 12px;">Datos de la compra</h2>${[...buyer, ...fulfillment, ...seller].map(paragraph).join("")}<h2 style="font-size:16px;color:${color.gold};margin:24px 0 12px;">${escapeHtml(terms)}</h2><div style="font-size:13px;line-height:1.7;color:${color.muted};overflow-wrap:anywhere;">${multiline(order.terms_snapshot)}</div>`;
     return { subject, text: text + trackingText(tracking), html: layout("¡Compra confirmada!", "Pago confirmado", color.success, [greeting, "Hemos recibido la confirmación de tu pago. Aquí tienes el detalle y las condiciones de tu compra."], summary(order, "Total (impuestos incluidos)"), receiptDetails + trackingHtml(tracking)) };
   }
@@ -88,7 +92,7 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string, tra
       paymentUrl = safeUrl;
       subject = `Tu pedido ${orderNumber(order.id)} está aprobado · Paga ${clp(order.total_clp)}`; title = "¡Tu pedido está aprobado!"; status = "Listo para pagar"; accent = color.success;
       intro = "La tienda ha confirmado disponibilidad, precio y cantidades de tu pedido. Reservamos las unidades y ya puedes realizar el pago.";
-      details = [order.pickup_details, brand.address, "El enlace tiene una vigencia de 24 horas desde su creación. Si vence, contacta a la tienda antes de volver a comprar."];
+      details = [order.pickup_details, ...(isShipping(order) ? [] : [brand.address]), "El enlace tiene una vigencia de 24 horas desde su creación. Si vence, contacta a la tienda antes de volver a comprar."];
       break;
     }
     case "declined":
@@ -103,8 +107,8 @@ export function orderEmail(kind: EmailKind, order: EmailOrder, url?: string, tra
       break;
   }
   const cancelled = kind === "cancelled";
-  const textDetails = paymentUrl ? [...details.slice(0,2), "Paga en Mercado Pago usando este enlace:", paymentUrl, details[2]] : details;
-  const text = [greeting, intro, reference, ...(cancelled ? [...details, `Total: ${clp(order.total_clp)}`] : [...itemText(order, kind === "request" || kind === "approval_pending" ? "-" : "—"), "Retiro en tienda: $0", `Total con impuestos: ${clp(order.total_clp)}`, ...textDetails]), contact].join("\n\n");
+  const textDetails = paymentUrl ? [...details.slice(0,-1), "Paga en Mercado Pago usando este enlace:", paymentUrl, details.at(-1)!] : details;
+  const text = [greeting, intro, reference, ...(cancelled ? [...details, `Total: ${clp(order.total_clp)}`] : [...itemText(order, kind === "request" || kind === "approval_pending" ? "-" : "—"), deliveryRow(order).join(": "), `Total con impuestos: ${clp(order.total_clp)}`, ...textDetails]), contact].join("\n\n");
   return { subject, text: text + trackingText(tracking), html: layout(title, status, accent, [greeting, intro], summary(order, cancelled ? "Total" : "Total con impuestos", !cancelled, !cancelled), details.map(paragraph).join("") + trackingHtml(tracking), paymentUrl) };
 }
 

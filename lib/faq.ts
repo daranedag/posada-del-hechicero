@@ -50,7 +50,11 @@ export const faqCategories: FaqCategory[] = [
     items: [
       {
         question: "¿Hacen envíos?",
-        answer: "Sí, enviamos a todo Chile por pagar vía Starken o Chilexpress, previa consulta y confirmación del costo y plazo. El carro online solo admite retiro gratuito en tienda.",
+        answer: "Sí, enviamos a todo Chile por pagar vía Starken o Chilexpress. Elige «Envío a regiones» en el carro e ingresa la sucursal o dirección de destino.",
+      },
+      {
+        question: "¿Quién paga el envío?",
+        answer: "Lo paga el comprador directamente al courier, al recibir el paquete o retirarlo en la sucursal. El costo no está incluido en el total de tu pedido y depende del destino, tamaño y peso.",
       },
       {
         question: "¿Cuándo despachan mi compra?",

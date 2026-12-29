@@ -4,6 +4,8 @@ import { PosVoidSale } from "@/components/pos-terminal";
 import { voidSaleAction } from "../actions";
 import { requireAdmin } from "@/lib/auth/admin";
 import { listSalesInRange, listSellers } from "@/lib/data/pos";
+import { listCostHistory } from "@/lib/data/product-costs";
+import { marginPercent, summarizeMargin, type CostHistory } from "@/lib/margin";
 import { formatChileDate } from "@/lib/dates";
 import {
   parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, salePaymentLabel, summarizePosSales,
@@ -23,13 +25,14 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const filter = parsePosFilter(params);
   const view = params.vista === "productos" ? "productos" : "boletas";
-  let sales: PosSale[] = [], sellers: string[] = [], dbError = false;
+  let sales: PosSale[] = [], sellers: string[] = [], history: CostHistory = new Map(), dbError = false;
   try {
-    [sales, sellers] = await Promise.all([listSalesInRange(filter), listSellers()]);
+    [sales, sellers, history] = await Promise.all([listSalesInRange(filter), listSellers(), listCostHistory()]);
   } catch {
     dbError = true;
   }
   const summary = summarizePosSales(sales, filter.from, filter.to);
+  const margin = summarizeMargin(sales, history), percent = marginPercent(margin);
   const peak = Math.max(1, ...summary.series.map(point => point.total));
   const href = (extra: Record<string, string>) => `/admin/caja/ventas?${posFilterQuery(filter, extra)}`;
   const kpis = [
@@ -101,6 +104,11 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             <dt className="text-sm font-semibold">{reportChannels[key]} <span className="font-normal text-muted-foreground">({summary.channels[key].count})</span></dt>
             <dd className="text-xl font-bold tabular-nums">{clp(summary.channels[key].total)}</dd></div>)}
         </dl>
+        {history.size > 0 && summary.count > 0 && <section aria-label="Ganancia" className="pdh-panel flex flex-wrap items-baseline justify-between gap-2 p-4">
+          <h2 className="text-sm font-semibold">Ganancia bruta <span className="font-normal text-muted-foreground">(venta menos costo)</span></h2>
+          <p className="text-2xl font-bold tabular-nums">{margin.revenue > 0 ? clp(margin.profit) : "Sin datos"}{percent !== null && <span className="text-base font-semibold text-muted-foreground"> · {percent} %</span>}</p>
+          <p className="basis-full text-sm text-muted-foreground">{margin.revenue > 0 && `Costo de lo vendido: ${clp(margin.cost)}. No descuenta comisiones, sueldos ni otros gastos.`}{margin.unknown > 0 && ` No incluye ${clp(margin.unknown)} de productos sin costo cargado.`}</p>
+        </section>}
         {summary.voidedCount > 0 && <p className="text-sm text-muted-foreground">{summary.voidedCount} ventas anuladas o reembolsadas por {clp(summary.voidedTotal)} (no suman en los totales).</p>}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
@@ -159,12 +167,13 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             {sales.length >= 5000 && <li className="text-sm text-amber-800 dark:text-amber-300">Se muestran las 5.000 ventas más recientes: acota el tramo para ver todo.</li>}
           </ul> : <div className="pdh-panel overflow-x-auto p-0">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Unidades</th><th className="p-3 text-right font-semibold">Venta (antes de descuentos)</th></tr></thead>
+              <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Unidades</th><th className="p-3 text-right font-semibold">Venta (antes de descuentos)</th><th className="p-3 text-right font-semibold">Ganancia</th></tr></thead>
               <tbody>{summary.products.map(product => <tr key={product.key} className="border-t border-border">
                 <td className="p-3">{product.name}{product.type === "free" ? " (ítem libre)" : ""}</td>
                 <td className="p-3 text-right tabular-nums">{product.units}</td>
-                <td className="p-3 text-right tabular-nums">{clp(product.total)}</td></tr>)}
-                {!summary.products.length && <tr><td colSpan={3} className="p-3 text-muted-foreground">No hay productos vendidos en este tramo.</td></tr>}</tbody>
+                <td className="p-3 text-right tabular-nums">{clp(product.total)}</td>
+                <td className="p-3 text-right tabular-nums">{(line => line ? <>{clp(line.profit)} <span className="text-xs text-muted-foreground">({marginPercent(line) ?? 0} %)</span></> : <span className="text-muted-foreground">Sin costo</span>)(margin.products.get(product.key))}</td></tr>)}
+                {!summary.products.length && <tr><td colSpan={4} className="p-3 text-muted-foreground">No hay productos vendidos en este tramo.</td></tr>}</tbody>
             </table>
           </div>}
         </section>
