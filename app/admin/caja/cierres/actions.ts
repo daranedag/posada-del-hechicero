@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
+import { sendLastCloseReport } from "@/lib/data/cash-report";
 
 const invalid: CashResult = { ok: false, error: "Revisa los datos." };
 
@@ -26,5 +28,7 @@ export async function cashMovementAction(input: unknown): Promise<CashResult> {
 }
 export async function closeCashAction(input: unknown): Promise<CashResult> {
   const parsed = closeCashSchema.safeParse(input);
-  return run(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalid);
+  const result = await run(async name => parsed.success ? closeCash(parsed.data.counted, parsed.data.note, name) : invalid);
+  if (result.ok) after(sendLastCloseReport);
+  return result;
 }

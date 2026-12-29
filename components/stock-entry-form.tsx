@@ -3,6 +3,7 @@
 import { Barcode, Check, LoaderCircle, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ProductThumb } from "@/components/product-thumb";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import { productCatalogKeys, productCatalogs } from "@/lib/board-games";
@@ -163,7 +164,8 @@ export function StockEntryForm({ catalog, save, assign, lookup, create }: {
 
       {query.trim() && <ul className="grid gap-2" aria-label="Resultados">
         {results.map(item => <li key={keyOf(item)}><button type="button" onClick={() => add(item)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left hover:border-primary">
-          <span className="min-w-0"><b className="block break-words">{item.name}</b><span className="text-xs text-muted-foreground">{item.detail}</span></span>
+          <ProductThumb src={item.image} />
+          <span className="min-w-0 flex-1"><b className="block break-words">{item.name}</b><span className="text-xs text-muted-foreground">{item.detail}</span></span>
           <span className="shrink-0 text-sm">{physical(item) === null ? "Sin cargar" : `${physical(item)} en stock`}</span></button></li>)}
         {!results.length && <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">Sin resultados.</li>}
       </ul>}

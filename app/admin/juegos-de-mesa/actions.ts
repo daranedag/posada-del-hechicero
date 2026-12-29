@@ -14,6 +14,9 @@ import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
 import { availableFromPhysical } from "@/lib/inventory";
 import { submitToIndexNow } from "@/lib/indexnow";
+import { maxMinStock } from "@/lib/stock-view";
+import { setProductCost } from "@/lib/data/product-costs";
+import { maxCost } from "@/lib/margin";
 import { productHref } from "@/lib/store-showcase";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
@@ -42,6 +45,8 @@ const inputSchema = z.object({
   description: z.string().trim().min(1, "Escribe una descripción breve.").max(600),
   price_clp: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
   stock: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
+  cost_clp: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(maxCost))]),
+  min_stock: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(maxMinStock))]),
   availability: z.enum(Object.keys(boardGameAvailabilityLabels) as (keyof typeof boardGameAvailabilityLabels)[]),
   version: z.string().regex(/^\d{0,10}$/),
   images: z.array(z.string().regex(/^(existing:\d+|imagekit:[a-zA-Z0-9_-]{1,100})$/)).max(50),
@@ -80,7 +85,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     : (published ? inputSchema : hiddenInputSchema);
   const result = schema.safeParse({ ...Object.fromEntries(form), images: form.getAll("images") });
   if (!result.success) return { message: "Revisa los campos indicados.", errors: result.error.flatten().fieldErrors };
-  const { id, version, images, ...values } = result.data;
+  const { id, version, images, cost_clp, ...values } = result.data;
   let currentImages: BoardGameImage[] = [];
   let reserved = 0;
   let wasPublished = false;
@@ -125,7 +130,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   }
 
   const [cover, ...gallery] = verifiedImages;
-  const fields = { ...values, description: values.description || values.name, status: published ? "published" : "draft", stock: available, availability: stockAvailability(values.availability, available),
+  const fields = { ...values, description: values.description || values.name, status: published ? "published" : "draft", quick_sale: form.get("quick_sale") === "on", stock: available, availability: stockAvailability(values.availability, available),
     ...(cover ?? { image_url: null, image_key: null }), gallery_images: JSON.stringify(gallery), category, game_system: gameSystem };
   const saved = await (id
     // xmin identifies the row version so another save cannot change the gallery while we verify images.
@@ -134,9 +139,10 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     .select("id").maybeSingle();
   if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
+  await setProductCost(String(saved.data.id), cost_clp);
 
   invalidatePublicProducts();
-  revalidatePath(adminCatalogPath);
+  for (const path of [adminCatalogPath, "/admin/caja", "/caja", "/admin/stock"]) revalidatePath(path);
   const changed = [productHref({ id: String(saved.data.id), name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
   if (published || wasPublished) after(() => submitToIndexNow(changed));
   const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : published ? "guardado" : "oculto"}`;

@@ -97,11 +97,11 @@ export async function getAdminBoardGames(catalog: ProductCatalogKey, query: stri
 }
 
 export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) {
-  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},status,reserved_stock,xmin`).eq("id", id).maybeSingle();
+  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},status,min_stock,quick_sale,reserved_stock,xmin`).eq("id", id).maybeSingle();
   if (!data) return { game: null, error: !!error };
 
-  const { xmin, reserved_stock, status, ...row } = data as unknown as BoardGameRow & { xmin: string; reserved_stock: number; status: string };
-  const game: AdminBoardGame = { ...withImages(row), published: status === "published", reserved_stock, version: String(xmin) };
+  const { xmin, reserved_stock, status, min_stock, quick_sale, ...row } = data as unknown as BoardGameRow & Pick<AdminBoardGame, "min_stock" | "quick_sale"> & { xmin: string; reserved_stock: number; status: string };
+  const game: AdminBoardGame = { ...withImages(row), published: status === "published", min_stock, quick_sale, reserved_stock, version: String(xmin) };
   return { game, error: false };
 }
 

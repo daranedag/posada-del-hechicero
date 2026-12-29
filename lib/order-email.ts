@@ -8,14 +8,14 @@ type EmailKind = "request" | "approval_pending" | "approved" | "declined" | "can
 type EmailOrder = Pick<ShopOrder, "id" | "customer_name" | "customer_email" | "customer_phone" | "items" | "total_clp" | "pickup_details" | "decision_note" | "accepted_at" | "paid_at" | "terms_version" | "terms_snapshot"> & OrderDelivery;
 
 // The website's dark theme and official brand tokens (app/globals.css).
-const color = { background: "#0F0A24", card: "#1C1338", surface: "#2A1D4F", border: "#3D2C66", text: "#F6F0FA", muted: "#B9ABD3", gold: "#E2B860", yellow: "#EBC534", ink: "#140B2E", lavender: "#C7A6F2", success: "#4FD1A5", alert: "#F07A8C" };
+export const color = { background: "#0F0A24", card: "#1C1338", surface: "#2A1D4F", border: "#3D2C66", text: "#F6F0FA", muted: "#B9ABD3", gold: "#E2B860", yellow: "#EBC534", ink: "#140B2E", lavender: "#C7A6F2", success: "#4FD1A5", alert: "#F07A8C" };
 const bodyFont = "Inter, Arial, Helvetica, sans-serif";
 const displayFont = "'Anantason Expanded', 'Archivo Black', 'Arial Black', Arial, sans-serif";
 // Keep images public and accessible even when the email is sent from a protected preview.
 const website = `https://${brand.website}`;
 const logo = `${website}/images/logo.png`;
 
-function escapeHtml(value: string | number) {
+export function escapeHtml(value: string | number) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 const multiline = (value: string) => escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
@@ -37,7 +37,7 @@ function summary(order: EmailOrder, totalLabel: string, showItems = true, showDe
   </table>`;
 }
 
-function layout(title: string, status: string, accent: string, intro: string[], content: string, details: string, paymentUrl?: string) {
+export function layout(title: string, status: string, accent: string, intro: string[], content: string, details: string, paymentUrl?: string) {
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escapeHtml(title)} | ${brand.name}</title>
 <style>@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap'); @media only screen and (max-width:480px){.email-padding{padding:24px 16px!important;}.email-heading{font-size:24px!important;}}</style></head>
