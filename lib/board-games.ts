@@ -63,6 +63,8 @@ export interface BoardGameImage {
 
 export interface AdminBoardGame extends Omit<BoardGame, "images"> {
   images: BoardGameImage[];
+  /** Oculto = solo caja e inventario; la web lee únicamente lo publicado. */
+  published: boolean;
   reserved_stock: number;
   version: string;
 }

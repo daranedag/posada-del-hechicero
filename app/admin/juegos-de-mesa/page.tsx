@@ -40,6 +40,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
       </div>
       <AdminCatalogNav current={catalogKey} />
       {estado === "guardado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se guardó el {item}.</p>}
+      {estado === "oculto" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se guardó el {item}. No se muestra en la web, pero sí en la caja y el inventario.</p>}
       {estado === "trasladado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Producto trasladado al catálogo {title}.</p>}
       {estado === "importado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se importaron {/^\d{1,3}$/.test(cantidad ?? "") ? cantidad : "los"} productos correctamente.</p>}
       {estado === "eliminado" && <p role="status" className="mt-5 text-sm font-semibold text-link">Se eliminó el {item} del catálogo.</p>}
@@ -63,6 +64,7 @@ export default async function AdminBoardGamesPage({ searchParams }: {
                   className="grid min-h-14 gap-1 px-2 py-3 text-sm hover:bg-secondary sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
                   <span className="break-words font-semibold text-foreground">{product.name}</span>
                   <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {!product.published && <span className="rounded-md border border-border px-2 py-1 font-semibold">Oculto en la web</span>}
                     <span className="rounded-md bg-secondary px-2 py-1 font-semibold">{boardGameAvailabilityLabels[stockAvailability(product.availability, product.stock)]}</span>
                     <span className="tabular-nums">{product.stock === null ? "Stock sin informar" : `${product.stock} libres · ${product.reserved_stock} reservadas`}</span>
                   </span>
