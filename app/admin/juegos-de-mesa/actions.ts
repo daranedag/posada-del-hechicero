@@ -15,6 +15,8 @@ import { validateCatalogImport } from "@/lib/catalog-import";
 import { availableFromPhysical } from "@/lib/inventory";
 import { submitToIndexNow } from "@/lib/indexnow";
 import { maxMinStock } from "@/lib/stock-view";
+import { setProductCost } from "@/lib/data/product-costs";
+import { maxCost } from "@/lib/margin";
 import { productHref } from "@/lib/store-showcase";
 
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
@@ -43,6 +45,7 @@ const inputSchema = z.object({
   description: z.string().trim().min(1, "Escribe una descripción breve.").max(600),
   price_clp: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
   stock: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(2147483647))]),
+  cost_clp: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(maxCost))]),
   min_stock: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(maxMinStock))]),
   availability: z.enum(Object.keys(boardGameAvailabilityLabels) as (keyof typeof boardGameAvailabilityLabels)[]),
   version: z.string().regex(/^\d{0,10}$/),
@@ -82,7 +85,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     : (published ? inputSchema : hiddenInputSchema);
   const result = schema.safeParse({ ...Object.fromEntries(form), images: form.getAll("images") });
   if (!result.success) return { message: "Revisa los campos indicados.", errors: result.error.flatten().fieldErrors };
-  const { id, version, images, ...values } = result.data;
+  const { id, version, images, cost_clp, ...values } = result.data;
   let currentImages: BoardGameImage[] = [];
   let reserved = 0;
   let wasPublished = false;
@@ -136,6 +139,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     .select("id").maybeSingle();
   if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
+  await setProductCost(String(saved.data.id), cost_clp);
 
   invalidatePublicProducts();
   for (const path of [adminCatalogPath, "/admin/caja", "/caja", "/admin/stock"]) revalidatePath(path);

@@ -1,9 +1,10 @@
 import { Download, PackagePlus } from "lucide-react";
 import Link from "next/link";
-import { saveMinStockAction } from "@/app/admin/stock/actions";
+import { saveCostAction, saveMinStockAction } from "@/app/admin/stock/actions";
 import { requireAdmin } from "@/lib/auth/admin";
-import { MinStockInput } from "@/components/min-stock-input";
+import { InlineNumber } from "@/components/inline-number";
 import { listPosCatalog } from "@/lib/data/pos";
+import { listCurrentCosts } from "@/lib/data/product-costs";
 import type { PosCatalogItem } from "@/lib/pos";
 import { filterStock, parseStockView, stockViews, summarizeStock, type StockView } from "@/lib/stock-view";
 
@@ -17,7 +18,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   await requireAdmin();
   const { view, query } = parseStockView(await searchParams);
   let catalog: PosCatalogItem[] = [], failed = false;
-  try { catalog = await listPosCatalog(); } catch { failed = true; }
+  let costs = new Map<string, number>();
+  try { [catalog, costs] = await Promise.all([listPosCatalog(), listCurrentCosts()]); } catch { failed = true; }
   const summary = summarizeStock(catalog), items = filterStock(catalog, view, query);
   const href = (path: string, next: StockView) => `${path}?${new URLSearchParams({ ver: next, ...(query ? { q: query } : {}) })}`;
   return <div className="grid gap-6 p-4 sm:p-8">
@@ -41,12 +43,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       </div>
       {view === "reponer" && <p className="text-sm text-muted-foreground">Productos agotados o que llegaron a su mínimo. Cambia el mínimo en la columna de la derecha; vacío avisa solo al agotarse. No incluye cartas sueltas.</p>}
       <div className="pdh-panel overflow-x-auto p-0"><table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Para vender</th><th className="p-3 text-right font-semibold">Apartado web</th><th className="p-3 text-right font-semibold">Precio</th><th className="p-3 text-right font-semibold">Mínimo</th></tr></thead>
+        <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Para vender</th><th className="p-3 text-right font-semibold">Apartado web</th><th className="p-3 text-right font-semibold">Precio</th><th className="p-3 text-right font-semibold">Costo con IVA</th><th className="p-3 text-right font-semibold">Mínimo</th></tr></thead>
         <tbody>{items.slice(0, shown).map(item => <tr key={`${item.type}:${item.id}`} className="border-t border-border">
           <td className="p-3"><b>{item.name}</b><span className="block text-xs text-muted-foreground">{item.detail}{item.published ? "" : " · oculto en la web"}</span></td>
           <td className={`p-3 text-right font-semibold tabular-nums ${item.stock === 0 ? "text-destructive" : ""}`}>{item.stock ?? "Sin cargar"}</td><td className="p-3 text-right tabular-nums">{item.reserved || "—"}</td><td className="p-3 text-right tabular-nums">{item.price === null ? "Sin precio" : clp(item.price)}</td>
-          <td className="p-3 text-right">{item.type === "product" ? <MinStockInput key={item.minStock} id={item.id} name={item.name} value={item.minStock ?? null} save={saveMinStockAction} /> : "—"}</td></tr>)}
-          {!items.length && <tr><td colSpan={5} className="p-3 text-muted-foreground">No hay productos aquí.</td></tr>}</tbody></table></div>
+          <td className="p-3 text-right">{item.type === "product" ? <InlineNumber key={costs.get(item.id)} id={item.id} label={`Costo de ${item.name}`} value={costs.get(item.id) ?? null} digits={8} wide save={saveCostAction} /> : "—"}</td>
+          <td className="p-3 text-right">{item.type === "product" ? <InlineNumber key={item.minStock} id={item.id} label={`Mínimo de ${item.name}`} value={item.minStock ?? null} digits={5} save={saveMinStockAction} /> : "—"}</td></tr>)}
+          {!items.length && <tr><td colSpan={6} className="p-3 text-muted-foreground">No hay productos aquí.</td></tr>}</tbody></table></div>
       {items.length > shown && <p className="text-sm text-muted-foreground">Se muestran {shown} de {items.length}. Busca por nombre o descarga el Excel para ver todos.</p>}
     </>}
   </div>;

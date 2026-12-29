@@ -3,9 +3,9 @@
 import { Check, LoaderCircle } from "lucide-react";
 import { useState, useTransition } from "react";
 
-/** Mínimo editable en la tabla de stock. Vacío = avisar solo al agotarse. */
-export function MinStockInput({ id, name, value, save }: {
-  id: string; name: string; value: number | null;
+/** Número editable dentro de una tabla. Vacío = sin valor. */
+export function InlineNumber({ id, label, value, digits, wide = false, save }: {
+  id: string; label: string; value: number | null; digits: number; wide?: boolean;
   save: (id: string, value: number | null) => Promise<{ ok: boolean }>;
 }) {
   const [text, setText] = useState(value?.toString() ?? "");
@@ -23,11 +23,11 @@ export function MinStockInput({ id, name, value, save }: {
     });
   }}>
     {failed && <span role="alert" className="text-xs text-destructive">No se guardó</span>}
-    <button type="submit" disabled={pending} aria-label={`Guardar mínimo de ${name}`}
+    <button type="submit" disabled={pending} aria-label={`Guardar: ${label}`}
       className={`grid size-9 place-items-center rounded-md bg-primary text-primary-foreground ${changed || pending ? "" : "invisible"}`}>
       {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" />}</button>
-    <input inputMode="numeric" aria-label={`Mínimo de ${name}`} value={text} placeholder="—" disabled={pending}
-      onChange={event => { setText(event.target.value.replace(/\D/g, "").slice(0, 5)); setFailed(false); }}
-      className="h-9 w-16 rounded-md border border-input bg-background px-2 text-right tabular-nums" />
+    <input inputMode="numeric" aria-label={label} value={text} placeholder="—" disabled={pending}
+      onChange={event => { setText(event.target.value.replace(/\D/g, "").slice(0, digits)); setFailed(false); }}
+      className={`h-9 rounded-md border border-input bg-background px-2 text-right tabular-nums ${wide ? "w-24" : "w-16"}`} />
   </form>;
 }

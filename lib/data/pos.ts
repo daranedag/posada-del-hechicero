@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
+import { internalBarcode } from "@/lib/labels";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { posMaxLines, undoMinutes, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
@@ -93,6 +94,27 @@ export async function voidPosSale(id: string, user: { id: string; name: string }
 export async function setMinStock(id: string, value: number | null) {
   const { rowCount } = await queryDatabase("admin", "UPDATE public.pdh_products SET min_stock = $2 WHERE id = $1 AND status <> 'archived'", [id, value]);
   return !!rowCount;
+}
+
+/** Código propio de la tienda para los productos que no traen uno. Los que ya tienen conservan el suyo. */
+export async function createInternalBarcodes(ids: string[]): Promise<Record<string, string>> {
+  return withDatabaseTransaction("admin", async client => {
+    const { rows } = await client.query("SELECT id, barcode FROM public.pdh_products WHERE id = ANY($1::uuid[]) AND status <> 'archived' ORDER BY id FOR UPDATE", [ids]);
+    const codes: Record<string, string> = {};
+    for (const row of rows) {
+      let code = row.barcode ? String(row.barcode) : null;
+      for (let attempt = 0; !code && attempt < 5; attempt++) {
+        const candidate = internalBarcode();
+        const { rowCount } = await client.query(`UPDATE public.pdh_products SET barcode = $2 WHERE id = $1
+          AND NOT EXISTS (SELECT 1 FROM public.pdh_products other WHERE other.barcode = $2)
+          AND NOT EXISTS (SELECT 1 FROM public.pdh_barcode_reference known WHERE known.barcode = $2)`, [row.id, candidate]);
+        if (rowCount) code = candidate;
+      }
+      if (!code) throw new Error("Sin código libre");
+      codes[String(row.id)] = code;
+    }
+    return codes;
+  });
 }
 
 /** Producto mínimo creado al escanear: se puede vender y contar, y queda oculto en la web hasta marcar «Mostrar en la web» en su ficha. */

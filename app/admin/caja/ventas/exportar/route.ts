@@ -1,5 +1,7 @@
 import { getAdminUser } from "@/lib/auth/admin";
 import { listSalesInRange } from "@/lib/data/pos";
+import { listCostHistory } from "@/lib/data/product-costs";
+import { marginPercent, summarizeMargin } from "@/lib/margin";
 import { parsePosFilter, reportPaymentMethods, salePayments, reportChannels, summarizePosSales, toCsv } from "@/lib/pos";
 import { orderNumber } from "@/lib/shop";
 
@@ -21,8 +23,10 @@ export async function GET(request: Request) {
     let name: string;
     if (params.vista === "productos") {
       const { products } = summarizePosSales(sales, filter.from, filter.to);
-      rows = [["Producto", "Tipo", "Unidades", "Venta antes de descuentos (CLP)"],
-        ...products.map(p => [p.name, p.type === "free" ? "Ítem libre" : p.type === "pokemon-single" ? "Carta Pokémon" : "Producto", p.units, p.total])];
+      const margins = summarizeMargin(sales, await listCostHistory()).products;
+      rows = [["Producto", "Tipo", "Unidades", "Venta antes de descuentos (CLP)", "Costo (CLP)", "Ganancia bruta (CLP)", "Margen %"],
+        ...products.map(p => [p.name, p.type === "free" ? "Ítem libre" : p.type === "pokemon-single" ? "Carta Pokémon" : "Producto", p.units, p.total,
+          ...(line => line ? [line.cost, line.profit, marginPercent(line) ?? ""] : ["", "", ""])(margins.get(p.key))])];
       name = "productos";
     } else {
       rows = [["N° venta", "Canal", "Fecha", "Estado", "Medio de pago", "N° boleta", "Vendedor", "Producto", "Cantidad", "Precio unitario", "Total línea", "Subtotal venta", "Descuento venta", "Total venta", "Nota", "Motivo anulación"]];

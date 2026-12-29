@@ -9,6 +9,7 @@ import { ImageKitPicker } from "@/components/imagekit-picker";
 import { boardGameAvailabilityLabels, productCatalogs, stockAvailability, type AdminBoardGame, type ProductCatalogKey } from "@/lib/board-games";
 import type { ImageKitAsset } from "@/lib/imagekit";
 import { physicalStock } from "@/lib/inventory";
+import { maxCost } from "@/lib/margin";
 import { maxMinStock } from "@/lib/stock-view";
 
 const fields = [
@@ -17,7 +18,7 @@ const fields = [
   { name: "duration", label: "Duración", maxLength: 40, placeholder: "Ej. 30–45 min" },
 ] as const;
 
-export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalog: ProductCatalogKey }) {
+export function BoardGameForm({ game, cost, catalog }: { game?: AdminBoardGame; cost: number | null; catalog: ProductCatalogKey }) {
   const [destination, setDestination] = useState(catalog);
   const { item, category } = productCatalogs[destination];
   const isBoardGame = category === "board-game";
@@ -36,6 +37,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     description: game?.description ?? "",
     price_clp: game?.price_clp?.toString() ?? "",
     stock: game ? physicalStock(game.stock, game.reserved_stock)?.toString() ?? "" : "",
+    cost_clp: cost?.toString() ?? "",
     min_stock: game?.min_stock?.toString() ?? "",
     availability: game?.availability ?? "disponible",
   });
@@ -112,6 +114,13 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
             <input className="pdh-input" name="price_clp" type="number" min={0} max={2147483647} step={1}
               value={values.price_clp} onChange={event => setField("price_clp", event.target.value)} />
             {fieldError("price_clp")}
+          </label>
+          <label className="grid content-start gap-2">
+            <span className="pdh-label">Costo de compra con IVA (opcional)</span>
+            <input className="pdh-input" name="cost_clp" type="number" min={0} max={maxCost} step={1}
+              value={values.cost_clp} onChange={event => setField("cost_clp", event.target.value)} />
+            <span className="text-xs text-muted-foreground">Lo que pagas por unidad. Solo lo ves tú y sirve para calcular la ganancia.</span>
+            {fieldError("cost_clp")}
           </label>
           <label className="grid gap-2">
             <span className="pdh-label">Stock físico total (unidades)</span>
