@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "nod
 
 /** Sin 0/O, 1/I/L: el código se lee en una pantalla y se escribe en otra. */
 const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const pinPattern = /^\d{4,6}$/;
+export const pinPattern = /^\d{4,8}$/;
 export const maxPinAttempts = 5;
 export const lockMinutes = 15;
 export const sessionHours = 14;
