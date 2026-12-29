@@ -9,7 +9,6 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
 import { adminCatalogProducts, getAdminBoardGame } from "@/lib/data/board-games";
 import { adminDb } from "@/lib/db/admin";
-import { queryDatabase } from "@/lib/db/server";
 import { publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
@@ -53,6 +52,15 @@ const boardGameInputSchema = inputSchema.extend({
   recommended_age: digits.transform(Number).pipe(z.number().int().min(0).max(99)),
 });
 
+// Un producto oculto solo se usa en caja e inventario: basta con su nombre.
+const optionalText = (max: number) => z.string().trim().max(max).transform(value => value || null);
+const hiddenInputSchema = inputSchema.extend({ description: z.string().trim().max(600) });
+const hiddenBoardGameInputSchema = hiddenInputSchema.extend({
+  players: optionalText(40),
+  duration: optionalText(40),
+  recommended_age: z.union([z.literal("").transform(() => null), digits.transform(Number).pipe(z.number().int().min(0).max(99))]),
+});
+
 export interface BoardGameFormState {
   message: string;
   errors?: Record<string, string[] | undefined>;
@@ -66,12 +74,16 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   const source = catalog.data;
   const key = destination.data;
   const { category, gameSystem, item } = productCatalogs[key];
-  const schema = category === "board-game" ? boardGameInputSchema : inputSchema;
+  const published = form.get("published") === "on";
+  const schema = category === "board-game"
+    ? (published ? boardGameInputSchema : hiddenBoardGameInputSchema)
+    : (published ? inputSchema : hiddenInputSchema);
   const result = schema.safeParse({ ...Object.fromEntries(form), images: form.getAll("images") });
   if (!result.success) return { message: "Revisa los campos indicados.", errors: result.error.flatten().fieldErrors };
   const { id, version, images, ...values } = result.data;
   let currentImages: BoardGameImage[] = [];
   let reserved = 0;
+  let wasPublished = false;
   const conflict = `El ${item} cambió mientras lo editabas. Vuelve a abrirlo desde el catálogo del panel e inténtalo nuevamente.`;
   if (id) {
     const { game, error } = await getAdminBoardGame(source, id);
@@ -79,14 +91,15 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     if (!game || game.version !== version) return { message: conflict };
     currentImages = game.images;
     reserved = game.reserved_stock;
+    wasPublished = game.published;
     if (reserved > 0 && (game.name !== values.name || source !== key)) return { message: "No puedes cambiar el nombre ni mover un producto con unidades reservadas. Resuelve sus pedidos primero." };
   }
   let available: number | null;
   try { available = availableFromPhysical(values.stock ?? (values.availability === "agotado" && reserved === 0 ? 0 : null), reserved); }
   catch (error) { return { message: "Revisa el stock físico.", errors: { stock: [error instanceof Error ? error.message : "Stock inválido."] } }; }
   // Imported products may be completed later. Preserve the previous photo
-  // requirement for manual creation and products that already have photos.
-  if (!images.length && (!id || currentImages.length)) {
+  // requirement for whatever becomes public and products that already have photos.
+  if (published && !images.length && (!wasPublished || currentImages.length)) {
     return { message: "Revisa los campos indicados.", errors: { images: ["Agrega al menos una imagen."] } };
   }
 
@@ -112,23 +125,21 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   }
 
   const [cover, ...gallery] = verifiedImages;
-  const fields = { ...values, stock: available, availability: stockAvailability(values.availability, available),
+  const fields = { ...values, description: values.description || values.name, status: published ? "published" : "draft", stock: available, availability: stockAvailability(values.availability, available),
     ...(cover ?? { image_url: null, image_key: null }), gallery_images: JSON.stringify(gallery), category, game_system: gameSystem };
   const saved = await (id
     // xmin identifies the row version so another save cannot change the gallery while we verify images.
     ? adminCatalogProducts(source).update(fields).eq("id", id).eq("xmin", version)
-    : adminDb.from("pdh_products").insert([{ ...fields, status: "published", slug: `${item}-${randomUUID()}` }]))
+    : adminDb.from("pdh_products").insert([{ ...fields, slug: `${item}-${randomUUID()}` }]))
     .select("id").maybeSingle();
   if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
-  // Un producto creado con el lector nace oculto: se publica al completarlo aquí con su foto.
-  if (id && cover) await queryDatabase("admin", "UPDATE public.pdh_products SET status = 'published' WHERE id = $1 AND status = 'draft'", [id]);
 
   invalidatePublicProducts();
   revalidatePath(adminCatalogPath);
   const changed = [productHref({ id: String(saved.data.id), name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
-  after(() => submitToIndexNow(changed));
-  const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : "guardado"}`;
+  if (published || wasPublished) after(() => submitToIndexNow(changed));
+  const savedCatalog = `${adminCatalogHref(key)}&estado=${source !== key && id ? "trasladado" : published ? "guardado" : "oculto"}`;
   redirect(id ? savedCatalog : `${savedCatalog}&editar=${saved.data.id}`);
 }
 

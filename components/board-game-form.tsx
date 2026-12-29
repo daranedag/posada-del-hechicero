@@ -25,6 +25,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     ...image,
     reference: `existing:${index}`,
   })) ?? []);
+  const [published, setPublished] = useState(game?.published ?? true);
   const [galleryMessage, setGalleryMessage] = useState("");
   const [values, setValues] = useState({
     name: game?.name ?? "",
@@ -36,7 +37,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
     stock: game ? physicalStock(game.stock, game.reserved_stock)?.toString() ?? "" : "",
     availability: game?.availability ?? "disponible",
   });
-  const saveLabel = `${game ? "Guardar" : "Publicar"} ${item}`;
+  const saveLabel = `${game || !published ? "Guardar" : "Publicar"} ${item}`;
   const reserved = game?.reserved_stock ?? 0;
   const available = values.stock === "" ? null : Math.max(0, Number(values.stock) - reserved);
   function setField(name: keyof typeof values, value: string) {
@@ -71,18 +72,29 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
           </select>
           {game && destination !== catalog && <span className="text-sm text-muted-foreground">Al guardar se trasladará el producto, conservando sus datos y fotos.</span>}
         </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-input p-4">
+          <input type="checkbox" name="published" className="mt-0.5 size-5 shrink-0 accent-primary" checked={published}
+            onChange={event => setPublished(event.target.checked)} />
+          <span className="grid gap-1">
+            <span className="font-semibold">Mostrar en la web</span>
+            <span className="text-sm text-muted-foreground">{published
+              ? "Aparece en el catálogo público."
+              : "Los clientes no lo ven ni pueden comprarlo online. Sigue con su stock en la caja y el inventario. Solo el nombre es obligatorio."}</span>
+            {!published && reserved > 0 && <span className="text-sm">Los pedidos online que ya lo reservaron siguen su curso.</span>}
+          </span>
+        </label>
         <div className="grid gap-4 sm:grid-cols-2">
           {(isBoardGame ? fields : fields.slice(0, 1)).map(({ name, label, maxLength, ...props }) => (
             <label key={name} className={`grid gap-2 ${name === "name" ? "sm:col-span-2" : ""}`}>
               <span className="pdh-label">{label}</span>
-              <input {...props} className="pdh-input" name={name} maxLength={maxLength} required
+              <input {...props} className="pdh-input" name={name} maxLength={maxLength} required={published || name === "name"}
                 value={values[name]} onChange={event => setField(name, event.target.value)} />
               {fieldError(name)}
             </label>
           ))}
           {isBoardGame && <label className="grid gap-2">
             <span className="pdh-label">Edad recomendada (años)</span>
-            <input className="pdh-input" name="recommended_age" type="number" min={0} max={99} step={1} required
+            <input className="pdh-input" name="recommended_age" type="number" min={0} max={99} step={1} required={published}
               value={values.recommended_age} onChange={event => setField("recommended_age", event.target.value)} />
             {fieldError("recommended_age")}
           </label>}
@@ -104,7 +116,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
         </div>
         <label className="grid gap-2">
           <span className="pdh-label">Descripción corta</span>
-          <textarea className="pdh-input min-h-28" name="description" maxLength={600} required
+          <textarea className="pdh-input min-h-28" name="description" maxLength={600} required={published}
             value={values.description} onChange={event => setField("description", event.target.value)} />
           {fieldError("description")}
         </label>
@@ -154,7 +166,7 @@ export function BoardGameForm({ game, catalog }: { game?: AdminBoardGame; catalo
           {galleryMessage && <p role="status" className="text-sm text-muted-foreground">{galleryMessage}</p>}
           {fieldError("images")}
           <ImageKitPicker onSelect={addImage} multiple maxFiles={Math.max(0, 50 - images.length)} saveLabel={saveLabel}>
-            <fieldset disabled={images.length === 0 && (!game || game.images.length > 0)} className="flex min-w-0 justify-end">
+            <fieldset disabled={published && images.length === 0 && (!game?.published || game.images.length > 0)} className="flex min-w-0 justify-end">
               <FormSubmitButton label={saveLabel} />
             </fieldset>
           </ImageKitPicker>

@@ -74,11 +74,11 @@ export const getBoardGames = cache(async (catalog: ProductCatalogKey) => {
 
 export async function getAdminBoardGames(catalog: ProductCatalogKey, query: string, requestedPage: number) {
   const { category, gameSystem } = productCatalogs[catalog];
-  type Row = Pick<AdminBoardGame, "id" | "name" | "availability" | "stock" | "reserved_stock">;
+  type Row = Pick<AdminBoardGame, "id" | "name" | "availability" | "stock" | "reserved_stock" | "published">;
   try {
     const { rows: [result] } = await queryDatabase("admin", `
       WITH matches AS (
-        SELECT id, name, availability, stock, reserved_stock
+        SELECT id, name, availability, stock, reserved_stock, status = 'published' AS published
         FROM public.pdh_products
         WHERE category = $1 AND ($2::text IS NULL OR game_system = $2)
           AND ($3::text = '' OR strpos(lower(name), lower($3::text)) > 0)
@@ -97,11 +97,11 @@ export async function getAdminBoardGames(catalog: ProductCatalogKey, query: stri
 }
 
 export async function getAdminBoardGame(catalog: ProductCatalogKey, id: string) {
-  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},reserved_stock,xmin`).eq("id", id).maybeSingle();
+  const { data, error } = await adminCatalogProducts(catalog).select(`${columns},status,reserved_stock,xmin`).eq("id", id).maybeSingle();
   if (!data) return { game: null, error: !!error };
 
-  const { xmin, reserved_stock, ...row } = data as unknown as BoardGameRow & { xmin: string; reserved_stock: number };
-  const game: AdminBoardGame = { ...withImages(row), reserved_stock, version: String(xmin) };
+  const { xmin, reserved_stock, status, ...row } = data as unknown as BoardGameRow & { xmin: string; reserved_stock: number; status: string };
+  const game: AdminBoardGame = { ...withImages(row), published: status === "published", reserved_stock, version: String(xmin) };
   return { game, error: false };
 }
 

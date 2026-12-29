@@ -88,7 +88,7 @@ export async function voidPosSale(id: string, user: { id: string; name: string }
   }
 }
 
-/** Producto mínimo creado al escanear: se puede vender y contar, y queda oculto en la web hasta completarlo con foto. */
+/** Producto mínimo creado al escanear: se puede vender y contar, y queda oculto en la web hasta marcar «Mostrar en la web» en su ficha. */
 export async function createDraftProduct(input: { name: string; price: number; barcode: string; catalog: ProductCatalogKey }): Promise<PosCatalogItem> {
   const { category, gameSystem, item } = productCatalogs[input.catalog];
   const { rows } = await queryDatabase("admin", `INSERT INTO public.pdh_products (slug, category, game_system, name, description, price_clp, availability, status, barcode)
