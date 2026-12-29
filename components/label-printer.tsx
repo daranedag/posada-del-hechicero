@@ -4,25 +4,11 @@ import { LoaderCircle, Printer, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { ProductThumb } from "@/components/product-thumb";
 import { labelFormats, labelsHtml, maxLabels, type LabelFormat } from "@/lib/labels";
+import { printHtml } from "@/lib/print-html";
 import { searchPosCatalog, type PosCatalogItem } from "@/lib/pos";
 
 interface Line { item: PosCatalogItem; copies: number }
 type CreateCodes = (ids: string[]) => Promise<{ ok: true; codes: Record<string, string> } | { ok: false; message: string }>;
-
-/** Imprime el documento en un marco aparte: el menú y los colores del panel no llegan a la etiqueta. */
-function printHtml(html: string) {
-  const frame = document.createElement("iframe");
-  frame.title = "Etiquetas";
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  frame.onload = () => {
-    const view = frame.contentWindow;
-    if (!view) return;
-    view.onafterprint = () => setTimeout(() => frame.remove(), 500);
-    view.focus(); view.print();
-  };
-  frame.srcdoc = html;
-  document.body.append(frame);
-}
 
 export function LabelPrinter({ catalog, createCodes }: { catalog: PosCatalogItem[]; createCodes: CreateCodes }) {
   const [query, setQuery] = useState("");
@@ -55,7 +41,7 @@ export function LabelPrinter({ catalog, createCodes }: { catalog: PosCatalogItem
         setLines(ready);
         if (ready.some(line => !line.item.barcode)) { setError("Un producto ya no existe. Quítalo de la lista."); return; }
       }
-      printHtml(labelsHtml(ready.map(({ item, copies }) => ({ name: item.name, code: item.barcode!, price: item.price, copies })), format, options));
+      printHtml(labelsHtml(ready.map(({ item, copies }) => ({ name: item.name, code: item.barcode!, price: item.price, copies })), format, options), "Etiquetas");
     });
   }
 

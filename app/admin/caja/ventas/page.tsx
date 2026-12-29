@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronDown, Download, ScanBarcode } from "lucide-react";
 import { PosVoidSale } from "@/components/pos-terminal";
+import { PrintVoucherButton } from "@/components/voucher-print";
 import { voidSaleAction } from "../actions";
 import { requireAdmin } from "@/lib/auth/admin";
 import { listSalesInRange, listSellers } from "@/lib/data/pos";
@@ -159,7 +160,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
                   {sale.discount_clp > 0 && <p className="mt-2 text-right">Descuento: −{clp(sale.discount_clp)}</p>}
                   {sale.note && <p className="mt-2 text-muted-foreground">Nota: {sale.note}</p>}
                   {sale.order_id ? <Link href={`/admin/pedidos?filtro=todos&pedido=${sale.order_id}`} prefetch={false} className="mt-2 inline-block text-xs font-semibold text-link hover:underline">Ver el pedido</Link>
-                    : <PosVoidSale sale={sale} voidAction={voidSaleAction} />}
+                    : <><PrintVoucherButton sale={sale} /><PosVoidSale sale={sale} voidAction={voidSaleAction} /></>}
                 </div>
               </details>
             </li>)}
