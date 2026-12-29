@@ -28,3 +28,11 @@ test("stock: por reponer, sin cargar y valor con lo apartado", () => {
   assert.deepEqual(filterStock(catalog, "sin-cargar", "").map(i => i.name), ["Nada"]);
   assert.deepEqual(summarizeStock(catalog), { units: 8, value: 8000, counts: { todos: 5, reponer: 1, "sin-cargar": 1 } });
 });
+
+test("caja: un vendedor solo puede agregar efectivo, no sacarlo", async () => {
+  const { cashMovementSchema, sellerCashMovementSchema } = await import("../lib/cash");
+  const base = { id: "5b2e9597-ef03-428c-ab6b-ec338da963e5", amount: 1500, reason: "sencillo" };
+  assert.equal(sellerCashMovementSchema.safeParse({ ...base, kind: "ingreso" }).success, true);
+  assert.equal(sellerCashMovementSchema.safeParse({ ...base, kind: "retiro" }).success, false);
+  assert.equal(cashMovementSchema.safeParse({ ...base, kind: "retiro" }).success, true);
+});

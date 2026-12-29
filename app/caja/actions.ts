@@ -6,7 +6,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
-import { cashMovementSchema, closeCashSchema, openCashSchema, type CashResult } from "@/lib/cash";
+import { closeCashSchema, openCashSchema, sellerCashMovementSchema, type CashResult } from "@/lib/cash";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
 import { sendLastCloseReport } from "@/lib/data/cash-report";
 import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
@@ -87,7 +87,8 @@ export async function sellerOpenCashAction(input: unknown): Promise<CashResult> 
   return cash(async name => parsed.success ? openCash(parsed.data.opening, name) : invalidCash);
 }
 export async function sellerCashMovementAction(input: unknown): Promise<CashResult> {
-  const parsed = cashMovementSchema.safeParse(input);
+  const parsed = sellerCashMovementSchema.safeParse(input);
+  if (!parsed.success && (input as { kind?: unknown } | null)?.kind === "retiro") return { ok: false, error: "Solo el administrador puede sacar efectivo de la caja." };
   return cash(async name => parsed.success ? addCashMovement(parsed.data, name) : invalidCash);
 }
 /** Cierre a ciegas: el vendedor informa lo que contó y nunca recibe cuánto debía haber. */
