@@ -114,7 +114,7 @@ export async function authorizeDeviceAction(_: PosAccessState, form: FormData): 
 
 export async function pinLoginAction(_: PosAccessState, form: FormData): Promise<PosAccessState> {
   const parsed = z.object({ seller: z.string().uuid(), pin: z.string().regex(pinPattern) }).safeParse({ seller: form.get("seller"), pin: form.get("pin") });
-  if (!parsed.success) return { error: "Elige tu nombre y escribe tu PIN de 4 a 6 números." };
+  if (!parsed.success) return { error: "Elige tu nombre y escribe tu PIN de 4 a 8 números." };
   const locked = { error: `Demasiados intentos. Espera ${lockMinutes} minutos o pide al administrador un PIN nuevo.` };
   const store = await cookies();
   try {

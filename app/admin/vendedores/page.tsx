@@ -19,11 +19,11 @@ const messages: Record<string, string> = {
   "equipo-quitado": "Computador desautorizado: ya no abre la caja.",
   "codigo-quitado": "Código quitado. La próxima vez que se escanee, se volverá a preguntar qué producto es.",
   invalido: "Revisa los datos.",
-  "pin-invalido": "El PIN debe tener de 4 a 6 números, y no puede ser repetido ni seguido (como 1111 o 1234).",
+  "pin-invalido": "El PIN debe tener de 4 a 8 números, y no puede ser repetido ni seguido (como 1111 o 1234).",
   error: "No se pudo guardar. Inténtalo nuevamente.",
 };
 const field = "h-11 w-full rounded-lg border border-input bg-background px-3";
-const pinField = { name: "pin", required: true, type: "text", inputMode: "numeric", pattern: "[0-9]{4,6}", title: "4 a 6 números", maxLength: 6, autoComplete: "off" } as const;
+const pinField = { name: "pin", required: true, type: "text", inputMode: "numeric", pattern: "[0-9]{4,8}", title: "4 a 8 números", maxLength: 8, autoComplete: "off" } as const;
 
 export default async function SellersPage({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
   await requireAdmin();
@@ -45,7 +45,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
         <h2 className="text-2xl">Personal</h2>
         <AdminActionForm action={createSellerAction} className="pdh-panel grid gap-4 p-5 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
           <label className="grid gap-1 text-sm font-semibold">Nombre<input name="name" required minLength={2} maxLength={80} autoComplete="off" className={field} /></label>
-          <label className="grid gap-1 text-sm font-semibold">PIN (4 a 6 números)<input {...pinField} className={field} /></label>
+          <label className="grid gap-1 text-sm font-semibold">PIN (4 a 8 números)<input {...pinField} className={field} /></label>
           <button className="pdh-button-primary h-11 px-5"><UserPlus aria-hidden="true" className="size-4" /> Agregar vendedor</button>
         </AdminActionForm>
         <ul className="grid gap-2">

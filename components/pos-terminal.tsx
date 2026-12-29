@@ -4,6 +4,7 @@ import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, Triangl
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ProductThumb } from "@/components/product-thumb";
+import { PrintVoucherButton, VoucherPrompt } from "@/components/voucher-print";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
 import {
@@ -52,7 +53,11 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const [requestId, setRequestId] = useState<string | null>(null);
   const [free, setFree] = useState<{ name: string; price: string; quantity: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  // Venta recién cobrada: se ofrece su comprobante cuando llega en la lista de hoy.
+  const [voucher, setVoucher] = useState<number | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const cartRef = useRef<HTMLElement>(null);
+  const [cartVisible, setCartVisible] = useState(true);
 
   const quick = useMemo(() => catalog.filter(item => item.quick), [catalog]);
   const results = useMemo(() => searchPosCatalog(catalog, query), [catalog, query]);
@@ -63,6 +68,8 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
     return item && line.type !== "free" ? { ...line, name: item.name, price: item.price, stock: item.stock, reserved: item.reserved } : line;
   });
   const subtotal = lines.reduce((sum, line) => sum + linePrice(line) * line.quantity, 0);
+  const units = posUnits(lines);
+  const voucherSale = voucher === null ? undefined : todaySales.find(sale => sale.number === voucher && sale.status === "completed");
   const discountValue = Math.min(Math.max(0, Math.round(Number(discount || "0"))), subtotal);
   const total = subtotal - discountValue;
   const missingPrice = lines.some(line => (line.type === "free" || line.price === null) && !/^\d{1,8}$/.test(line.manualPrice));
@@ -82,6 +89,13 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   }, [router]);
 
   useEffect(() => {
+    if (!cartRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => setCartVisible(entry.isIntersecting), { rootMargin: "0px 0px -40%" });
+    observer.observe(cartRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "F2") { event.preventDefault(); search.current?.focus(); }
       if (event.key === "F9") { event.preventDefault(); document.getElementById("pos-charge")?.click(); }
@@ -97,7 +111,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
       if (existing) return lines.map(line => line.key === key ? { ...line, quantity: Math.min(line.quantity + 1, 999) } : line);
       return [...lines, { key, type: item.type, id: item.id, name: item.name, quantity: 1, price: item.price, manualPrice: "", stock: item.stock, reserved: item.reserved }];
     });
-    setQuery(""); setShort(null); setMessage(null);
+    setQuery(""); setShort(null); setMessage(null); setVoucher(null);
     search.current?.focus();
   }
 
@@ -147,7 +161,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
         else setMessage({ tone: "error", text: result.error });
         return;
       }
-      setRequestId(null);
+      setRequestId(null); setVoucher(result.number);
       if (result.total !== total) {
         // El primer intento sí llegó y la venta se modificó antes de reintentar.
         setMessage({ tone: "error", text: `La venta ya había quedado registrada antes del corte: N° ${result.number} por ${clp(result.total)}, sin tus últimos cambios. Cobra solo lo que falte.` });
@@ -181,7 +195,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)] xl:items-start">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)] xl:grid-rows-[auto_1fr] xl:items-start">
       <div className="grid gap-4">
         <div className="relative">
           <Barcode aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-link" />
@@ -193,6 +207,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
 
         {message && <p role="status" className={`flex items-start gap-2 rounded-lg border p-3 text-sm font-semibold ${message.tone === "ok" ? "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100" : "border-red-300 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100"}`}>
           {message.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
+        {voucherSale && <VoucherPrompt sale={voucherSale} onClose={() => { setVoucher(null); search.current?.focus(); }} />}
 
         {unknownCode && <UnknownCode key={unknownCode} code={unknownCode} catalog={catalog} lookup={actions.lookup} busy={pending} onPick={pickForCode} onDismiss={resolveCode}>
           {(reference, primary) => <NamePriceForm primary={primary} reference={reference} title="¿No está en la web? Véndelo igual" button="Agregar a la venta" busy={pending}
@@ -242,11 +257,9 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           <label className="grid gap-1 text-sm font-semibold">Cantidad<input inputMode="numeric" value={free.quantity} onChange={e => setFree({ ...free, quantity: e.target.value.replace(/\D/g, "") })} className={input} /></label>
           <button className="pdh-button-primary h-11 px-4">Agregar</button>
         </form>}
-
-        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} undoAction={actions.undo} onChanged={() => { setMessage({ tone: "ok", text: "Venta anulada. El stock volvió." }); router.refresh(); }} />
       </div>
 
-      <section aria-label="Venta en curso" className="pdh-panel grid gap-4 p-5 xl:sticky xl:top-6">
+      <section ref={cartRef} aria-label="Venta en curso" className="pdh-panel grid scroll-mt-4 gap-4 p-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-2 xl:row-start-1">
         <div className="flex items-center justify-between"><h2 className="text-2xl">Venta en curso</h2>
           {cart.length > 0 && <button type="button" onClick={() => { clear(); setRequestId(null); }} className="text-sm font-semibold text-muted-foreground hover:text-foreground">Vaciar</button>}</div>
         {lines.length ? <ul className="grid gap-2">
@@ -330,6 +343,15 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           {pending ? "Registrando…" : codes.length ? "Falta resolver un código nuevo" : missingPrice ? "Falta escribir un precio" : lines.length && !payment ? "Elige cómo paga" : !splitReady ? "Completa el pago dividido" : `Cobrar ${clp(total)}`}
         </button>}
       </section>
+
+      <div className="xl:col-start-1 xl:row-start-2">
+        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} undoAction={actions.undo} onChanged={() => { setMessage({ tone: "ok", text: "Venta anulada. El stock volvió." }); router.refresh(); }} />
+      </div>
+
+      {/* En pantallas chicas la venta queda más abajo: esta barra muestra que el producto sí se agregó. */}
+      {lines.length > 0 && !cartVisible && <button type="button" onClick={() => cartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        className="pdh-button-primary fixed inset-x-4 bottom-4 z-40 h-14 justify-between px-5 text-base shadow-lg xl:hidden">
+        <span>Ver venta · {units} {units === 1 ? "producto" : "productos"}</span><b className="tabular-nums">{clp(total)}</b></button>}
     </div>
   );
 }
@@ -363,6 +385,7 @@ function TodaySales({ title, sales, voidAction, undoAction, onChanged }: { title
             <b className={`tabular-nums ${sale.status === "voided" ? "line-through" : ""}`}>{clp(sale.total_clp)}</b>
           </div>
           <p className="mt-1 text-muted-foreground">{sale.items.map(item => `${item.quantity}× ${item.name}`).join(" · ")}</p>
+          {sale.status === "completed" && <PrintVoucherButton sale={sale} />}
           <PosVoidSale sale={sale} voidAction={voidAction ?? (canUndo(sale) ? undoAction : undefined)} undo={!voidAction} onChanged={onChanged} />
         </li>) : <li className="text-sm text-muted-foreground">Todavía no hay ventas hoy.</li>}
       </ul>

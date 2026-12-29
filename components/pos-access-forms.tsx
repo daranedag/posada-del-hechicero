@@ -32,7 +32,7 @@ export function PosPinForm({ sellers }: { sellers: { id: string; name: string }[
           <input type="radio" name="seller" value={id} required checked={seller === id} onChange={() => setSeller(id)} className="sr-only" />{name}</label>)}
       </div>
     </fieldset>
-    <label className="grid gap-2 text-sm font-semibold">PIN<input ref={pin} name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" title="4 a 6 números" minLength={4} maxLength={6} required autoComplete="off" className={field} /></label>
+    <label className="grid gap-2 text-sm font-semibold">PIN<input ref={pin} name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,8}" title="4 a 8 números" minLength={4} maxLength={8} required autoComplete="off" className={field} /></label>
     {state.error && <p role="alert" className={alert}>{state.error}</p>}
     <button disabled={pending || !seller} className="pdh-button-primary h-12 w-full disabled:opacity-60">{pending && <Spinner />} Entrar</button>
   </form>;

@@ -1,4 +1,5 @@
 import { ScanBarcode } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { PosDeviceForm, PosPinForm } from "@/components/pos-access-forms";
@@ -25,6 +26,7 @@ export default async function PosLogin() {
           : !device ? <PosDeviceForm />
           : sellers.length ? <PosPinForm sellers={sellers} />
           : <p className="mt-5 text-sm text-muted-foreground">Todavía no hay vendedores con acceso. El administrador los crea en Admin → Vendedores.</p>}
+        <p className="mt-6 border-t border-border pt-5 text-sm text-muted-foreground">¿Eres administrador? No necesitas PIN: <Link href="/admin/caja" prefetch={false} className="font-semibold text-link underline underline-offset-4">vende con tu cuenta</Link>.</p>
       </div>
     </main>
   );

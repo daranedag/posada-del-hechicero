@@ -115,7 +115,7 @@ export default async function ProductPage({ params }: Props) {
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {canBuy(product.price_clp, product.stock, availability) && <><AddToCartButton item={{type:"product",id:product.id}} stock={product.stock!} selectQuantity className="sm:col-span-2" /><p className="text-sm text-muted-foreground sm:col-span-2">Solicita tu pedido sin pagar todavía. La tienda verifica el stock y te envía el enlace de pago si lo aprueba. Retiro gratuito en tienda; despacho por consulta.</p></>}
+            {canBuy(product.price_clp, product.stock, availability) && <><AddToCartButton item={{type:"product",id:product.id}} stock={product.stock!} selectQuantity className="sm:col-span-2" /><p className="text-sm text-muted-foreground sm:col-span-2">Solicita tu pedido sin pagar todavía. La tienda verifica el stock y te envía el enlace de pago si lo aprueba. Retiro gratuito en tienda o envío por pagar a todo Chile con Starken o Chilexpress.</p></>}
             <InstagramMessageButton secondary={canBuy(product.price_clp, product.stock, availability)} label="Consultar por Instagram" accessibleLabel={`Consultar por ${product.name} en Instagram`}
               message={`Hola, quisiera consultar por el ${productLabel} «${product.name}». ¿Me pueden contar sobre su disponibilidad?`} />
             <AddToConsultButton className="self-start" item={{ id: product.id, name: product.name, kind: title, price }} />
