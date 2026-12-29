@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { legalUpdatedAt } from "@/lib/legal";
+import { isShipping, sameShipping, shippingSchema, type OrderDelivery } from "@/lib/shipping";
 
 export const maxCartItems = 30;
 export const maxQuantity = 99;
@@ -28,6 +29,8 @@ export const checkoutSchema = checkoutContactSchema.extend({
   expectedNames: z.array(z.string().min(1).max(1000)).max(maxCartItems),
   expectedTotal: z.number().int().positive().max(2147483647),
   registered: z.boolean(),
+  /** null = retiro en tienda. */
+  shipping: shippingSchema.nullish().transform(value => value ?? null),
   accepted: z.literal(true),
   version: z.literal(contractVersion),
 });
@@ -48,10 +51,11 @@ export function quoteMatches(quote: Quote, input: Checkout) {
     && quote.lines.length === input.items.length && quote.lines.length === input.expectedPrices.length && quote.lines.length === input.expectedNames.length
     && quote.lines.every((line, i) => cartKey(line) === cartKey(input.items[i]) && line.quantity === input.items[i].quantity && line.unitPrice === input.expectedPrices[i] && line.name === input.expectedNames[i]);
 }
-export function sameOrderRequest(order: { user_id: string | null; customer_name: string; customer_email: string; customer_phone: string; items: CartLine[]; total_clp: number; terms_version: string }, input: Checkout, userId: string | null, email: string) {
+export function sameOrderRequest(order: { user_id: string | null; customer_name: string; customer_email: string; customer_phone: string; items: CartLine[]; total_clp: number; terms_version: string } & OrderDelivery, input: Checkout, userId: string | null, email: string) {
   return order.user_id === userId && input.registered === !!userId
     && order.customer_name === input.name && order.customer_email.toLowerCase() === email.toLowerCase()
     && order.customer_phone === input.phone && order.terms_version === input.version
+    && sameShipping(isShipping(order) ? order.shipping : null, input.shipping)
     && quoteMatches({ lines: order.items, total: order.total_clp, issues: [] }, input);
 }
 export const orderLabels: Record<string, string> = {

@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
-import { ShoppingCart, ShieldCheck, Store, Trash2, ArrowRight, ArrowLeft, Check, Package, Loader2 } from "lucide-react";
+import { ShoppingCart, ShieldCheck, Trash2, ArrowRight, ArrowLeft, Check, Package, Loader2 } from "lucide-react";
 import { cartKey, clp, checkoutContactSchema, contractVersion, maxQuantity, pickupDetails, type CartItem } from "@/lib/shop";
 import Image from "@/components/site-image";
 import { brand } from "@/lib/brand";
 import { clearPurchased, setQuantity, useCart } from "./cart";
 
 import { useCartQuote } from "./use-cart-quote";
+import { DeliveryFields, emptyShipping, type DeliveryMethod, type ShippingErrors } from "./delivery-fields";
+import { shippingLines, shippingSchema, shippingTotalLabel } from "@/lib/shipping";
 import { cartEstimate } from "@/lib/cart-estimate";
 import { CartItemSkeleton, CartLoadingStatus } from "./cart-loading";
 
@@ -34,6 +36,9 @@ export function CheckoutCart() {
   const [guestName, setName] = useState<string | null>(null);
   const [guestEmail, setEmail] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
+  const [method, setMethod] = useState<DeliveryMethod>("pickup");
+  const [draft, setDraft] = useState(emptyShipping);
+  const [shippingErrors, setShippingErrors] = useState<ShippingErrors>({});
   const [acceptedKey, setAcceptedKey] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [details, setDetails] = useState(false);
@@ -52,7 +57,9 @@ export function CheckoutCart() {
   const previewTotal = current?.quote.total ?? (estimate.complete ? estimate.total : null);
   const name = guestName ?? display?.account?.name ?? "";
   const email = guestEmail ?? display?.account?.email ?? "";
-  const reviewKey = JSON.stringify([itemsKey, current?.quote, current?.account, registered, name, email, phone, version, contractVersion]);
+  const reviewKey = JSON.stringify([itemsKey, current?.quote, current?.account, registered, name, email, phone, method, draft, version, contractVersion]);
+  const shipping = method === "shipping" ? shippingSchema.safeParse(draft).data ?? null : null;
+  const deliveryReady = method === "pickup" || !!shipping;
     const accepted = acceptedKey === reviewKey && reviewedKey === reviewKey;
   const signed = !!display?.account && registered;
   const step = confirmed ? 3 : details ? 2 : 1;
@@ -60,14 +67,14 @@ export function CheckoutCart() {
   function goTo(value: number) { setDetails(value >= 2); setConfirmed(value === 3); setAcceptedKey(""); requestAnimationFrame(() => heading.current?.focus()); }
 
   async function confirm() {
-    if (!current || pending.current || conflictId || attemptUnavailable || !accepted || current.quote.issues.length || !current.enabled || !confirmed) return;
+    if (!current || pending.current || conflictId || attemptUnavailable || !accepted || current.quote.issues.length || !current.enabled || !confirmed || !deliveryReady) return;
     pending.current = true; setBusy(true); setError("");
     attempt.current ??= attemptFor();
     try {
       const res = await fetch("/api/compras/confirmar", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
           id: attempt.current, items, expectedPrices: current.quote.lines.map(i => i.unitPrice), expectedNames: current.quote.lines.map(i => i.name), expectedTotal: current.quote.total,
-          registered: signed, name: signed ? current.account!.name : name, email: signed ? current.account!.email : email, phone,
+          registered: signed, name: signed ? current.account!.name : name, email: signed ? current.account!.email : email, phone, shipping,
           version: contractVersion, accepted: true,
         }),
       });
@@ -138,22 +145,23 @@ export function CheckoutCart() {
           removeAttempt(); attempt.current = null; setConflictId(null); setAttemptUnavailable(false); setError(""); edit();
         }}>Iniciar otro pedido</button>
       </div>}
-      {details && (!confirmed ? <form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); if (!validQuote) return; const result = checkoutContactSchema.safeParse({name: signed ? current!.account!.name : name, email: signed ? current!.account!.email : email, phone}); if (!result.success) { const fields = result.error.flatten().fieldErrors; setFieldErrors({name:fields.name?.[0], email:fields.email?.[0], phone:fields.phone?.[0]}); const first = (["name", "email", "phone"] as const).find(field => fields[field]?.length); if (first) document.getElementById(`checkout-${first}`)?.focus(); return; } setFieldErrors({}); setReviewedKey(reviewKey); goTo(3); }}>
+      {details && (!confirmed ? <form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); if (!validQuote) return; const result = checkoutContactSchema.safeParse({name: signed ? current!.account!.name : name, email: signed ? current!.account!.email : email, phone}); const delivery = method === "shipping" ? shippingSchema.safeParse(draft) : null; if (!result.success || delivery?.success === false) { const fields = result.error?.flatten().fieldErrors ?? {}; const shippingFields = delivery?.error?.flatten().fieldErrors ?? {}; setFieldErrors({name:fields.name?.[0], email:fields.email?.[0], phone:fields.phone?.[0]}); setShippingErrors({region:shippingFields.region?.[0], comuna:shippingFields.comuna?.[0], address:shippingFields.address?.[0], rut:shippingFields.rut?.[0]}); const first = (["name", "email", "phone"] as const).find(field => fields[field]?.length) ?? (["region", "comuna", "address", "rut"] as const).find(field => shippingFields[field]?.length); if (first) document.getElementById(`checkout-${first}`)?.focus(); return; } setFieldErrors({}); setShippingErrors({}); setReviewedKey(reviewKey); goTo(3); }}>
         {display?.account ? <fieldset className="grid gap-2"><legend className="mb-1 font-bold">Comprar</legend>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="buyer" checked={registered} onChange={() => { setRegistered(true); edit(); }} /> Con mi cuenta de Mi Posada</label>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="buyer" checked={!registered} onChange={() => { setRegistered(false); edit(); }} /> Como invitado</label>
         </fieldset> : <div className="rounded-lg bg-secondary p-3 text-sm">Compra como invitado o <Link href="/mi-posada/ingresar?next=/carro" className="font-bold text-link underline">ingresa con Google</Link>. No necesitas crear una cuenta.</div>}
         {([{field:"name",label:"Nombre completo",type:"text",autoComplete:"name",max:120,value:signed ? display!.account!.name : name,set:setName}, {field:"email",label:"Correo para confirmación",type:"email",autoComplete:"email",max:150,value:signed ? display!.account!.email : email,set:setEmail}, {field:"phone",label:"Teléfono de contacto",type:"tel",autoComplete:"tel",max:22,value:phone,set:setPhone}] as const).map(input => <div key={input.field} className="grid gap-1"><label htmlFor={`checkout-${input.field}`} className="pdh-label">{input.label}</label><input id={`checkout-${input.field}`} name={input.field} type={input.type} required maxLength={input.max} autoComplete={input.autoComplete} spellCheck={input.field !== "email"} readOnly={signed && input.field !== "phone"} className="pdh-input" value={input.value} aria-invalid={!!fieldErrors[input.field]} aria-describedby={fieldErrors[input.field] ? `checkout-error-${input.field}` : undefined} onChange={e=>{input.set(e.target.value);setFieldErrors(previous=>({...previous,[input.field]:undefined}));}} />{fieldErrors[input.field] && <p id={`checkout-error-${input.field}`} className="text-sm text-destructive">{fieldErrors[input.field]}</p>}</div>)}
-        <div className="rounded-lg border border-input p-3 text-sm"><Store className="mb-2 size-5 text-ornament" /><strong>Retiro gratuito en tienda</strong><p className="mt-1">{brand.address}</p><p className="mt-1 text-muted-foreground">{pickupDetails} {brand.hours}</p><p className="mt-2 text-muted-foreground">¿Necesitas despacho? <a href={brand.instagramUrl} target="_blank" rel="noreferrer" className="font-bold text-link">Consulta costo y plazo con la tienda.</a></p></div>
+        <DeliveryFields method={method} onMethod={value => { setMethod(value); edit(); }} value={draft} errors={shippingErrors} onChange={value => { setDraft(value); setShippingErrors({}); edit(); }} />
         <button type="submit" className="pdh-button-primary w-full disabled:opacity-50" disabled={busy || !!conflictId || attemptUnavailable || !validQuote}>Revisar pedido <ArrowRight className="size-4" /></button>
         {previewTotal !== null && <p className="text-sm font-semibold lg:hidden">Total estimado: {clp(previewTotal)}</p>}
         <button type="button" className="pdh-button-secondary" onClick={() => goTo(1)}><ArrowLeft aria-hidden="true" className="size-4" /> Volver al carro</button>
       </form> : <div className="grid gap-4">
         {reviewedKey !== reviewKey && <p role="alert" className="text-sm text-destructive">Cambió la información del pedido. Vuelve a revisar los datos antes de confirmar.</p>}
         <div className="rounded-lg border border-input p-4 text-sm"><div className="flex justify-between gap-2"><h3 className="font-bold">Productos</h3><button type="button" disabled={busy} className="text-link underline" onClick={() => goTo(1)}>Editar</button></div><ul className="divide-y divide-border">{estimate.rows.flatMap(({item, line}) => line ? [ <li key={cartKey(line)} className="flex justify-between gap-3 py-2"><span className="min-w-0 break-words">{item.quantity} × {line.name}</span><strong className="shrink-0 tabular-nums">{clp(line.unitPrice * item.quantity)}</strong></li>] : [])}</ul></div>
-        <div className="rounded-lg bg-secondary p-3 text-sm"><p className="font-bold">{signed ? display?.account?.name : name}</p><p className="break-all">{signed ? display?.account?.email : email}</p><p>{phone}</p><p className="mt-2 font-bold">Retiro en tienda · {brand.address}</p><p>{pickupDetails}</p></div>
+        <div className="rounded-lg bg-secondary p-3 text-sm"><p className="font-bold">{signed ? display?.account?.name : name}</p><p className="break-all">{signed ? display?.account?.email : email}</p><p>{phone}</p>{shipping ? <><p>RUT {shipping.rut}</p>{shippingLines(shipping).map((line, i) => <p key={line} className={i < 2 ? "mt-2 font-bold" : "mt-2"}>{line}</p>)}</> : <><p className="mt-2 font-bold">Retiro en tienda · {brand.address}</p><p>{pickupDetails}</p></>}</div>
         <button disabled={busy} type="button" className="self-start text-sm font-bold text-link hover:underline" onClick={edit}>Editar datos y volver a revisar</button>
-        <label className="flex items-start gap-3 text-sm leading-6"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-primary" checked={accepted} disabled={busy || reviewedKey !== reviewKey} onChange={e=>setAcceptedKey(e.target.checked ? reviewKey : "")} /><span>He leído y acepto los <Link className="font-bold text-link underline" target="_blank" href="/terminos-y-condiciones">Términos y condiciones</Link> y he leído la <Link className="font-bold text-link underline" target="_blank" href="/politica-de-privacidad">Política de privacidad</Link>. Confirmo los productos, cantidades y total de mi compra.</span></label>
+        {shipping && <p className="flex justify-between text-sm"><span>Envío</span><strong>{shippingTotalLabel} · no incluido</strong></p>}
+        <label className="flex items-start gap-3 text-sm leading-6"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-primary" checked={accepted} disabled={busy || reviewedKey !== reviewKey} onChange={e=>setAcceptedKey(e.target.checked ? reviewKey : "")} /><span>He leído y acepto los <Link className="font-bold text-link underline" target="_blank" href="/terminos-y-condiciones">Términos y condiciones</Link> y he leído la <Link className="font-bold text-link underline" target="_blank" href="/politica-de-privacidad">Política de privacidad</Link>. Confirmo los productos, cantidades y total de mi compra{shipping ? ", y que pagaré el envío al courier" : ""}.</span></label>
         <p className="flex justify-between border-t border-border pt-3 text-lg font-bold"><span>{current ? "Total (CLP)" : "Total estimado"}</span><span className="tabular-nums">{previewTotal !== null ? clp(previewTotal) : "—"}</span></p>
         <p className="flex gap-2 rounded-lg bg-secondary p-3 text-sm"><ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-ornament" /> La tienda verificará el stock. Solo si aprueba el pedido te enviará por correo el enlace de pago de Mercado Pago. No se te cobrará ahora.</p>
         <button type="button" disabled={!accepted || busy || !!conflictId || attemptUnavailable || !validQuote || completed} onClick={() => void confirm()} className="pdh-button-primary w-full disabled:opacity-50">{busy ? <><Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Enviando solicitud.</> : "Solicitar aprobación del pedido"}</button>
@@ -163,9 +171,9 @@ export function CheckoutCart() {
       <h2 className="text-xl">Resumen del pedido</h2><p className="text-sm text-muted-foreground">{units} {units === 1 ? "unidad" : "unidades"}</p>
       <div className="grid gap-2 border-t border-border pt-4 text-sm">
         <div className="flex justify-between"><span>Productos</span><strong>{previewTotal !== null ? clp(previewTotal) : "—"}</strong></div>
-        <div className="flex justify-between"><span>Retiro en tienda</span><strong>$0</strong></div>
+        <div className="flex justify-between gap-3"><span>{step === 1 ? "Entrega" : method === "shipping" ? "Envío" : "Retiro en tienda"}</span><strong className="text-right">{step === 1 ? "Retiro gratis o envío por pagar" : method === "shipping" ? shippingTotalLabel : "$0"}</strong></div>
         <div className="flex justify-between text-lg font-bold"><span>{current ? "Total (CLP)" : "Total estimado"}</span><span>{previewTotal !== null ? clp(previewTotal) : "—"}</span></div>
-        <p className="text-xs text-muted-foreground">Impuestos incluidos. El stock se verifica y reserva únicamente cuando la tienda aprueba tu pedido.</p>
+        <p className="text-xs text-muted-foreground">Impuestos incluidos.{step > 1 && method === "shipping" && " El envío no está incluido: lo pagas al courier al recibir."} El stock se verifica y reserva únicamente cuando la tienda aprueba tu pedido.</p>
       </div>{current?.quote.issues.length ? <p className="text-sm text-destructive">Total parcial: hay productos que requieren revisión.</p> : null}
       <Link href="/compras" className="text-sm font-bold text-link hover:underline">Ver mis pedidos anteriores</Link>
     </aside></div>

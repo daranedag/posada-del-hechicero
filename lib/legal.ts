@@ -1,7 +1,7 @@
 import { brand } from "@/lib/brand";
 
 // Fecha visible en ambos documentos. Actualízala cada vez que cambie el texto.
-export const legalUpdatedAt = "2026-12-09";
+export const legalUpdatedAt = "2026-12-29";
 
 export type LegalBlock = string | { list: string[] };
 export type LegalSection = { id: string; title: string; body: LegalBlock[] };
@@ -57,7 +57,7 @@ export const termsDocument: LegalDocument = {
       body: [
         "Cuando las compras online estén habilitadas, podrás agregar productos con precio definido y stock informado a tu [carro de compras](/carro), con o sin cuenta de Mi Posada. Los productos por encargo, preventas o sin stock o precio confirmado se gestionan por consulta.",
         { list: [
-          "Revisa los productos, cantidades, precios en pesos chilenos, costo del retiro y total; ingresa tus datos de contacto. Antes de solicitar el pedido podrás corregir cualquier dato y aceptar expresamente estas condiciones.",
+          "Revisa los productos, cantidades, precios en pesos chilenos, modalidad de entrega (retiro gratuito o envío por pagar) y total; ingresa tus datos de contacto y, si eliges envío, los del destino. Antes de solicitar el pedido podrás corregir cualquier dato y aceptar expresamente estas condiciones.",
           "Tu solicitud queda pendiente de aprobación de la tienda; todavía no hay cobro ni reserva. Puedes cancelarla sin cargo desde Mis pedidos antes de la aprobación. Comprobamos la disponibilidad física y el precio de todos los productos. Si no podemos entregar el pedido tal como lo confirmaste, lo rechazaremos sin cobrarte y te informaremos el motivo por correo. No modificaremos el monto ni sustituiremos productos sin una nueva confirmación tuya.",
           "Si la tienda aprueba el pedido, reservamos sus unidades y te enviamos al correo informado el detalle del carro, su total y un enlace de Mercado Pago por ese importe. El enlace vence 24 horas después de su creación. No debes pagar antes de recibirlo.",
           "La compra se perfecciona al aprobarse el pago. Te enviaremos por correo la confirmación escrita con el detalle de tu pedido, monto, modalidad de entrega y copia de las condiciones aceptadas. Podrás además descargarla desde el estado del pedido. Un pago pendiente no autoriza la entrega.",
@@ -70,7 +70,7 @@ export const termsDocument: LegalDocument = {
       id: "precios-stock",
       title: "Precios y disponibilidad",
       body: [
-        "Los precios están en pesos chilenos e incluyen impuestos. El costo del envío no está incluido.",
+        "Los precios están en pesos chilenos e incluyen impuestos. El costo del envío no está incluido en el precio de los productos ni en el total del pedido.",
         "Actualizamos el stock con frecuencia, pero una unidad puede venderse en la tienda mientras está en tu carro. Confirmamos el stock antes de habilitar el pago y reservamos las unidades únicamente al aprobar el pedido. Si no podemos entregar una compra ya pagada, te devolveremos lo pagado u ofreceremos una alternativa si la aceptas, sin limitar tus derechos legales.",
         "Si detectamos una diferencia de precio antes de aprobar el pedido, te avisaremos y podrás decidir si solicitas otro pedido al precio corregido. No se realizará un cobro por un precio que no hayas confirmado.",
       ],
@@ -88,9 +88,9 @@ export const termsDocument: LegalDocument = {
       id: "envios",
       title: "Envíos y retiro en tienda",
       body: [
-        "El carro online admite únicamente retiro gratuito en tienda. Tu pedido podrá retirarse durante nuestro horario de atención desde el siguiente día hábil de apertura después de aprobado el pago. Conserva tu confirmación de compra.",
-        `${brand.shipping}. Los despachos se coordinan por consulta fuera del carro; antes de confirmar esa compra te informaremos el costo del envío, el precio total y el plazo estimado de entrega. El costo del envío por pagar lo abonas al recibir o retirar en la sucursal del courier.`,
-        "Despachamos una vez confirmado el pago. El plazo de entrega depende del courier y del destino; te compartiremos el número de seguimiento cuando lo tengamos.",
+        "En el carro online puedes elegir retiro gratuito en tienda o envío por pagar. Si eliges retiro, tu pedido podrá retirarse durante nuestro horario de atención desde el siguiente día hábil de apertura después de aprobado el pago. Conserva tu confirmación de compra.",
+        `${brand.shipping}. El costo del envío es de cargo del comprador: no está incluido en el total del pedido, lo fija el courier según el destino, tamaño y peso del paquete, y se lo pagas directamente al recibir o retirar en su sucursal. Si quieres conocer un valor estimado antes de comprar, escríbenos o consulta la tarifa del courier.`,
+        "Despachamos una vez confirmado el pago, con los datos de destino que ingresaste; revísalos antes de confirmar. El plazo de entrega depende del courier y del destino; te compartiremos el número de seguimiento cuando lo tengamos.",
         `También puedes retirar tu compra en la tienda, en ${brand.address}.`,
         "Al recibir, revisa el paquete. Si llega dañado o con productos que no corresponden, escríbenos lo antes posible con fotos del paquete y del contenido para ayudarte con el reclamo.",
       ],
@@ -201,7 +201,7 @@ export const privacyDocument: LegalDocument = {
       body: [
         {
           list: [
-            "Consultas y compras: lo que nos escribes por Instagram, correo o en la tienda, y los datos que nos entregas para coordinar el pago y el envío (nombre, teléfono, dirección o sucursal del courier). Para pedidos online guardamos nombre, correo, teléfono, productos, cantidades, precios, forma de retiro, aceptación de condiciones (fecha y versión), estado del pedido y referencias de pago. Si compras con Mi Posada, vinculamos el pedido a tu identificador de cuenta; como invitado, usamos un identificador aleatorio del navegador.",
+            "Consultas y compras: lo que nos escribes por Instagram, correo o en la tienda, y los datos que nos entregas para coordinar el pago y el envío (nombre, teléfono, RUT de quien recibe, dirección o sucursal del courier). Para pedidos online guardamos nombre, correo, teléfono, productos, cantidades, precios, forma de entrega (y, si eliges envío, el courier, RUT de quien recibe, región, comuna y dirección o sucursal), aceptación de condiciones (fecha y versión), estado del pedido y referencias de pago. Si compras con Mi Posada, vinculamos el pedido a tu identificador de cuenta; como invitado, usamos un identificador aleatorio del navegador.",
             "Formulario de contacto: no se guarda en nuestros servidores. Prepara tu mensaje y abre Instagram para que tú lo envíes.",
             "Inscripción en torneos: nombre, apellido, correo (opcional si no tienes cuenta), la lista de tu mazo y sus versiones, y los resultados del torneo.",
             "Mi Posada: el nombre y el correo verificado de tu cuenta de Google; el apodo, el avatar y los intereses que elijas; tus favoritos y tu lista de consultas; los eventos que agendes y tu asistencia; tus mazos guardados, tu historial de torneos, estadísticas y experiencia.",
@@ -243,7 +243,7 @@ export const privacyDocument: LegalDocument = {
             "Mercado Pago, que procesa los pagos en su plataforma y recibe la referencia del pedido, productos, importe y correo del comprador para efectuar la transacción. Consulta su [Política de privacidad](https://www.mercadopago.cl/privacidad).",
             "Resend, proveedor de correo transaccional, que procesa el correo, nombre y contenido de los mensajes necesarios para comunicar la aprobación o rechazo del pedido, el enlace de pago y la confirmación de compra.",
             "Instagram (Meta), cuando nos escribes por ese canal.",
-            "Starken o Chilexpress, cuando te enviamos una compra.",
+            "Starken o Chilexpress, cuando te enviamos una compra: reciben el nombre, RUT, teléfono, correo y dirección o sucursal de quien recibe.",
             "Scryfall, que recibe solo los nombres de las cartas para validar tus mazos, nunca tus datos personales.",
           ],
         },

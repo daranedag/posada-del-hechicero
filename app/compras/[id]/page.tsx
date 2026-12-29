@@ -6,7 +6,8 @@ import { cancellationInProgress, clp } from "@/lib/shop";
 import { orderMilestones, orderStatusView } from "@/lib/order-status";
 import { formatChileDate } from "@/lib/dates";
 import { RecoverOrder } from "@/components/shop/recover-order";
-import { CheckCircle2, Clock, CreditCard, Store } from "lucide-react";
+import { CheckCircle2, Clock, CreditCard, Store, Truck } from "lucide-react";
+import { isShipping, shippingTotalLabel } from "@/lib/shipping";
 import { brand } from "@/lib/brand";
 import { cancelPendingRequest, refreshOrder } from "../actions";
 import { PaymentCheck } from "@/components/shop/payment-check";
@@ -27,6 +28,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   </div></section>;
   const {resultado, status, payment_id} = await searchParams;
   const state = orderStatusView(order);
+  const shipped = isShipping(order);
   const events = orderMilestones(order);
   const unresolved = !!order.mp_order_id && ["creating","awaiting_payment","pending"].includes(order.status);
   const pendingCancellation = order.customer_cancel_requested_at && !order.customer_cancel_denied_at && !["cancelled","refunded"].includes(order.status);
@@ -50,14 +52,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {cancellationInProgress(order) && <p role="status" className="rounded-lg border border-input bg-secondary p-3 text-sm">{order.paid_at ? "La tienda está revisando la cancelación de un pago ya acreditado. Contacta a la tienda antes de retirar el pedido." : "La tienda está gestionando la cancelación de este pedido. No intentes realizar el pago."}</p>}
       {order.decision_note && ["declined", "cancelled"].includes(order.status) && <p className="break-words text-sm text-muted-foreground">{order.decision_note}</p>}
       {state.paymentUrl && <div className="grid gap-2 rounded-lg border border-primary p-4"><p className="font-bold">Tu pedido está listo para pagar</p><p className="text-sm">Total: <strong>{clp(order.total_clp)}</strong>{state.paymentExpires && <span className="block text-muted-foreground">Enlace disponible hasta {formatChileDate(state.paymentExpires)}.</span>}</p><a href={state.paymentUrl} className="pdh-button-primary" rel="noreferrer"><CreditCard aria-hidden="true" className="size-5" /> Pagar con Mercado Pago</a><p className="text-xs text-muted-foreground">También recibirás el enlace por correo. El pago se confirma únicamente desde Mercado Pago.</p></div>}
-      {order.status === "paid" && !order.fulfilled_at && !pendingCancellation && !order.cancellation_requested_at && !order.refund_started_at && <div className="flex gap-3 rounded-lg bg-secondary p-4 text-sm"><Store aria-hidden="true" className="size-6 shrink-0 text-ornament" /><div><strong>Retiro en tienda</strong><p>{order.pickup_details}</p><p>{brand.address} · {brand.hours}</p></div></div>}
+      {order.status === "paid" && !order.fulfilled_at && !pendingCancellation && !order.cancellation_requested_at && !order.refund_started_at && <div className="flex gap-3 rounded-lg bg-secondary p-4 text-sm">{shipped ? <><Truck aria-hidden="true" className="size-6 shrink-0 text-ornament" /><div><strong>Envío por pagar</strong><p className="whitespace-pre-line break-words">{order.pickup_details}</p></div></> : <><Store aria-hidden="true" className="size-6 shrink-0 text-ornament" /><div><strong>Retiro en tienda</strong><p>{order.pickup_details}</p><p>{brand.address} · {brand.hours}</p></div></>}</div>}
       <section aria-labelledby="order-timeline"><h2 id="order-timeline" className="mb-4 text-lg">Historial del pedido</h2><ol className="grid gap-4 border-l border-border pl-5">{events.map(event => <li key={event.label} className="relative text-sm"><span aria-hidden="true" className="absolute -left-[1.6rem] top-1.5 size-3 rounded-full border-2 border-background bg-primary" /><p className="font-semibold">{event.label}</p><time className="text-xs text-muted-foreground" dateTime={new Date(event.date).toISOString()}>{formatChileDate(event.date)}</time></li>)}</ol></section>
       <h2 className="text-lg">Detalle de la compra</h2>
       <ul className="divide-y divide-border">
         {order.items.map(item => <li key={item.type + item.id} className="flex justify-between gap-4 py-3 text-sm"><span>{item.quantity} × {item.name}<span className="block text-xs text-muted-foreground">{clp(item.unitPrice)} c/u</span></span><strong className="shrink-0">{clp(item.quantity * item.unitPrice)}</strong></li>)}
       </ul>
       <p className="flex justify-between text-xl font-bold"><span>Total (CLP)</span>{clp(order.total_clp)}</p>
-      <div className="rounded-lg bg-secondary p-4 text-sm"><strong>Retiro en tienda · $0</strong><p className="mt-1">{order.pickup_details}</p><p>{brand.address}</p>{order.fulfilled_at && <p className="mt-2 font-bold text-success">Pedido entregado.</p>}</div>
+      <div className="rounded-lg bg-secondary p-4 text-sm"><strong>{shipped ? `Envío · ${shippingTotalLabel} (no incluido en el total)` : "Retiro en tienda · $0"}</strong><p className="mt-1 whitespace-pre-line break-words">{order.pickup_details}</p>{!shipped && <p>{brand.address}</p>}{order.fulfilled_at && <p className="mt-2 font-bold text-success">{shipped ? "Pedido despachado." : "Pedido entregado."}</p>}</div>
       <div className="flex flex-wrap gap-3">
         {!["cancelled","refunded","declined"].includes(order.status) && <form action={refreshOrder}><input type="hidden" name="id" value={order.id} /><button className="pdh-button-secondary">Actualizar estado</button></form>}
         {order.status === "paid" && <PrintReceipt text={receiptText(order)} id={order.id} />}

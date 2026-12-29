@@ -11,7 +11,7 @@ if (!process.env.PDH_SHOP_TEST_HOST || !process.env.DATABASE_URL || new URL(proc
   throw new Error("Configura PDH_SHOP_TEST_HOST y DATABASE_URL de la rama aislada.");
 
 const product = randomUUID(), single = randomUUID(), user = randomUUID(), admin = randomUUID();
-const ids = Array.from({length:12},()=>randomUUID());
+const ids = Array.from({length:13},()=>randomUUID());
 const account = { id:user, name:"Cliente prueba", email:"cliente@example.invalid" };
 const guest = { guestHash:"a".repeat(64), identity:null, recoveredId:null };
 const logged = { guestHash:"b".repeat(64), identity:account, recoveredId:null };
@@ -307,6 +307,19 @@ async function main() {
     const closed = await cancelMissingOrder(old,admin,"Enlace vencido",evidence);
     assert.equal(closed.status,"cancelled"); assert.equal(closed.no_payment_cancelled_by,admin); assert.equal(closed.mp_order_id,missing.remoteId);
     assert.deepEqual(await inventory(),{stock:3,reserved_stock:0});
+    // Envío por pagar: se guarda el destino y el cobro sigue siendo solo por los productos (10500 en el mock).
+    const shipper = {...guest,guestHash:"e".repeat(64)};
+    const shipping = {courier:"starken",destination:"sucursal",rut:"12.345.678-5",region:"Los Lagos",comuna:"Osorno",address:"Sucursal Osorno"} as const;
+    const withShipping = {...await payload(ids[12]),shipping};
+    const shipped = await requestOrder(withShipping,shipper);
+    assert.equal(shipped.delivery_method,"shipping"); assert.deepEqual(shipped.shipping,shipping); assert.equal(shipped.total_clp,10500);
+    assert.equal((await requestOrder(withShipping,shipper)).id,shipped.id);
+    await assert.rejects(requestOrder({...withShipping,shipping:null},shipper),/otros datos/);
+    await sendRequestConfirmation(shipped);
+    assert.match(emails.at(-1)!.text,/Envío por pagar/);
+    await assert.rejects(queryDatabase("admin","UPDATE public.pdh_orders SET shipping=NULL WHERE id=$1",[shipped.id]),/pdh_orders_shipping_check/);
+    await startPayment(await approveOrder(shipped.id,admin));
+    await discard(shipped.id);
     await assert.rejects(queryDatabase("public","SELECT * FROM public.pdh_orders"));
     console.log("Neon: aprobación, concurrencia, límites físicos, eliminación protegida, creación incierta, recuperación, cancelación, entrega, reembolso y RLS verificados; MP y Resend simulados.");
   } finally {

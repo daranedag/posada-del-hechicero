@@ -8,10 +8,11 @@ import { queryDatabase } from "@/lib/db/server";
 import type { ShopOrder } from "@/lib/data/shop";
 import { shopEnabled } from "@/lib/mercado-pago";
 import { clp, orderLabels, orderTitle } from "@/lib/shop";
+import { isShipping } from "@/lib/shipping";
 import { linkExpired } from "@/lib/shop-payment";
 import { formatChileDate } from "@/lib/dates";
 import { AdminOrderActionButton } from "@/components/admin-order-action-button";
-import { AdminOrderOverview, AdminOrderHistory } from "@/components/admin-order-detail";
+import { AdminOrderDelivery, AdminOrderOverview, AdminOrderHistory } from "@/components/admin-order-detail";
 import { manageOrder } from "./actions";
 
 export const metadata = { title: "Pedidos online", robots: { index: false } };
@@ -79,7 +80,7 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-semibold text-link">{orderTitle(order)}{order.management_group === "por-atender" ? " · " + (order.management_reason ?? "Requiere gestión") : ""}</span>
             <span className="mt-1 block break-words font-bold">{order.customer_name} · #{order.id.slice(0,8).toUpperCase()}</span>
-            <span className="block text-xs text-muted-foreground">{formatChileDate(order.created_at)}</span>
+            <span className="block text-xs text-muted-foreground">{formatChileDate(order.created_at)}{isShipping(order) ? " · Envío por pagar" : ""}</span>
           </span>
           <strong className="shrink-0 text-sm tabular-nums sm:text-base">{clp(order.total_clp)}</strong>
           <ChevronDown aria-hidden="true" className="size-5 shrink-0 group-open:rotate-180" />
@@ -89,11 +90,12 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           <div className="min-w-0"><p className="text-sm font-bold text-link">{orderTitle(order)}</p><h2 className="mt-1 text-xl">Pedido {order.id.slice(0,8).toUpperCase()}</h2><p className="break-all text-xs text-muted-foreground">{order.id} · {formatChileDate(order.created_at)}</p>
             <p className="mt-2 font-bold">{order.customer_name} <span className="text-xs font-normal text-muted-foreground">({order.user_id ? "Mi Posada" : "Invitado"})</span></p>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm"><a href={`mailto:${encodeURIComponent(order.customer_email)}`} className="inline-flex min-w-0 items-center gap-1.5 break-all text-link hover:underline"><Mail className="size-3.5 shrink-0" aria-hidden="true" />{order.customer_email}</a><a href={`tel:${order.customer_phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1.5 text-link hover:underline"><Phone className="size-3.5 shrink-0" aria-hidden="true" />{order.customer_phone}</a></div></div>
-          <div className="text-right"><p className="text-xl font-bold">{clp(order.total_clp)}</p><p className="text-xs text-muted-foreground">Retiro en tienda · $0</p></div>
+          <div className="text-right"><p className="text-xl font-bold">{clp(order.total_clp)}</p><p className="text-xs text-muted-foreground">{isShipping(order) ? "Envío por pagar" : "Retiro en tienda · $0"}</p></div>
         </div>
         <ul className="divide-y divide-border rounded-lg border border-input px-3">
           {order.items.map(line => <li key={line.type+line.id} className="flex justify-between gap-3 py-2 text-sm"><span>{line.quantity} × {line.name} <span className="text-muted-foreground">({clp(line.unitPrice)} c/u)</span></span><strong className="shrink-0">{clp(line.quantity*line.unitPrice)}</strong></li>)}
         </ul>
+        <AdminOrderDelivery order={order} />
         <AdminOrderOverview order={order} />
         <div className="border-t border-border pt-4">
           <h3 className="text-lg font-bold">Acciones del pedido</h3>
@@ -117,7 +119,7 @@ export default async function AdminOrders({ searchParams }: {searchParams: Promi
           <div className="flex w-full flex-wrap gap-2 rounded-lg border border-border p-3">
             <h4 className="w-full text-sm font-bold">Gestión del estado</h4>
           <AdminActionForm action={manageOrder}><input type="hidden" name="id" value={order.id} /><AdminOrderActionButton action="refresh" label="Verificar pago / reintentar correo" className="pdh-button-secondary" submitAction="refresh" /></AdminActionForm>
-          {order.status==="paid" && !order.fulfilled_at && !order.cancellation_requested_at && (!order.customer_cancel_requested_at || order.customer_cancel_denied_at) && <AdminActionForm action={manageOrder}><input type="hidden" name="id" value={order.id} /><AdminOrderActionButton action="fulfill" label="Registrar entrega" className="pdh-button-primary" submitAction="fulfill" /></AdminActionForm>}
+          {order.status==="paid" && !order.fulfilled_at && !order.cancellation_requested_at && (!order.customer_cancel_requested_at || order.customer_cancel_denied_at) && <AdminActionForm action={manageOrder}><input type="hidden" name="id" value={order.id} /><AdminOrderActionButton action="fulfill" label={isShipping(order) ? "Registrar despacho" : "Registrar entrega"} className="pdh-button-primary" submitAction="fulfill" /></AdminActionForm>}
           </div>
           {order.decision_note && <p className="w-full text-sm">Motivo: {order.decision_note}</p>}
           {order.customer_cancel_requested_at && <div className="w-full rounded-lg border border-input p-3 text-sm">
