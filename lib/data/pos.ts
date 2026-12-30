@@ -2,12 +2,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { productCatalogs, type ProductCatalogKey } from "@/lib/board-games";
 import { internalBarcode } from "@/lib/labels";
+import { refundCredit, spendCredit } from "@/lib/data/credit";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
+import { PosError } from "@/lib/pos-error";
 import { posMaxLines, undoMinutes, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
 
-export class PosError extends Error {
-  constructor(message: string, public short: string[] = []) { super(message); }
-}
+export { PosError };
 
 const errorParts = (error: unknown) => ({
   message: error instanceof Error ? error.message : "",
@@ -46,23 +46,29 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
   const { split } = input;
   if (split && (split.payment === input.payment || split.amount >= input.total)) throw new PosError("Revisa el pago dividido: usa dos medios distintos y un monto menor al total.");
   const payments = split ? [{ method: input.payment, amount: input.total - split.amount }, { method: split.payment, amount: split.amount }] : null;
+  const credit = input.payment === "saldo" ? input.total - (split?.amount ?? 0) : split?.payment === "saldo" ? split.amount : 0;
+  const { creditCustomer } = input;
+  if ((credit > 0) !== !!creditCustomer) throw new PosError("Elige el cliente que paga con su saldo a favor.");
   try {
-    const sale = await withDatabaseTransaction("admin", async client => {
+    const sale = await withDatabaseTransaction("admin", async (client): Promise<{ number: number; total_clp: number; short?: string[]; creditLeft?: number }> => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestId]);
       const { rows: previous } = await client.query("SELECT id, number, total_clp FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
-      if (previous[0]) return { ...previous[0], short: [] } as { id: string; number: number; total_clp: number; short: string[] };
+      if (previous[0]) return previous[0] as { number: number; total_clp: number };
       const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
       if (user.requireCash && !sessions[0]) throw new PosError("La caja está cerrada. Recarga la página para abrirla.");
       const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
         "SELECT public.pdh_pos_create_sale($1::jsonb, $2, $3, $4, $5, $6, $7, $8) AS sale",
-        [JSON.stringify(items), input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
+        [JSON.stringify(items), input.payment === "saldo" ? "otro" : input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
       // Lanzar aquí deshace la venta: nunca se registra un monto distinto del que se cobró.
       if (Number(rows[0].sale.total_clp) !== input.total) throw new PosError("Un precio cambió mientras armabas la venta. Ya está actualizado: revisa el total y cobra de nuevo.");
       await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3, cash_session_id = $4, payments = $5::jsonb WHERE id = $1",
         [rows[0].sale.id, user.sellerId ?? null, input.requestId, sessions[0]?.id ?? null, payments ? JSON.stringify(payments) : null]);
-      return rows[0].sale;
+      if (!creditCustomer) return rows[0].sale;
+      // La función de venta no conoce el saldo: se registra aquí, en la misma transacción.
+      if (input.payment === "saldo") await client.query("UPDATE public.pdh_pos_sales SET payment_method = 'saldo' WHERE id = $1", [rows[0].sale.id]);
+      return { ...rows[0].sale, creditLeft: await spendCredit(client, { customerId: creditCustomer, amount: credit, saleId: rows[0].sale.id, userName: user.name }) };
     });
-    return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [] };
+    return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [], ...(sale.creditLeft === undefined ? {} : { creditLeft: sale.creditLeft }) };
   } catch (error) {
     const { message, detail } = errorParts(error);
     if (message === "PDH_POS_SHORT") {
@@ -84,6 +90,7 @@ export async function voidPosSale(id: string, user: { id: string; name: string }
       const { rows } = await client.query("SELECT status FROM public.pdh_pos_sales WHERE id = $1 FOR UPDATE", [id]);
       await client.query("SELECT public.pdh_pos_void_sale($1, $2, $3)", [id, user.id, reason]);
       if (rows[0]?.status === "completed") await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2 WHERE id = $1", [id, user.name]);
+      await refundCredit(client, id, user.name);
     });
   } catch (error) {
     if (errorParts(error).message === "PDH_POS_NOT_FOUND") throw new PosError("No encontramos esa venta.");
@@ -144,6 +151,7 @@ export async function undoSellerSale(id: string, seller: { id: string; name: str
     if (!sessions[0] || sale.cash_session_id !== sessions[0].id) throw new PosError("Esa venta es de una caja ya cerrada. Pide al administrador que la anule.");
     await client.query("SELECT public.pdh_pos_void_sale($1, NULL, $2)", [id, reason]);
     await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2, voided_by_seller = $3 WHERE id = $1", [id, seller.name, seller.id]);
+    await refundCredit(client, id, seller.name);
   });
 }
 

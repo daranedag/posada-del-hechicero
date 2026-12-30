@@ -1,5 +1,5 @@
 import { cronAuthorized } from "@/lib/instagram-integration";
-import { sendDailyCashReports } from "@/lib/data/cash-report";
+import { sendDailyCashReports, sendPeriodReports } from "@/lib/data/cash-report";
 import { reconcileOpenOrders } from "@/lib/mercado-pago";
 import { revalidateTag } from "next/cache";
 import { publicCacheTags } from "@/lib/data/public-cache";
@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   if (!process.env.CRON_SECRET) return Response.json({ ok: false }, { status: 503 });
   if (!cronAuthorized(request.headers.get("authorization"), process.env.CRON_SECRET)) return Response.json({ ok: false }, { status: 401 });
   await sendDailyCashReports().catch(() => console.error("[caja] Resumen diario pendiente"));
+  await sendPeriodReports();
   try {
     const result = await reconcileOpenOrders();
     await pruneShopRateLimits().catch(() => console.error("[Compras] Limpieza de límites pendiente"));

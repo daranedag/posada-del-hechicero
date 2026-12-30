@@ -6,7 +6,9 @@ import { PosTerminal } from "@/components/pos-terminal";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { requirePosUser } from "@/lib/auth/pos";
 import type { OpenCash } from "@/lib/cash";
+import type { CreditOption } from "@/lib/credit";
 import { getOpenCash } from "@/lib/data/cash";
+import { listCreditOptions } from "@/lib/data/credit";
 import { listPosCatalog, listTodaySales } from "@/lib/data/pos";
 import type { PosCatalogItem, PosSale } from "@/lib/pos";
 import { lookupBarcodeAction, posLogoutAction, sellAction, sellerAssignBarcodeAction, sellerCashMovementAction, sellerCloseCashAction, sellerOpenCashAction, undoSaleAction } from "./actions";
@@ -16,9 +18,9 @@ export const dynamic = "force-dynamic";
 /** Caja del vendedor: vender, abrir y cerrar la caja, y ver sus propias ventas del día. */
 export default async function PosApp() {
   const user = await requirePosUser();
-  let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, failed = false;
+  let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, credits: CreditOption[] = [], failed = false;
   try {
-    [catalog, sales, cash] = await Promise.all([listPosCatalog(), listTodaySales(user.id), getOpenCash()]);
+    [catalog, sales, cash, credits] = await Promise.all([listPosCatalog(), listTodaySales(user.id), getOpenCash(), listCreditOptions()]);
   } catch {
     failed = true;
   }
@@ -37,7 +39,7 @@ export default async function PosApp() {
         <h1 className="sr-only">Caja</h1>
         {failed ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950">No se pudo cargar la caja. Revisa la conexión y recarga la página.</p>
           : !cash ? <OpenCashForm open={sellerOpenCashAction} />
-          : <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: sellAction, lookup: lookupBarcodeAction, undo: undoSaleAction, assignMissing: sellerAssignBarcodeAction }} />}
+          : <PosTerminal catalog={catalog} todaySales={sales} credits={credits} actions={{ sell: sellAction, lookup: lookupBarcodeAction, undo: undoSaleAction, assignMissing: sellerAssignBarcodeAction }} />}
       </main>
     </div>
   );

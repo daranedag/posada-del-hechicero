@@ -1,9 +1,13 @@
 import "server-only";
 import { brand } from "@/lib/brand";
 import { cashReportEmail } from "@/lib/cash-email";
+import { duePeriods, previousPeriod, salesReportEmail, unsoldProducts, type ReportPeriod } from "@/lib/sales-report";
 import type { CashSession } from "@/lib/cash";
 import { listCashSessions } from "@/lib/data/cash";
-import { listSalesInRange } from "@/lib/data/pos";
+import { listPosCatalog, listSalesInRange } from "@/lib/data/pos";
+import { listCostHistory } from "@/lib/data/product-costs";
+import { summarizeMargin } from "@/lib/margin";
+import { restockList, soldUnits } from "@/lib/restock";
 import { queryDatabase } from "@/lib/db/server";
 import { chileDay, parsePosFilter, summarizePosSales } from "@/lib/pos";
 
@@ -17,6 +21,10 @@ async function sendReport(session: CashSession, key: string, day: string) {
   ]);
   const summary = summarizePosSales(online, day, day);
   const email = cashReportEmail({ session, products: rows.map(row => ({ name: String(row.name), units: Number(row.units), total: Number(row.total) })), online: { count: summary.count, total: summary.total } });
+  await sendEmail(key, email);
+}
+
+async function sendEmail(key: string, email: { subject: string; html: string; text: string }) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify({ from: process.env.PDH_ORDER_FROM_EMAIL, to: [brand.email], ...email }), cache: "no-store", signal: AbortSignal.timeout(10_000),
@@ -44,5 +52,25 @@ export async function sendDailyCashReports(now = new Date()) {
       if (session.closedAt) { if (now.getTime() - Date.parse(session.closedAt) < 20 * 60 * 60 * 1000) await sendClosed(session); }
       else if (chileDay(new Date(session.openedAt)) < today) await sendReport(session, `pdh-caja-abierta-${session.id}-${today}`, chileDay(new Date(now.getTime() - 24 * 60 * 60 * 1000)));
     } catch (error) { pending(error); }
+  }
+}
+
+async function sendPeriod(period: ReportPeriod) {
+  const before = previousPeriod(period), range = ({ from, to }: { from: string; to: string }) => listSalesInRange(parsePosFilter({ desde: from, hasta: to }));
+  const [sales, earlier, history, catalog] = await Promise.all([range(period), range(before), listCostHistory(), listPosCatalog()]);
+  if (!sales.length && !earlier.length) return;
+  const sold = soldUnits(sales);
+  await sendEmail(`pdh-resumen-${period.kind}-${period.from}`, salesReportEmail({
+    period, summary: summarizePosSales(sales, period.from, period.to), previousTotal: earlier.length ? summarizePosSales(earlier, before.from, before.to).total : null,
+    margin: summarizeMargin(sales, history), unsold: period.kind === "mensual" ? unsoldProducts(catalog, sold) : [], restock: restockList(catalog, sold, new Map()).length,
+  }));
+}
+
+/** Lunes: la semana anterior. Día 1: el mes anterior. Un segundo intento cubre un corte momentáneo. */
+export async function sendPeriodReports(now = new Date()) {
+  if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) return;
+  for (const period of duePeriods(chileDay(now))) {
+    try { await sendPeriod(period).catch(() => sendPeriod(period)); }
+    catch (error) { console.error(`[caja] Resumen ${period.kind} pendiente:`, error instanceof Error ? error.message : "error"); }
   }
 }

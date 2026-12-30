@@ -6,6 +6,7 @@ export const posPaymentMethods = {
   debito: "Débito",
   credito: "Crédito",
   transferencia: "Transferencia",
+  saldo: "Saldo a favor",
   otro: "Otro",
 } as const;
 export type PosPaymentMethod = keyof typeof posPaymentMethods;
@@ -71,14 +72,17 @@ export interface PosSale {
 
 const uuid = z.string().uuid();
 const price = z.number().int().min(0).max(99_999_999);
+const paymentMethod = z.enum(["efectivo", "debito", "credito", "transferencia", "saldo", "otro"]);
 export const posSaleSchema = z.object({
   lines: z.array(z.discriminatedUnion("type", [
     z.object({ type: z.enum(["product", "pokemon-single"]), id: uuid, quantity: z.number().int().min(1).max(posMaxQuantity), unitPrice: price.optional() }),
     z.object({ type: z.literal("free"), name: z.string().trim().min(1).max(160), quantity: z.number().int().min(1).max(posMaxQuantity), unitPrice: price }),
   ])).min(1).max(posMaxLines),
-  payment: z.enum(["efectivo", "debito", "credito", "transferencia", "otro"]),
+  payment: paymentMethod,
   /** Pago dividido: cuánto se paga con un segundo medio; el resto va con `payment`. */
-  split: z.object({ payment: z.enum(["efectivo", "debito", "credito", "transferencia", "otro"]), amount: price.min(1) }).optional(),
+  split: z.object({ payment: paymentMethod, amount: price.min(1) }).optional(),
+  /** Cliente que paga con su saldo a favor. */
+  creditCustomer: uuid.optional(),
   receipt: z.string().trim().max(40),
   discount: price,
   note: z.string().trim().max(300),
@@ -91,7 +95,7 @@ export const posSaleSchema = z.object({
 export type PosSaleInput = z.infer<typeof posSaleSchema>;
 
 export type PosSaleResult =
-  | { ok: true; number: number; total: number; short: string[] }
+  | { ok: true; number: number; total: number; short: string[]; creditLeft?: number }
   | { ok: false; error: string; short?: string[] };
 
 export const posLineTotal = (line: { quantity: number; unit_price_clp: number }) => line.quantity * line.unit_price_clp;
