@@ -14,7 +14,7 @@ const input = "h-12 w-full rounded-lg border border-input bg-background px-3 tex
 const money = (form: FormData, name: string) => { const value = String(form.get(name) ?? "").replace(/[.$\s]/g, ""); return /^\d{1,8}$/.test(value) ? Number(value) : null; };
 const amountProps = { required: true, inputMode: "numeric", pattern: "\\$?\\s*[0-9.]{1,10}", title: "Monto en pesos", placeholder: "$", autoComplete: "off" } as const;
 
-function useCashForm(onDone?: () => void) {
+function useCashForm(onDone?: () => void, refreshAfter = true) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -22,8 +22,10 @@ function useCashForm(onDone?: () => void) {
     setError(null);
     startTransition(async () => {
       const result = await work().catch((): CashResult => ({ ok: false, error: "Se cortó la conexión. Inténtalo otra vez." }));
-      if (result.ok) onDone?.(); else setError(result.error);
-      router.refresh();
+      if (result.ok) {
+        onDone?.();
+        if (refreshAfter) router.refresh();
+      } else setError(result.error);
     });
   }
   return { error, setError, pending, run };
@@ -65,7 +67,7 @@ function CashDialog({ label, icon, title, children }: { label: string; icon: Rea
 }
 
 function MovementForm({ move, onDone, canWithdraw }: { move: CashActionSet["move"]; onDone: () => void; canWithdraw: boolean }) {
-  const { error, setError, pending, run } = useCashForm(onDone);
+  const { error, setError, pending, run } = useCashForm(onDone, canWithdraw);
   const [id] = useState(() => crypto.randomUUID());
   const [kind, setKind] = useState<"retiro" | "ingreso">(canWithdraw ? "retiro" : "ingreso");
   return <form className="grid gap-4" onSubmit={event => {

@@ -1,8 +1,10 @@
+import "server-only";
 import { brand } from "@/lib/brand";
 import { contactDescription } from "@/lib/contact";
-import { publicDb } from "@/lib/db/public";
+import { cache } from "react";
+import { queryDatabase } from "@/lib/db/server";
 import { unstable_cache } from "next/cache";
-import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
+import { publicCacheKey, publicCacheTags, publicContentTtl } from "@/lib/data/public-cache";
 
 export const SITE_SECTION_KEYS = [
   "hero",
@@ -171,44 +173,24 @@ export const defaultHomeContent: HomeContent = {
   ],
 };
 
-async function readHomeContent(): Promise<HomeContent> {
-  const [sectionsResult, itemsResult, mediaResult] = await Promise.all([
-    publicDb
-      .from("pdh_site_sections")
-      .select("key,admin_label,kicker,title,body,sort_order,is_visible")
-      .in("key", [...SITE_SECTION_KEYS])
-      .order("sort_order", { ascending: true }),
-    publicDb
-      .from("pdh_site_items")
-      .select("id,section_key,item_type,title,body,href,sort_order,is_visible")
-      .in("section_key", [...SITE_SECTION_KEYS])
-      .order("sort_order", { ascending: true }).order("id"),
-    publicDb
-      .from("pdh_site_media")
-      .select("id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible")
-      .in("section_key", [...SITE_SECTION_KEYS])
-      .order("sort_order", { ascending: true }).order("created_at").order("id"),
-  ]);
-
-  if (sectionsResult.error || itemsResult.error || mediaResult.error) {
-    console.error("No se pudo cargar el contenido administrable de la portada", {
-      sections: sectionsResult.error?.message,
-      items: itemsResult.error?.message,
-      media: mediaResult.error?.message,
-    });
-    throw new Error("Contenido de portada no disponible.");
-  }
-
-  return {
-    sections: (sectionsResult.data ?? []) as unknown as SiteSection[],
-    items: (itemsResult.data ?? []) as unknown as SiteItem[],
-    media: (mediaResult.data ?? []) as unknown as SiteMedia[],
-  };
+export async function readHomeContent(): Promise<HomeContent> {
+  // One consistent snapshot under pdh_reader/RLS, instead of three independent transactions.
+  const { rows: [row] } = await queryDatabase("public", `SELECT
+    COALESCE((SELECT jsonb_agg(s ORDER BY s.sort_order) FROM (
+      SELECT key,admin_label,kicker,title,body,sort_order,is_visible FROM public.pdh_site_sections WHERE key=ANY($1::text[])
+    ) s), '[]'::jsonb) AS sections,
+    COALESCE((SELECT jsonb_agg(i ORDER BY i.sort_order,i.id) FROM (
+      SELECT id,section_key,item_type,title,body,href,sort_order,is_visible FROM public.pdh_site_items WHERE section_key=ANY($1::text[])
+    ) i), '[]'::jsonb) AS items,
+    COALESCE((SELECT jsonb_agg(to_jsonb(m)-'created_at' ORDER BY m.sort_order,m.created_at,m.id) FROM (
+      SELECT id,section_key,image_url,image_key,alt_text,caption,sort_order,is_visible,created_at FROM public.pdh_site_media WHERE section_key=ANY($1::text[])
+    ) m), '[]'::jsonb) AS media`, [[...SITE_SECTION_KEYS]]);
+  return row as unknown as HomeContent;
 }
 
-const cachedHomeContent = unstable_cache(readHomeContent, publicCacheKey("home"), { tags: [publicCacheTags.home], revalidate: 300 });
+const cachedHomeContent = unstable_cache(readHomeContent, publicCacheKey("home-v2"), { tags: [publicCacheTags.home], revalidate: publicContentTtl.home });
 
-export async function getHomeContent(): Promise<HomeContent> {
+export const getHomeContent = cache(async (): Promise<HomeContent> => {
   try { return await cachedHomeContent(); }
   catch { return defaultHomeContent; }
-}
+});

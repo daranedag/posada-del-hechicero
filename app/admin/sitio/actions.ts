@@ -38,9 +38,7 @@ const itemSchema = z.object({
 
 function refreshSiteAdmin() {
   updateTag(publicCacheTags.home);
-  updateTag(publicCacheTags.appearance);
-  revalidatePath("/");
-  revalidatePath("/nosotros");
+  // Home and Nosotros depend on this tag; keep their other cached data intact.
   revalidatePath("/admin");
   revalidatePath("/admin/sitio");
 }
@@ -103,7 +101,8 @@ export async function saveHeroModeAction(formData: FormData) {
   }], { onConflict: "key" });
   if (error) siteRedirect("error");
 
-  refreshSiteAdmin();
+  updateTag(publicCacheTags.appearance);
+  revalidatePath("/admin/sitio");
   siteRedirect("guardado");
 }
 

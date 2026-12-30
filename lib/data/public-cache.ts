@@ -19,6 +19,13 @@ export const publicCacheTags = {
   calendar: "pdh-public-calendar",
 } as const;
 
+export const publicContentTtl = {
+  appearance: 3600,
+  home: 3600,
+  calendar: 1800,
+  sitemap: 21600,
+} as const;
+
 export const catalogCacheTag = (catalog: ProductCatalogKey) => `pdh-catalog-${catalog}`;
 export const productCacheTag = (id: string) => `pdh-product-${id.toLowerCase()}`;
 export const singleCacheTag = (id: string) => `pdh-single-${id.toLowerCase()}`;

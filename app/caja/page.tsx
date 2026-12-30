@@ -5,25 +5,20 @@ import { CashButtons, OpenCashForm } from "@/components/cash-session";
 import { PosTerminal } from "@/components/pos-terminal";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { requirePosUser } from "@/lib/auth/pos";
-import type { OpenCash } from "@/lib/cash";
-import type { CreditOption } from "@/lib/credit";
-import { getOpenCash } from "@/lib/data/cash";
-import { listCreditOptions } from "@/lib/data/credit";
-import { listPosCatalog, listTodaySales } from "@/lib/data/pos";
-import type { PosCatalogItem, PosSale } from "@/lib/pos";
-import { lookupBarcodeAction, posLogoutAction, sellAction, sellerAssignBarcodeAction, sellerCashMovementAction, sellerCloseCashAction, sellerOpenCashAction, undoSaleAction } from "./actions";
+import { getPosTerminalSnapshot } from "@/lib/data/pos-terminal";
+import type { PosTerminalSnapshot } from "@/lib/pos-terminal";
+import { lookupBarcodeAction, posLogoutAction, sellerCashMovementAction, sellerCloseCashAction, sellerOpenCashAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 /** Caja del vendedor: vender, abrir y cerrar la caja, y ver sus propias ventas del día. */
 export default async function PosApp() {
   const user = await requirePosUser();
-  let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, credits: CreditOption[] = [], failed = false;
+  let snapshot: PosTerminalSnapshot | null = null;
   try {
-    [catalog, sales, cash, credits] = await Promise.all([listPosCatalog(), listTodaySales(user.id), getOpenCash(), listCreditOptions()]);
-  } catch {
-    failed = true;
-  }
+    snapshot = await getPosTerminalSnapshot(user.id);
+  } catch { /* Keep the connection error visible rather than presenting an empty terminal. */ }
+  const cash = snapshot?.cash;
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 sm:px-6">
@@ -37,9 +32,9 @@ export default async function PosApp() {
       </header>
       <main id="contenido-principal" tabIndex={-1} className="p-4 sm:p-6">
         <h1 className="sr-only">Caja</h1>
-        {failed ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950">No se pudo cargar la caja. Revisa la conexión y recarga la página.</p>
+        {!snapshot ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950">No se pudo cargar la caja. Revisa la conexión y recarga la página.</p>
           : !cash ? <OpenCashForm open={sellerOpenCashAction} />
-          : <PosTerminal catalog={catalog} todaySales={sales} credits={credits} actions={{ sell: sellAction, lookup: lookupBarcodeAction, undo: undoSaleAction, assignMissing: sellerAssignBarcodeAction }} />}
+          : <PosTerminal snapshot={snapshot} mode="seller" lookup={lookupBarcodeAction} />}
       </main>
     </div>
   );

@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
-import { assignBarcode, createPosSale, PosError, voidPosSale } from "@/lib/data/pos";
+import { assignBarcode, PosError, voidPosSale } from "@/lib/data/pos";
 import type { BarcodeReference } from "@/lib/barcode-reference";
 import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
-import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } from "@/lib/pos";
+import { barcodePattern, normalizeBarcode } from "@/lib/pos";
 
 function refreshStock() {
   revalidatePath("/admin/caja");
@@ -16,21 +16,6 @@ function refreshStock() {
 
 const sellerName = (admin: Awaited<ReturnType<typeof requireAdmin>>) =>
   String(admin.admin?.display_name ?? admin.profile?.name ?? admin.email ?? "").slice(0, 120);
-
-export async function createSaleAction(input: unknown): Promise<PosSaleResult> {
-  const admin = await requireAdmin();
-  const parsed = posSaleSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Revisa la venta: hay datos inválidos." };
-  try {
-    const sale = await withStockCacheInvalidation(() => createPosSale(parsed.data, { id: admin.id, name: sellerName(admin) }));
-    refreshStock();
-    return { ok: true, ...sale };
-  } catch (error) {
-    if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
-    console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
-    return { ok: false, error: "No se pudo confirmar la venta. Aprieta Cobrar otra vez: no se registrará dos veces." };
-  }
-}
 
 export async function voidSaleAction(id: unknown, reason: unknown): Promise<{ ok: boolean; error?: string }> {
   const admin = await requireAdmin();

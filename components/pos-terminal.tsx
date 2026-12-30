@@ -2,17 +2,17 @@
 
 import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CreditPicker } from "@/components/credit-picker";
 import { ProductThumb } from "@/components/product-thumb";
 import { PrintVoucherButton, VoucherPrompt } from "@/components/voucher-print";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
-import type { CreditOption } from "@/lib/credit";
 import {
-  barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, salePaymentLabel, salePayments, searchPosCatalog, undoMinutes,
-  type PosCatalogItem, type PosPaymentMethod, type PosSale, type PosSaleResult,
+  barcodePattern, mergePosInventory, normalizeBarcode, posCatalogVersions, posPaymentMethods, posUnits, salePaymentLabel, salePayments, searchPosCatalog, undoMinutes,
+  type PosCatalogItem, type PosPaymentMethod, type PosSale,
 } from "@/lib/pos";
+import { mergeTerminalCredits, mergeTerminalSale, type PosTerminalSnapshot, type PosTerminalUpdate, type PosTerminalSaleResult, type PosTerminalVoidResult, type PosTerminalAssignResult } from "@/lib/pos-terminal";
 
 const clp = (n: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" }).format(n);
 const hour = (iso: string) => new Date(iso).toLocaleTimeString("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit" });
@@ -25,19 +25,36 @@ const linePrice = (line: CartLine) => line.type !== "free" && line.price !== nul
 const input = "h-11 w-full rounded-lg border border-input bg-background px-3 text-base";
 
 type VoidAction = (id: string, reason: string) => Promise<{ ok: boolean; error?: string }>;
-/** Los vendedores no reciben "void" ni "assign": deshacen su última venta y guardan códigos faltantes. El servidor exige los mismos límites. */
-export interface PosActions {
-  sell: (input: unknown) => Promise<PosSaleResult>;
-  lookup: LookupBarcode;
-  void?: VoidAction;
-  undo?: VoidAction;
-  assignMissing?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
-  assign?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
+class SessionExpired extends Error {}
+async function terminalRequest<T>(endpoint: string, payload: unknown): Promise<T> {
+  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" });
+  if (response.status === 401 || response.redirected) throw new SessionExpired("Tu acceso a la caja terminó.");
+  return response.json() as Promise<T>;
 }
 
-export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog: PosCatalogItem[]; todaySales: PosSale[]; credits: CreditOption[]; actions: PosActions }) {
-  const isAdmin = !!actions.void;
+export function PosTerminal({ snapshot, mode, lookup }: { snapshot: PosTerminalSnapshot; mode: "admin" | "seller"; lookup: LookupBarcode }) {
+  const isAdmin = mode === "admin";
+  const endpoint = isAdmin ? "/admin/caja/operaciones" : "/caja/operaciones";
   const router = useRouter();
+  const [catalog, setCatalog] = useState(snapshot.inventory.items);
+  const [todaySales, setTodaySales] = useState(snapshot.sales);
+  const [credits, setCredits] = useState(snapshot.credits);
+  const [initialSnapshot, setInitialSnapshot] = useState(snapshot);
+  const [syncError, setSyncError] = useState(false);
+  const catalogRef = useRef(catalog);
+  const revision = useRef(0);
+  const activeSync = useRef<number | null>(null);
+  const mutating = useRef(false);
+  const cashNumber = snapshot.cash?.number ?? null;
+  // A genuine page refresh (e.g. another cashier closed the shift) supplies a
+  // new initial snapshot. Preserve the cart, but replace these live sections.
+  if (initialSnapshot !== snapshot) {
+    setInitialSnapshot(snapshot);
+    setCatalog(snapshot.inventory.items);
+    setTodaySales(snapshot.sales);
+    setCredits(snapshot.credits);
+  }
+  useEffect(() => { catalogRef.current = catalog; }, [catalog]);
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [payment, setPayment] = useState<PosPaymentMethod | null>(null);
@@ -63,8 +80,9 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
   const [cartVisible, setCartVisible] = useState(true);
 
   const quick = useMemo(() => catalog.filter(item => item.quick), [catalog]);
+  const withoutStock = isAdmin ? catalog.filter(item => item.stock === null).length : 0;
   const results = useMemo(() => searchPosCatalog(catalog, query), [catalog, query]);
-  // Precio y stock siempre vienen del catálogo más reciente (se recarga después de cada venta).
+  // Prices and stock come from the latest authoritative per-item server response.
   const index = useMemo(() => new Map(catalog.map(item => [`${item.type}:${item.id}`, item])), [catalog]);
   const lines: CartLine[] = cart.map(line => {
     const item = line.type === "free" ? undefined : index.get(line.key);
@@ -76,7 +94,8 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
   const discountValue = Math.min(Math.max(0, Math.round(Number(discount || "0"))), subtotal);
   const total = subtotal - discountValue;
   const missingPrice = lines.some(line => (line.type === "free" || line.price === null) && !/^\d{1,8}$/.test(line.manualPrice));
-  const blocked = !lines.length || missingPrice || codes.length > 0;
+  const missingItem = lines.some(line => line.type !== "free" && !index.has(line.key));
+  const blocked = !lines.length || missingPrice || missingItem || codes.length > 0;
   const held = lines.filter(line => line.type !== "free" && line.reserved > 0 && !!short?.includes(line.name)) as Extract<CartLine, { reserved: number }>[];
   const splitAmount = Number(split?.amount || "0");
   const splitReady = !split || (!!split.payment && split.payment !== payment && splitAmount > 0 && splitAmount < total);
@@ -89,13 +108,66 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
   const cashDue = payment === "efectivo" ? total - (split ? splitAmount : 0) : split?.payment === "efectivo" ? splitAmount : 0;
   const change = cashDue > 0 && Number(cash) > 0 ? Number(cash) - cashDue : null;
 
-  // La caja queda abierta todo el día: al volver a ella se actualizan precios y stock.
+  const applyInventory = useCallback((delta: PosTerminalUpdate["inventory"]) => {
+    if (!delta.items.length && !delta.removed.length) return;
+    catalogRef.current = mergePosInventory(catalogRef.current, delta);
+    setCatalog(catalogRef.current);
+  }, []);
+
+  const sync = useCallback(async (force = false) => {
+    if (mutating.current || (!force && activeSync.current !== null)) return;
+    const ticket = ++revision.current;
+    activeSync.current = ticket;
+    try {
+      const result = await terminalRequest<{ ok: boolean; snapshot?: PosTerminalSnapshot }>(endpoint, { op: "sync", versions: posCatalogVersions(catalogRef.current) });
+      if (ticket !== revision.current) return;
+      if (!result.ok || !result.snapshot) { setSyncError(true); return; }
+      const fresh = result.snapshot;
+      // Opening/closing the cash session changes the server-rendered controls.
+      // Ordinary stock, sales and credit updates never refresh the page.
+      if ((fresh.cash?.number ?? null) !== cashNumber) { router.refresh(); return; }
+      applyInventory(fresh.inventory);
+      setTodaySales(fresh.sales);
+      setCredits(fresh.credits);
+      setSyncError(false);
+    } catch (error) {
+      if (ticket !== revision.current) return;
+      if (error instanceof SessionExpired) router.refresh(); else setSyncError(true);
+    } finally { if (activeSync.current === ticket) activeSync.current = null; }
+  }, [applyInventory, cashNumber, endpoint, router]);
+
+  async function mutate<T extends { update?: PosTerminalUpdate }>(payload: unknown): Promise<T> {
+    if (mutating.current) throw new Error("Ya hay una operación de caja en curso.");
+    mutating.current = true;
+    ++revision.current; // Ignore a sync response started before this write.
+    let needsSync = false;
+    try {
+      const result = await terminalRequest<T>(endpoint, payload);
+      if (result.update) {
+        applyInventory(result.update.inventory);
+        const sale = result.update.sale;
+        if (sale) setTodaySales(current => mergeTerminalSale(current, sale));
+        if (result.update.credits.length) setCredits(current => mergeTerminalCredits(current, result.update!.credits));
+      } else needsSync = true;
+      return result;
+    } catch (error) {
+      if (error instanceof SessionExpired) router.refresh(); else needsSync = true;
+      throw error;
+    } finally {
+      mutating.current = false;
+      if (needsSync) void sync(true);
+    }
+  }
+
+  const voidSale: VoidAction = (id, reason) => mutate<PosTerminalVoidResult>({ op: "void", id, reason });
+
+  // The terminal stays open all day. Compare row versions rather than reloading it.
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const refresh = () => { if (document.visibilityState === "visible") void sync(); };
     document.addEventListener("visibilitychange", refresh);
     const timer = window.setInterval(refresh, 5 * 60_000);
     return () => { document.removeEventListener("visibilitychange", refresh); window.clearInterval(timer); };
-  }, [router]);
+  }, [sync]);
 
   useEffect(() => {
     if (!cartRef.current) return;
@@ -153,18 +225,17 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
     const id = requestId ?? crypto.randomUUID();
     setRequestId(id); setMessage(null); setShort(null);
     startTransition(async () => {
-      let result: PosSaleResult;
+      let result: PosTerminalSaleResult;
       try {
-        result = await actions.sell({
+        result = await mutate<PosTerminalSaleResult>({ op: "sell", input: {
           lines: lines.map(line => line.type === "free"
             ? { type: "free", name: line.name, quantity: line.quantity, unitPrice: Number(line.manualPrice) }
             : { type: line.type, id: line.id, quantity: line.quantity, ...(line.price === null ? { unitPrice: Number(line.manualPrice) } : {}) }),
           payment, ...(split?.payment ? { split: { payment: split.payment, amount: splitAmount } } : {}), ...(credit ? { creditCustomer: credit.id } : {}), receipt, discount: discountValue, note, allowShort, requestId: id, total,
-        });
+        } });
       } catch {
         result = { ok: false, error: "Se cortó la conexión. La venta sigue aquí: aprieta Cobrar otra vez, no se registrará dos veces." };
       }
-      router.refresh();
       if (!result.ok) {
         if (result.short?.length) setShort(result.short);
         else setMessage({ tone: "error", text: result.error });
@@ -185,12 +256,12 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
 
   /** Vende el producto elegido y guarda su código. El vendedor solo puede si el producto no tiene uno. */
   function pickForCode(item: PosCatalogItem) {
-    const assign = actions.assign ?? (item.barcode ? undefined : actions.assignMissing), code = unknownCode;
-    if (!assign) { add(item); resolveCode(); return; }
+    const code = unknownCode;
+    if (item.type !== "product" || (!isAdmin && item.barcode)) { add(item); resolveCode(); return; }
     startTransition(async () => {
-      const result = await assign(item.id, code).catch(() => ({ ok: false, message: "No se pudo guardar el código, pero el producto quedó en la venta." }));
-      add(item); resolveCode(); router.refresh();
-      setMessage({ tone: result.ok ? "ok" : "error", text: result.message });
+      const result = await mutate<PosTerminalAssignResult>({ op: "assign", id: item.id, barcode: code }).catch(() => ({ ok: false, message: "No se pudo guardar el código, pero el producto quedó en la venta." }));
+      add(item); resolveCode();
+      setMessage({ tone: result.ok ? "ok" : "error", text: result.message || "No se pudo guardar el código." });
     });
   }
 
@@ -206,6 +277,9 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)] xl:grid-rows-[auto_1fr] xl:items-start">
       <div className="grid gap-4">
+        {withoutStock > 0 && <p className="text-sm text-muted-foreground">{withoutStock === 1 ? "1 producto todavía no tiene" : `${withoutStock} productos todavía no tienen`} stock cargado. Se pueden vender igual; cárgalo en «Llegadas y conteo».</p>}
+        {syncError && <p role="status" className="text-sm text-destructive">No se pudieron sincronizar los últimos cambios. <button type="button" className="underline" onClick={() => void sync(true)}>Reintentar</button></p>}
+        {missingItem && <p role="alert" className="text-sm text-destructive">Un producto de la venta ya no está disponible. Quítalo antes de cobrar.</p>}
         <div className="relative">
           <Barcode aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-link" />
           <input ref={search} autoFocus value={query} onChange={event => { setQuery(event.target.value); }}
@@ -218,7 +292,7 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
           {message.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}{message.text}</p>}
         {voucherSale && <VoucherPrompt sale={voucherSale} onClose={() => { setVoucher(null); search.current?.focus(); }} />}
 
-        {unknownCode && <UnknownCode key={unknownCode} code={unknownCode} catalog={catalog} lookup={actions.lookup} busy={pending} onPick={pickForCode} onDismiss={resolveCode}>
+        {unknownCode && <UnknownCode key={unknownCode} code={unknownCode} catalog={catalog} lookup={lookup} busy={pending} onPick={pickForCode} onDismiss={resolveCode}>
           {(reference, primary) => <NamePriceForm primary={primary} reference={reference} title="¿No está en la web? Véndelo igual" button="Agregar a la venta" busy={pending}
             onSubmit={(name, price) => { addFree(name, price, 1); resolveCode(); }} />}
         </UnknownCode>}
@@ -359,7 +433,7 @@ export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog
       </section>
 
       <div className="xl:col-start-1 xl:row-start-2">
-        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={actions.void} undoAction={actions.undo} onChanged={() => { setMessage({ tone: "ok", text: "Venta anulada. El stock volvió." }); router.refresh(); }} />
+        <TodaySales title={isAdmin ? "Ventas de hoy" : "Mis ventas de hoy"} sales={todaySales} voidAction={isAdmin ? voidSale : undefined} undoAction={isAdmin ? undefined : voidSale} onChanged={() => { setMessage({ tone: "ok", text: "Venta anulada. El stock volvió." }); }} />
       </div>
 
       {/* En pantallas chicas la venta queda más abajo: esta barra muestra que el producto sí se agregó. */}

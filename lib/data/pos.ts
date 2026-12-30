@@ -15,28 +15,33 @@ const errorParts = (error: unknown) => ({
   detail: error && typeof error === "object" && "detail" in error ? String((error as { detail?: unknown }).detail ?? "") : "",
 });
 
-/** Todo lo que se puede vender en caja: productos no archivados y singles Pokémon. */
-export async function listPosCatalog(): Promise<PosCatalogItem[]> {
-  const { rows } = await queryDatabase("admin", `
+/** Internal fixed SQL fragments; callers must never supply untrusted predicates. */
+export const posCatalogSql = (products = "", singles = "") => `
     SELECT 'product' AS type, id, name,
       concat_ws(' · ', CASE category WHEN 'board-game' THEN 'Juego de mesa' WHEN 'tcg' THEN 'TCG' WHEN 'accessory' THEN 'Accesorio'
         WHEN 'printer-accessory' THEN 'Pinturas e imprimantes' ELSE category END,
         CASE game_system WHEN 'magic' THEN 'Magic' WHEN 'pokemon' THEN 'Pokémon' WHEN 'mitos-y-leyendas' THEN 'Mitos y Leyendas' END) AS detail,
       barcode, price_clp, stock, reserved_stock, status = 'published' AS published,
-      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image, min_stock, quick_sale
-    FROM public.pdh_products WHERE status <> 'archived'
+      COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image, min_stock, quick_sale, xmin::text AS version
+    FROM public.pdh_products WHERE status <> 'archived' ${products}
     UNION ALL
     SELECT 'pokemon-single', id, name, concat_ws(' · ', 'Single Pokémon', set_name, '#' || collector_number, condition, upper(language),
         NULLIF(variant, 'Normal')),
-      NULL, price_clp, stock, reserved_stock, status = 'published', NULLIF(image_url, ''), NULL, false
-    FROM public.pdh_pokemon_singles
-    ORDER BY name`);
-  return rows.map(row => ({
+      NULL, price_clp, stock, reserved_stock, status = 'published', NULLIF(image_url, ''), NULL, false, xmin::text
+    FROM public.pdh_pokemon_singles WHERE true ${singles}`;
+
+export const toPosCatalogItem = (row: Record<string, unknown>): PosCatalogItem => ({
     type: row.type === "pokemon-single" ? "pokemon-single" : "product", id: String(row.id), name: String(row.name), detail: String(row.detail ?? ""),
     barcode: row.barcode ? String(row.barcode) : null, price: row.price_clp === null ? null : Number(row.price_clp),
     stock: row.stock === null ? null : Number(row.stock), reserved: Number(row.reserved_stock ?? 0), published: !!row.published,
     image: row.image ? String(row.image) : null, minStock: row.min_stock === null ? null : Number(row.min_stock), quick: !!row.quick_sale,
-  }));
+    version: String(row.version),
+});
+
+/** Todo lo que se puede vender en caja: productos no archivados y singles Pokémon. */
+export async function listPosCatalog(): Promise<PosCatalogItem[]> {
+  const { rows } = await queryDatabase("admin", `${posCatalogSql()} ORDER BY name`);
+  return rows.map(toPosCatalogItem);
 }
 
 export async function createPosSale(input: PosSaleInput, user: { id: string | null; sellerId?: string; name: string; requireCash?: boolean }) {
@@ -51,10 +56,13 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
   const { creditCustomer } = input;
   if ((credit > 0) !== !!creditCustomer) throw new PosError("Elige el cliente que paga con su saldo a favor.");
   try {
-    const sale = await withDatabaseTransaction("admin", async (client): Promise<{ number: number; total_clp: number; items: PosLine[]; short?: string[]; creditLeft?: number }> => {
+    const sale = await withDatabaseTransaction("admin", async (client): Promise<{ id: string; number: number; total_clp: number; items: PosLine[]; short?: string[]; creditLeft?: number }> => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestId]);
-      const { rows: previous } = await client.query<{ number: number; total_clp: number; items: PosLine[] }>("SELECT number, total_clp, items FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
-      if (previous[0]) return previous[0];
+      const { rows: previous } = await client.query<{ id: string; number: number; total_clp: number; items: PosLine[]; seller_id: string | null; created_by: string | null }>("SELECT id, number, total_clp, items, seller_id, created_by FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
+      if (previous[0]) {
+        if (previous[0].seller_id !== (user.sellerId ?? null) || previous[0].created_by !== user.id) throw new PosError("Este intento pertenece a otro usuario. No se registró otra venta.");
+        return previous[0];
+      }
       const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
       if (user.requireCash && !sessions[0]) throw new PosError("La caja está cerrada. Recarga la página para abrirla.");
       const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
@@ -71,7 +79,7 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
       return { ...complete, creditLeft: await spendCredit(client, { customerId: creditCustomer, amount: credit, saleId: rows[0].sale.id, userName: user.name }) };
     });
     recordStockChange(sale.items);
-    return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [], ...(sale.creditLeft === undefined ? {} : { creditLeft: sale.creditLeft }) };
+    return { id: sale.id, number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [], ...(sale.creditLeft === undefined ? {} : { creditLeft: sale.creditLeft }) };
   } catch (error) {
     const { message, detail } = errorParts(error);
     if (message === "PDH_POS_SHORT") {
@@ -198,9 +206,9 @@ export async function assignBarcode(productId: string, barcode: string) {
   return { name: String(rows[0].name), previous: rows[0].previous ? String(rows[0].previous) : null };
 }
 
-const saleColumns = `id, number, created_at, seller_name, items, subtotal_clp, discount_clp, total_clp, payment_method, payments,
+export const saleColumns = `id, number, created_at, seller_name, items, subtotal_clp, discount_clp, total_clp, payment_method, payments,
   receipt_number, note, status, voided_at, void_reason`;
-const toSale = (row: Record<string, unknown>) => ({
+export const toSale = (row: Record<string, unknown>) => ({
   ...row, channel: "tienda", number: Number(row.number), subtotal_clp: Number(row.subtotal_clp), discount_clp: Number(row.discount_clp),
   total_clp: Number(row.total_clp), created_at: new Date(row.created_at as string).toISOString(), voided_at: row.voided_at ? new Date(row.voided_at as string).toISOString() : null,
 }) as PosSale;
