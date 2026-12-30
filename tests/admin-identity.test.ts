@@ -11,14 +11,13 @@ async function withQueries(rows: Record<string, unknown>[][], work: () => Promis
   const global = globalThis as typeof globalThis & { pdhPool?: unknown };
   const original = global.pdhPool;
   const calls: { sql: string; params: unknown[] }[] = [];
-  global.pdhPool = { connect: async () => ({
+  global.pdhPool = {
     query: async (sql: string, params: unknown[] = []) => {
-      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
       calls.push({ sql, params });
       assert.ok(rows.length, "Unexpected extra database operation");
       return { rows: rows.shift() };
-    }, release() {},
-  }) };
+    },
+  };
   try { await work(); assert.equal(rows.length, 0); return calls; }
   finally { global.pdhPool = original; }
 }

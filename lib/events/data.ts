@@ -4,53 +4,33 @@ import { unstable_cache } from "next/cache";
 import { publicDb } from "@/lib/db/public";
 import { adminDb } from "@/lib/db/admin";
 import { queryDatabase } from "@/lib/db/server";
-import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
+import { publicCacheKey, publicCacheTags, publicContentTtl } from "@/lib/data/public-cache";
 import { addDays, expandEvents, monthRange, occurrenceOn, type CalendarEvent, type EventException } from "./calendar";
 
 const eventColumns = "id,slug,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,status,recurrence_days,recurrence_until,tournament_id,registration_url";
 const exceptionColumns = "event_id,occurrence_date,title,description,event_type,format_label,starts_at,ends_at,location,image_url,image_key,cancelled,deleted";
 
 async function readCalendarMonth(month: string, admin = false) {
-  const client = admin ? adminDb : publicDb;
   const { first, last } = monthRange(month);
   const from = addDays(first, -1);
-  // Event definitions and their date overrides can be fetched concurrently.
-  const [events, exceptions] = await Promise.all([
-    (async () => {
-      const result: CalendarEvent[] = [];
-      // Page the relevant definitions instead of truncating the month's calendar.
-      for (let offset = 0; ; offset += 200) {
-        const { rows } = await queryDatabase(admin ? "admin" : "public", `
-          SELECT ${eventColumns},updated_at FROM public.pdh_events
-          WHERE starts_at < $1::timestamptz
-            AND ((recurrence_days IS NULL AND starts_at >= $2::timestamptz)
-              OR (recurrence_days IS NOT NULL AND (recurrence_until IS NULL OR recurrence_until >= $3::date)))
-          ORDER BY id LIMIT 200 OFFSET $4`, [`${addDays(last, 2)}T00:00:00Z`, `${from}T00:00:00Z`, from, offset]);
-        result.push(...rows as unknown as CalendarEvent[]);
-        if (rows.length < 200) break;
-      }
-      return result;
-    })(),
-    (async () => {
-      const result: EventException[] = [];
-      for (let offset = 0; ; offset += 200) {
-        const { data, error } = await client.from("pdh_event_exceptions").select(exceptionColumns)
-          .gte("occurrence_date", from).lte("occurrence_date", last)
-          .order("event_id").order("occurrence_date").range(offset, offset + 199);
-        if (error) throw new Error("No se pudieron cargar los cambios de fechas. Inténtalo nuevamente.");
-        result.push(...(data ?? []) as unknown as EventException[]);
-        if (!data || data.length < 200) break;
-      }
-      return result;
-    })(),
-  ]);
-  return expandEvents(events, exceptions, from, last);
+  // Both definitions and overrides are bounded to the requested month/recurrences.
+  // Fetch them in one SQL snapshot, preserving every matching row and the active role.
+  const { rows: [row] } = await queryDatabase(admin ? "admin" : "public", `SELECT
+    COALESCE((SELECT jsonb_agg(e ORDER BY e.id) FROM (
+      SELECT ${eventColumns},updated_at FROM public.pdh_events
+      WHERE starts_at < $1::timestamptz AND ((recurrence_days IS NULL AND starts_at >= $2::timestamptz)
+        OR (recurrence_days IS NOT NULL AND (recurrence_until IS NULL OR recurrence_until >= $3::date)))
+    ) e), '[]'::jsonb) AS events,
+    COALESCE((SELECT jsonb_agg(x ORDER BY x.event_id,x.occurrence_date) FROM (
+      SELECT ${exceptionColumns} FROM public.pdh_event_exceptions WHERE occurrence_date >= $3::date AND occurrence_date <= $4::date
+    ) x), '[]'::jsonb) AS exceptions`, [`${addDays(last, 2)}T00:00:00Z`, `${from}T00:00:00Z`, from, last]);
+  return expandEvents(row.events as CalendarEvent[], row.exceptions as EventException[], from, last);
 }
 
 // Cache public dates, never the administrator's view or the real-time status of an occurrence.
 const cachedPublicCalendarMonth = cache(unstable_cache(
-  (month: string) => readCalendarMonth(month), publicCacheKey("calendar-month"),
-  { tags: [publicCacheTags.calendar], revalidate: 300 },
+  (month: string) => readCalendarMonth(month), publicCacheKey("calendar-month-v2"),
+  { tags: [publicCacheTags.calendar], revalidate: publicContentTtl.calendar },
 ));
 
 export async function getCalendarMonth(month: string, admin = false) {

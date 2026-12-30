@@ -3,7 +3,7 @@ import { brand } from "@/lib/brand";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { publicDb } from "@/lib/db/public";
-import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
+import { publicCacheKey, publicCacheTags, publicContentTtl } from "@/lib/data/public-cache";
 import {
   isSiteTemplate,
   normalizeHeroMode,
@@ -50,7 +50,7 @@ const cachedSiteAppearance = unstable_cache(async () => {
   const appearance = await readSiteAppearance();
   if (appearance.unavailable) throw new Error("Diseño del sitio no disponible.");
   return appearance;
-}, publicCacheKey("appearance"), { tags: [publicCacheTags.appearance], revalidate: 300 });
+}, publicCacheKey("appearance-v2"), { tags: [publicCacheTags.appearance], revalidate: publicContentTtl.appearance });
 
 export const getSiteAppearance = cache(async () => {
   try { return await cachedSiteAppearance(); }

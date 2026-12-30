@@ -37,6 +37,26 @@ export interface PosCatalogItem {
   minStock?: number | null;
   /** Botón directo en la caja. */
   quick?: boolean;
+  /** PostgreSQL row version used only for incremental terminal synchronization. */
+  version?: string;
+}
+
+export type PosItemRef = Pick<PosCatalogItem, "type" | "id">;
+export type PosItemVersion = PosItemRef & { version: string };
+export interface PosInventoryDelta { items: PosCatalogItem[]; removed: PosItemRef[] }
+export const posCatalogKey = (item: PosItemRef) => `${item.type}:${item.id}`;
+export const posVersionSchema = z.array(z.object({ type: z.enum(["product", "pokemon-single"]), id: z.string().uuid(), version: z.string().regex(/^\d{1,10}$/) })).max(10_000);
+
+/** Absolute server values make sale retries and concurrent updates idempotent. */
+export function mergePosInventory(catalog: PosCatalogItem[], delta: PosInventoryDelta) {
+  const next = new Map(catalog.map(item => [posCatalogKey(item), item]));
+  for (const item of delta.removed) next.delete(posCatalogKey(item));
+  for (const item of delta.items) next.set(posCatalogKey(item), item);
+  return [...next.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
+export function posCatalogVersions(catalog: PosCatalogItem[]): PosItemVersion[] {
+  return catalog.flatMap(({ type, id, version }) => version ? [{ type, id, version }] : []);
 }
 
 export interface PosLine {

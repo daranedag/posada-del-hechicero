@@ -23,13 +23,17 @@ export async function openCash(opening: number, name: string): Promise<CashResul
 }
 
 async function sessionTotals(client: PoolClient, id: string, openedAt: unknown): Promise<CashTotals> {
-  const { rows } = await client.query(`SELECT p->>'method' AS method, sum((p->>'amount')::int)::bigint AS total
-    FROM public.pdh_pos_sales v ${paymentLines} WHERE v.cash_session_id = $1 AND v.status = 'completed' GROUP BY 1`, [id]);
-  const { rows: counts } = await client.query("SELECT count(*)::int AS sales FROM public.pdh_pos_sales WHERE cash_session_id = $1 AND status = 'completed'", [id]);
   // Anular hoy una venta de otro turno saca ese efectivo del cajón de hoy.
-  const { rows: refunds } = await client.query(`SELECT COALESCE(sum((p->>'amount')::int), 0)::bigint AS total FROM public.pdh_pos_sales v ${paymentLines}
-    WHERE v.status = 'voided' AND v.voided_at >= $2 AND v.cash_session_id IS DISTINCT FROM $1 AND p->>'method' = 'efectivo'`, [id, openedAt]);
-  return { sales: Number(counts[0].sales), refunds: Number(refunds[0].total), payments: Object.fromEntries(rows.map(row => [row.method as PosPaymentMethod, Number(row.total)])) };
+  // Keep the cash-session lock in the caller's transaction, but aggregate all totals in one statement.
+  const { rows: [row] } = await client.query(`WITH sales AS (
+    SELECT payment_method,payments,total_clp FROM public.pdh_pos_sales WHERE cash_session_id=$1 AND status='completed'
+  ), totals AS (
+    SELECT p->>'method' AS method,sum((p->>'amount')::int)::bigint AS total FROM sales v ${paymentLines} GROUP BY 1
+  ) SELECT (SELECT count(*)::int FROM sales) AS sales,
+    COALESCE((SELECT jsonb_object_agg(method,total) FROM totals),'{}'::jsonb) AS payments,
+    (SELECT COALESCE(sum((p->>'amount')::int), 0)::bigint FROM public.pdh_pos_sales v ${paymentLines}
+      WHERE v.status='voided' AND v.voided_at >= $2 AND v.cash_session_id IS DISTINCT FROM $1 AND p->>'method'='efectivo') AS refunds`, [id, openedAt]);
+  return { sales: Number(row.sales), refunds: Number(row.refunds), payments: row.payments as Partial<Record<PosPaymentMethod, number>> };
 }
 
 async function sessionMovements(client: PoolClient, ids: string[]) {

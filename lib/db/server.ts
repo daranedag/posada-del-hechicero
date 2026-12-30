@@ -28,6 +28,7 @@ function getPool() {
 
 export async function withDatabaseTransaction<T>(access: DatabaseAccess, operation: (client: PoolClient) => Promise<T>) {
   const client = await getPool().connect();
+  let discard: Error | undefined;
   try {
     await client.query("BEGIN");
     if (access === "public") await client.query("SET LOCAL ROLE pdh_reader");
@@ -35,11 +36,20 @@ export async function withDatabaseTransaction<T>(access: DatabaseAccess, operati
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      // Never return a connection with an uncertain transaction/role to the pool.
+      discard = rollbackError instanceof Error ? rollbackError : new Error("Rollback failed");
+    }
     throw error;
-  } finally { client.release(); }
+  } finally { client.release(discard); }
 }
 
 export async function queryDatabase(access: DatabaseAccess, text: string, values: unknown[] = []) {
+  // A standalone admin statement is already atomic in PostgreSQL. Multi-step
+  // writes and locks must explicitly use withDatabaseTransaction instead.
+  if (access === "admin") return getPool().query<Record<string, unknown>>(text, values);
+  // Neon uses transaction-mode pooling: SET LOCAL ROLE must stay in the same
+  // explicit transaction as every public query, including its rollback path.
   return withDatabaseTransaction(access, client => client.query<Record<string, unknown>>(text, values));
 }

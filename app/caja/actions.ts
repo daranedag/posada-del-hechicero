@@ -9,58 +9,11 @@ import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, seller
 import { closeCashSchema, openCashSchema, sellerCashMovementSchema, type CashResult } from "@/lib/cash";
 import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
 import { sendLastCloseReport } from "@/lib/data/cash-report";
-import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
-import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 import { lockMinutes, normalizeDeviceCode, pinPattern, sessionHours } from "@/lib/pos-access";
 import type { BarcodeReference } from "@/lib/barcode-reference";
 import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
-import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } from "@/lib/pos";
-
-function refreshStock() {
-  for (const path of ["/caja", "/admin/caja", "/admin/caja/ventas", "/admin/caja/cierres"]) revalidatePath(path);
-}
-
-/** Un vendedor registra ventas, sin descuentos. */
-export async function sellAction(input: unknown): Promise<PosSaleResult> {
-  const user = await getPosUser();
-  if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
-  const parsed = posSaleSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Revisa la venta: hay datos inválidos." };
-  if (parsed.data.discount > 0) return { ok: false, error: "Solo un administrador puede hacer descuentos." };
-  try {
-    const sale = await withStockCacheInvalidation(() => createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name, requireCash: true }));
-    refreshStock();
-    return { ok: true, ...sale };
-  } catch (error) {
-    if (error instanceof PosError) return { ok: false, error: error.message, short: error.short };
-    console.error("[caja] No se pudo registrar la venta:", error instanceof Error ? error.name : "error");
-    return { ok: false, error: "No se pudo confirmar la venta. Aprieta Cobrar otra vez: no se registrará dos veces." };
-  }
-}
-
-export async function undoSaleAction(id: string, reason: string): Promise<{ ok: boolean; error?: string }> {
-  const user = await getPosUser();
-  if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
-  const parsed = z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }).safeParse({ id, reason });
-  if (!parsed.success) return { ok: false, error: "Escribe el motivo (mínimo 3 letras)." };
-  try {
-    await withStockCacheInvalidation(() => undoSellerSale(parsed.data.id, user, parsed.data.reason));
-    refreshStock();
-    return { ok: true };
-  } catch (error) { return { ok: false, error: error instanceof PosError ? error.message : "No se pudo deshacer la venta. Inténtalo otra vez." }; }
-}
-
-export async function sellerAssignBarcodeAction(productId: string, barcode: string): Promise<{ ok: boolean; message: string }> {
-  const user = await getPosUser();
-  if (!user) return { ok: false, message: "Tu acceso a la caja terminó. Vuelve a ingresar." };
-  const parsed = z.object({ id: z.string().uuid(), code: z.string().regex(barcodePattern) }).safeParse({ id: productId, code: typeof barcode === "string" ? normalizeBarcode(barcode) : "" });
-  if (!parsed.success) return { ok: false, message: "Código de barras inválido." };
-  const name = await assignBarcodeAsSeller(parsed.data.id, parsed.data.code, user);
-  if (!name) return { ok: false, message: "El producto quedó en la venta, pero no se guardó el código: ya tiene otro o el código está en uso." };
-  revalidatePath("/caja"); revalidatePath("/admin/caja"); revalidatePath("/admin/vendedores");
-  return { ok: true, message: `Código guardado en «${name}».` };
-}
+import { barcodePattern, normalizeBarcode } from "@/lib/pos";
 
 /** Nombre y precio de un código en la lista del sistema anterior. */
 export async function lookupBarcodeAction(barcode: string): Promise<BarcodeReference | null> {
@@ -69,12 +22,12 @@ export async function lookupBarcodeAction(barcode: string): Promise<BarcodeRefer
   return barcodePattern.test(code) ? lookupBarcodeReference(code) : null;
 }
 
-async function cash(work: (name: string) => Promise<CashResult>): Promise<CashResult> {
+async function cash(work: (name: string) => Promise<CashResult>, refreshSession = true): Promise<CashResult> {
   const user = await getPosUser();
   if (!user) return { ok: false, error: "Tu acceso a la caja terminó. Vuelve a ingresar." };
   try {
     const result = await work(user.name);
-    for (const path of ["/caja", "/admin/caja", "/admin/caja/cierres"]) revalidatePath(path);
+    if (result.ok && refreshSession) for (const path of ["/caja", "/admin/caja", "/admin/caja/cierres"]) revalidatePath(path);
     return result;
   } catch { return { ok: false, error: "No se pudo guardar. Inténtalo nuevamente." }; }
 }
@@ -87,7 +40,8 @@ export async function sellerOpenCashAction(input: unknown): Promise<CashResult> 
 export async function sellerCashMovementAction(input: unknown): Promise<CashResult> {
   const parsed = sellerCashMovementSchema.safeParse(input);
   if (!parsed.success && (input as { kind?: unknown } | null)?.kind === "retiro") return { ok: false, error: "Solo el administrador puede sacar efectivo de la caja." };
-  return cash(async name => parsed.success ? addCashMovement(parsed.data, name) : invalidCash);
+  // Adding cash changes the movement ledger, not the open session or inventory.
+  return cash(async name => parsed.success ? addCashMovement(parsed.data, name) : invalidCash, false);
 }
 /** Cierre a ciegas: el vendedor informa lo que contó y nunca recibe cuánto debía haber. */
 export async function sellerCloseCashAction(input: unknown): Promise<CashResult> {
