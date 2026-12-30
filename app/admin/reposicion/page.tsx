@@ -24,7 +24,7 @@ export default async function RestockPage({ searchParams }: { searchParams: Prom
       {lines.length > 0 && <div className="flex flex-wrap gap-2"><CopyButton key={`${days}${group}`} text={restockText(lines)} label="Copiar lista" />
         <a href={href("/admin/reposicion/exportar", {})} className="pdh-button-secondary h-10 px-4"><Download aria-hidden="true" className="size-4" /> Excel (CSV)</a></div>}
     </header>
-    <nav aria-label="Ventas de los últimos" className="flex flex-wrap gap-2">{(["7", "14", "30", "60"] as const).map(key => <Link key={key} href={href("/admin/reposicion", { days: key })} prefetch={false} aria-current={key === days ? "page" : undefined} className={chip(key === days)}>{restockPeriods[key]}</Link>)}</nav>
+    <nav aria-label="Ventas de los últimos" className="flex flex-wrap gap-2">{(["7", "14", "30"] as const).map(key => <Link key={key} href={href("/admin/reposicion", { days: key })} prefetch={false} aria-current={key === days ? "page" : undefined} className={chip(key === days)}>{restockPeriods[key]}</Link>)}</nav>
     {failed ? <p role="alert" className="text-sm text-destructive">No se pudo cargar la lista.</p> : <>
       {(groups.length > 1 || group) && <nav aria-label="Tipo de producto" className="flex flex-wrap gap-2">
         <Link href={`/admin/reposicion?dias=${days}`} prefetch={false} aria-current={group ? undefined : "page"} className={chip(!group)}>Todo ({all.length})</Link>

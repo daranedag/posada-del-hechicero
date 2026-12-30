@@ -1,6 +1,6 @@
 import type { PosCatalogItem, PosSale } from "@/lib/pos";
 
-export const restockPeriods = { "7": "7 días", "14": "14 días", "30": "30 días", "60": "60 días" } as const;
+export const restockPeriods = { "7": "7 días", "14": "14 días", "30": "30 días" } as const;
 export type RestockDays = keyof typeof restockPeriods;
 export interface RestockLine { id: string; name: string; group: string; barcode: string | null; stock: number; sold: number; suggested: number; cost: number | null }
 

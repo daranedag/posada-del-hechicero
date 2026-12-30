@@ -16,7 +16,7 @@ test("reposición: repone lo vendido o el mínimo, sin inventar demanda", () => 
   assert.deepEqual(lines.map(line => [line.id, line.suggested]), [["bebida", 6], ["juego", 1], ["agua", 5]]);
   assert.deepEqual(restockCost(lines), { total: 4800, missing: 2 });
   assert.equal(restockText(lines), "6 × bebida\n1 × juego\n5 × agua");
-  assert.deepEqual(parseRestock({ dias: "999" }), { days: "30", group: "" });
+  assert.deepEqual(parseRestock({ dias: "60" }), { days: "30", group: "" });
 });
 
 test("resúmenes: lunes la semana anterior y día 1 el mes anterior", () => {
