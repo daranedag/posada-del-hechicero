@@ -1,4 +1,4 @@
-import { productCatalogs, stockAvailability, purchaseAvailability, type BoardGame, type ProductCatalogKey } from "./board-games";
+import { productCatalogs, stockAvailability, purchaseAvailability, type BoardGame, type CatalogProduct, type ProductCatalogKey } from "./board-games";
 import { cardLanguages, magicSinglesUrl, pokemonSinglesPath, type PokemonSingle } from "./pokemon-singles";
 import type { ItemReference } from "./mi-posada";
 
@@ -91,7 +91,7 @@ const badgeByAvailability = {
 // Preorders lead because they are time-sensitive; sold-out items go last.
 const badgeRank: Record<ShelfBadge, number> = { Preventa: 0, Disponible: 1, "Por encargo": 2, Consultar: 3, Agotado: 4 };
 
-export type ShowcaseProduct = Pick<BoardGame, "id" | "name" | "price_clp" | "stock" | "availability" | "images" | "recent">;
+export type ShowcaseProduct = CatalogProduct;
 export type ShowcaseRow = Omit<ShowcaseProduct, "images" | "recent"> & { category: string; game_system: string | null; image_url: string | null };
 
 /** Keep the catalog ordering and the first available image from the narrow storefront query. */
@@ -142,7 +142,7 @@ export function productShelfItems(catalogs: Partial<Record<ProductCatalogKey, Sh
 }
 
 /** Every product currently in preorder, grouped by catalog in the catalog order. */
-export function preorderGroups(catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>>) {
+export function preorderGroups(catalogs: Partial<Record<ProductCatalogKey, CatalogProduct[]>>) {
   return (Object.keys(productCatalogs) as ProductCatalogKey[])
     .map(catalog => ({
       catalog,

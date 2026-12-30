@@ -12,4 +12,4 @@ export const getSitemapProducts = unstable_cache(async () => {
     WHERE status = 'published' AND (category = ANY($1::text[]) OR (category = 'tcg' AND game_system = ANY($2::text[])))
     ORDER BY category, game_system, sort_order, name, id`, [categories, systems]);
   return rows.map(row => ({ id: String(row.id), name: String(row.name) }));
-}, publicCacheKey("sitemap-products"), { tags: [publicCacheTags.products], revalidate: 3600 });
+}, publicCacheKey("sitemap-products"), { tags: [publicCacheTags.sitemapProducts], revalidate: 3600 });

@@ -65,7 +65,13 @@ async function main() {
     assert.equal((await publicDb.from("pdh_site_sections").select("key").eq("key", key)).data?.length, 0);
     await queryDatabase("admin", "INSERT INTO public.pdh_users(id,email,email_verified) VALUES($1,$2,true)", [identityId, email]);
     assert.equal((await authorizeIdentity(user, email))?.id, identityId, "Linking must keep the migrated UUID");
+    const identityVersion = () => queryDatabase("admin", `SELECT u.xmin::text AS user_version, a.xmin::text AS admin_version, u.updated_at
+      FROM public.pdh_users u JOIN public.pdh_admins a ON a.user_id=u.id WHERE u.id=$1`, [identityId]).then(result => result.rows[0]);
+    const linkedVersion = await identityVersion();
     assert.equal((await authorizeIdentity(user, email))?.id, identityId, "Subsequent login must reuse the link");
+    assert.deepEqual(await identityVersion(), linkedVersion, "An unchanged administrator must not rewrite either row");
+    assert.equal((await authorizeIdentity({ ...user, name: "Updated name" }, email))?.admin.display_name, "Updated name");
+    assert.notDeepEqual(await identityVersion(), linkedVersion, "A changed identity must synchronize its profile");
     assert.equal(await authorizeIdentity({ ...user, id: randomUUID() }, email), null, "A linked identity cannot be rebound");
     const args = {
       p_id: null, p_mode: "create", p_date: null, p_expected_updated_at: null,

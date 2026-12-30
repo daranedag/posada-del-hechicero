@@ -13,6 +13,16 @@ export async function authorizeIdentity(user: Identity, allowedEmails: string | 
   }
   const email = user.email.trim().toLowerCase();
   const name = user.name?.trim() || email.split("@")[0];
+  const profile = JSON.stringify({ name });
+  // An already synchronized administrator needs no writes. The verified email,
+  // stable Neon identity and administrator record must all match the live session.
+  const { rows: existing } = await queryDatabase("admin", `
+    SELECT a.user_id,a.display_name FROM public.pdh_users u
+    JOIN public.pdh_admins a ON a.user_id=u.id
+    WHERE lower(u.email)=$1 AND u.email_verified IS TRUE
+      AND u.profile @> $2::jsonb AND u.neon_auth_user_id=$3 AND a.display_name=$4`,
+    [email, profile, user.id, name]);
+  if (existing[0]) return { ...user, id: String(existing[0].user_id), profile: { name }, admin: existing[0] };
   // Keep historical tournament UUIDs; never rebind an already linked identity.
   const { rows } = await queryDatabase("admin", `
     WITH identity AS (
@@ -27,7 +37,7 @@ export async function authorizeIdentity(user: Identity, allowedEmails: string | 
     INSERT INTO public.pdh_admins (user_id,display_name)
     SELECT id,$4 FROM identity
     ON CONFLICT (user_id) DO UPDATE SET display_name=EXCLUDED.display_name
-    RETURNING user_id,display_name`, [email, JSON.stringify({ name }), user.id, name]);
+    RETURNING user_id,display_name`, [email, profile, user.id, name]);
   if (!rows[0]) return null;
   return { ...user, id: String(rows[0].user_id), profile: { name }, admin: rows[0] };
 }

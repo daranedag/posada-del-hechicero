@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarClock, MessageCircle } from "lucide-react";
 import { ShelfCard } from "@/components/product-shelf";
-import type { BoardGame, ProductCatalogKey } from "@/lib/board-games";
+import type { CatalogProduct, ProductCatalogKey } from "@/lib/board-games";
 import { productCatalogKeys } from "@/lib/board-games";
 import { instagramChatUrl } from "@/lib/contact";
 import { getBoardGames } from "@/lib/data/board-games";
@@ -32,7 +32,7 @@ export async function PreordersCatalog({ scope }: { scope?: PreorderScope }) {
   const keys: readonly ProductCatalogKey[] = scope ? [scope] : productCatalogKeys;
   const results = await Promise.all(keys.map(async catalog => [catalog, await getBoardGames(catalog)] as const));
   const failed = results.some(([, result]) => result.error);
-  const catalogs: Partial<Record<ProductCatalogKey, BoardGame[]>> = Object.fromEntries(results.map(([catalog, result]) => [catalog, result.games]));
+  const catalogs: Partial<Record<ProductCatalogKey, CatalogProduct[]>> = Object.fromEntries(results.map(([catalog, result]) => [catalog, result.games]));
   const groups = preorderGroups(catalogs);
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
 

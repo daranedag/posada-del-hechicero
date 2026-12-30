@@ -6,10 +6,10 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage } from "@/lib/board-games";
+import { adminCatalogHref, adminCatalogPath, boardGameAvailabilityLabels, productCatalogKeys, productCatalogs, stockAvailability, type BoardGameImage, type ProductCatalogKey } from "@/lib/board-games";
 import { adminCatalogProducts, getAdminBoardGame } from "@/lib/data/board-games";
 import { adminDb } from "@/lib/db/admin";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { catalogCacheTag, productCacheTag, publicCacheTags } from "@/lib/data/public-cache";
 import { getImageKitAsset } from "@/lib/imagekit";
 import { validateCatalogImport } from "@/lib/catalog-import";
 import { availableFromPhysical } from "@/lib/inventory";
@@ -22,16 +22,13 @@ import { productHref } from "@/lib/store-showcase";
 const digits = z.string().trim().regex(/^\d+$/, "Ingresa un número entero.");
 const catalogSchema = z.enum(productCatalogKeys);
 
-function invalidatePublicProducts() {
-  updateTag(publicCacheTags.products);
-  revalidatePath("/");
-  // A new upload can change the recent-product badge in every catalog and shelf.
-  for (const key of productCatalogKeys) revalidatePath(productCatalogs[key].href);
-  revalidatePath("/producto/[slug]", "page");
-  revalidatePath("/preventas");
-  revalidatePath("/preventas/magic");
-  revalidatePath("/preventas/pokemon");
-  revalidatePath("/sitemap.xml");
+function invalidatePublicProducts(catalogs: ProductCatalogKey[], ids: string[], changes: { recent: boolean; sitemap: boolean }) {
+  // These tags expire every dependent public route (home, catalog, preorders,
+  // details) without invalidating unrelated data read by those routes.
+  for (const key of new Set(catalogs)) updateTag(catalogCacheTag(key));
+  for (const id of ids) updateTag(productCacheTag(id));
+  if (changes.recent) updateTag(publicCacheTags.recentProducts);
+  if (changes.sitemap) updateTag(publicCacheTags.sitemapProducts);
 }
 const deleteSchema = z.object({
   catalog: catalogSchema,
@@ -89,6 +86,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
   let currentImages: BoardGameImage[] = [];
   let reserved = 0;
   let wasPublished = false;
+  let originalName = "";
   const conflict = `El ${item} cambió mientras lo editabas. Vuelve a abrirlo desde el catálogo del panel e inténtalo nuevamente.`;
   if (id) {
     const { game, error } = await getAdminBoardGame(source, id);
@@ -97,6 +95,7 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     currentImages = game.images;
     reserved = game.reserved_stock;
     wasPublished = game.published;
+    originalName = game.name;
     if (reserved > 0 && (game.name !== values.name || source !== key)) return { message: "No puedes cambiar el nombre ni mover un producto con unidades reservadas. Resuelve sus pedidos primero." };
   }
   let available: number | null;
@@ -139,9 +138,11 @@ export async function saveBoardGameAction(_previous: BoardGameFormState, form: F
     .select("id").maybeSingle();
   if (saved.error) return { message: saved.error.code === "55000" ? "El producto tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : `No pudimos guardar el ${item}. Revisa los datos e inténtalo nuevamente.` };
   if (!saved.data) return { message: conflict };
+  if (published || wasPublished) invalidatePublicProducts([...(wasPublished ? [source] : []), ...(published ? [key] : [])], [String(saved.data.id)], {
+    recent: published !== wasPublished,
+    sitemap: published !== wasPublished || source !== key || originalName !== values.name,
+  });
   await setProductCost(String(saved.data.id), cost_clp);
-
-  invalidatePublicProducts();
   for (const path of [adminCatalogPath, "/admin/caja", "/caja", "/admin/stock"]) revalidatePath(path);
   const changed = [productHref({ id: String(saved.data.id), name: values.name }), productCatalogs[key].href, productCatalogs[source].href];
   if (published || wasPublished) after(() => submitToIndexNow(changed));
@@ -157,11 +158,11 @@ export async function deleteBoardGameAction(_previous: BoardGameFormState, form:
   const { catalog, id, version } = result.data;
   const { item } = productCatalogs[catalog];
   const { data, error } = await adminCatalogProducts(catalog).delete()
-    .eq("id", id).eq("xmin", version).select("id").maybeSingle();
+    .eq("id", id).eq("xmin", version).select("id,status").maybeSingle();
   if (error) return { message: error.code === "55000" ? "No puedes eliminar un producto con unidades reservadas. Resuelve sus pedidos primero." : `No pudimos eliminar el ${item}. Inténtalo nuevamente.` };
   if (!data) return { message: `El ${item} cambió o ya fue eliminado. Actualiza la página para ver el catálogo.` };
 
-  invalidatePublicProducts();
+  if (data.status === "published") invalidatePublicProducts([catalog], [id], { recent: true, sitemap: true });
   revalidatePath(adminCatalogPath);
   after(() => submitToIndexNow([productCatalogs[catalog].href]));
   redirect(`${adminCatalogHref(catalog)}&estado=eliminado`);
@@ -188,8 +189,8 @@ export async function importCatalogAction(_previous: BoardGameFormState, form: F
   });
   const { error } = await adminDb.from("pdh_products").insert(entries);
   if (error) return { message: "No se importó ningún producto. Revisa los datos e inténtalo de nuevo." };
-  invalidatePublicProducts();
   const importedCatalogs = [...new Set(preview.products.map(product => product.catalog))];
+  invalidatePublicProducts(importedCatalogs, [], { recent: true, sitemap: true });
   revalidatePath(adminCatalogPath);
   after(() => submitToIndexNow(importedCatalogs.map(key => productCatalogs[key].href)));
   redirect(`${adminCatalogHref(catalog.data)}&estado=importado&cantidad=${entries.length}`);

@@ -4,10 +4,10 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/admin";
 import { getAdminPokemonSingle } from "@/lib/data/pokemon-singles";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { publicCacheTags, singleCacheTag } from "@/lib/data/public-cache";
 import { adminDb } from "@/lib/db/admin";
 import { getImageKitAsset } from "@/lib/imagekit";
-import { adminPokemonSinglesPath, pokemonCardDeleteSchema, pokemonCardSchema, pokemonSinglesPath } from "@/lib/pokemon-singles";
+import { adminPokemonSinglesPath, pokemonCardDeleteSchema, pokemonCardSchema } from "@/lib/pokemon-singles";
 import { availableFromPhysical } from "@/lib/inventory";
 
 export interface PokemonCardFormState { message: string; errors?: Record<string, string[] | undefined> }
@@ -50,8 +50,7 @@ export async function savePokemonCardAction(_previous: PokemonCardFormState, for
   if (error) return { message: error.code === "55000" ? "La carta tiene reservas activas. Actualiza el inventario y revisa sus pedidos." : "No pudimos guardar la carta. Inténtalo nuevamente." };
   if (!data) return { message: conflict };
   updateTag(publicCacheTags.singles);
-  revalidatePath("/");
-  revalidatePath(pokemonSinglesPath);
+  updateTag(singleCacheTag(String(data.id)));
   revalidatePath(adminPokemonSinglesPath);
   redirect(`${adminPokemonSinglesPath}?resultado=guardado&editar=${data.id}`);
 }
@@ -65,8 +64,7 @@ export async function deletePokemonCardAction(_previous: PokemonCardFormState, f
   if (error) return { message: error.code === "55000" ? "No puedes eliminar una carta con unidades reservadas. Resuelve sus pedidos primero." : "No pudimos eliminar la carta. Inténtalo nuevamente." };
   if (!data) return { message: conflict };
   updateTag(publicCacheTags.singles);
-  revalidatePath("/");
-  revalidatePath(pokemonSinglesPath);
+  updateTag(singleCacheTag(id));
   revalidatePath(adminPokemonSinglesPath);
   redirect(`${adminPokemonSinglesPath}?resultado=eliminado`);
 }

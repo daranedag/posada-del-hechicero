@@ -11,6 +11,7 @@ import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, sam
 import { isShipping, shippingLines, shippingTotalLabel, type OrderDelivery } from "@/lib/shipping";
 import { productHref } from "@/lib/store-showcase";
 import { lockProductionShopEnabled } from "@/lib/data/shop-settings";
+import { recordStockChange } from "@/lib/data/stock-cache";
 
 export class ShopError extends Error {
   constructor(message: string, readonly status = 409, readonly existingOrderId?: string) { super(message); }
@@ -128,7 +129,7 @@ export async function requestOrder(input: Checkout, visitor: Visitor): Promise<S
 // Only an authenticated administrator may call these operations after externally
 // verifying physical inventory. The server additionally locks and checks all rows.
 export async function approveOrder(id: string, adminId: string): Promise<ShopOrder> {
-  return withDatabaseTransaction("admin", async client => {
+  const approved = await withDatabaseTransaction("admin", async client => {
     if (!await lockProductionShopEnabled(client)) throw new ShopError("Las compras online están pausadas.", 503);
     const order = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1 FOR UPDATE", [id])).rows[0];
     if (!order || order.status !== "awaiting_approval") throw new ShopError("El pedido ya no está pendiente de aprobación.");
@@ -141,6 +142,8 @@ export async function approveOrder(id: string, adminId: string): Promise<ShopOrd
     const result = await client.query<ShopOrder>("UPDATE public.pdh_orders SET status='creating',stock_reserved=true,approved_at=now(),approved_by=$2,updated_at=now() WHERE id=$1 RETURNING *", [id,adminId]);
     return result.rows[0];
   });
+  recordStockChange(approved.items);
+  return approved;
 }
 export async function declineOrder(id: string, adminId: string, reason: string): Promise<ShopOrder> {
   const { rows } = await queryDatabase("admin", "UPDATE public.pdh_orders SET status='declined',approved_by=$2,decision_note=$3,updated_at=now() WHERE id=$1 AND status='awaiting_approval' RETURNING *", [id,adminId,reason]);
@@ -208,7 +211,9 @@ export async function cancelUnstartedOrder(id: string, note: string) {
     WHERE id=$1 AND status IN ('creating','review') AND stock_reserved AND fulfilled_at IS NULL
       AND paid_at IS NULL AND mp_order_id IS NULL AND payment_create_started_at IS NULL
     RETURNING *`, [id,note]);
-  return rows[0] as ShopOrder | undefined;
+  const order = rows[0] as ShopOrder | undefined;
+  if (order) recordStockChange(order.items);
+  return order;
 }
 
 export async function fulfillOrder(id: string) {
@@ -220,5 +225,7 @@ export async function fulfillOrder(id: string) {
 export async function releaseRefundedStock(id: string) {
   const { rows } = await queryDatabase("admin", `UPDATE public.pdh_orders SET stock_reserved=false,updated_at=now()
     WHERE id=$1 AND status='refunded' AND mp_status='refunded:refunded' AND stock_reserved AND fulfilled_at IS NULL RETURNING *`, [id]);
-  return rows[0] as ShopOrder | undefined;
+  const order = rows[0] as ShopOrder | undefined;
+  if (order) recordStockChange(order.items);
+  return order;
 }

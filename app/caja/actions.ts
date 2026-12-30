@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { deviceCookie, deviceMaxAge, getPosDevice, getPosUser, posCookie, sellerCookie } from "@/lib/auth/pos";
@@ -11,7 +11,7 @@ import { addCashMovement, closeCash, openCash } from "@/lib/data/cash";
 import { sendLastCloseReport } from "@/lib/data/cash-report";
 import { assignBarcodeAsSeller, createPosSale, PosError, undoSellerSale } from "@/lib/data/pos";
 import { endSellerSession, loginWithPin, redeemDeviceCode } from "@/lib/data/sellers";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 import { lockMinutes, normalizeDeviceCode, pinPattern, sessionHours } from "@/lib/pos-access";
 import type { BarcodeReference } from "@/lib/barcode-reference";
 import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
@@ -19,8 +19,6 @@ import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } f
 
 function refreshStock() {
   for (const path of ["/caja", "/admin/caja", "/admin/caja/ventas", "/admin/caja/cierres"]) revalidatePath(path);
-  revalidateTag(publicCacheTags.products, { expire: 0 });
-  revalidateTag(publicCacheTags.singles, { expire: 0 });
 }
 
 /** Un vendedor registra ventas, sin descuentos. */
@@ -31,7 +29,7 @@ export async function sellAction(input: unknown): Promise<PosSaleResult> {
   if (!parsed.success) return { ok: false, error: "Revisa la venta: hay datos inválidos." };
   if (parsed.data.discount > 0) return { ok: false, error: "Solo un administrador puede hacer descuentos." };
   try {
-    const sale = await createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name, requireCash: true });
+    const sale = await withStockCacheInvalidation(() => createPosSale(parsed.data, { id: null, sellerId: user.id, name: user.name, requireCash: true }));
     refreshStock();
     return { ok: true, ...sale };
   } catch (error) {
@@ -47,7 +45,7 @@ export async function undoSaleAction(id: string, reason: string): Promise<{ ok: 
   const parsed = z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }).safeParse({ id, reason });
   if (!parsed.success) return { ok: false, error: "Escribe el motivo (mínimo 3 letras)." };
   try {
-    await undoSellerSale(parsed.data.id, user, parsed.data.reason);
+    await withStockCacheInvalidation(() => undoSellerSale(parsed.data.id, user, parsed.data.reason));
     refreshStock();
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof PosError ? error.message : "No se pudo deshacer la venta. Inténtalo otra vez." }; }

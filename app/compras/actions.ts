@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { findOrder, recoverGuestOrder, requestCustomerCancellation, shopVisitor } from "@/lib/data/shop";
 import { reconcilePayment, sendLifecycleNotices } from "@/lib/mercado-pago";
 import { redirect } from "next/navigation";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 
 export async function recoverOrder(id: string, token: string) {
   if (!z.string().uuid().safeParse(id).success || typeof token !== "string" || token.length > 120) return false;
@@ -17,9 +17,7 @@ export async function verifyPayment(id: string) {
   if (!z.string().uuid().safeParse(id).success) return;
   const order = await findOrder(id, await shopVisitor());
   if (!order?.mp_order_id) return;
-  try { await reconcilePayment(order.mp_order_id); } catch { return; }
-  revalidateTag(publicCacheTags.products, { expire: 0 });
-  revalidateTag(publicCacheTags.singles, { expire: 0 });
+  try { await withStockCacheInvalidation(() => reconcilePayment(order.mp_order_id!)); } catch { return; }
   revalidatePath(`/compras/${id}`);
 }
 
@@ -30,10 +28,8 @@ export async function refreshOrder(form: FormData) {
   if (!order) return;
   let outcome = "estado-actualizado";
   try {
-    if (order.mp_order_id) await reconcilePayment(order.mp_order_id);
+    if (order.mp_order_id) await withStockCacheInvalidation(() => reconcilePayment(order.mp_order_id!));
   } catch { outcome = "estado-no-verificado"; }
-  revalidateTag(publicCacheTags.products, { expire: 0 });
-  revalidateTag(publicCacheTags.singles, { expire: 0 });
   revalidatePath(`/compras/${id.data}`);
   redirect(`/compras/${id.data}?resultado=${outcome}`);
 }

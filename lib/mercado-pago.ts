@@ -7,6 +7,7 @@ import { brand } from "@/lib/brand";
 import { lifecycleEmail, orderEmail, type LifecycleNotice } from "@/lib/order-email";
 import { orderTrackingUrl, recoverySecret } from "@/lib/order-access";
 import { shopCredentialsReady } from "@/lib/data/shop-settings";
+import { recordStockChange } from "@/lib/data/stock-cache";
 export { shopEnabled } from "@/lib/data/shop-settings";
 const trackingFor = (order: ShopOrder) => orderTrackingUrl(order, process.env.NEXT_PUBLIC_APP_URL ?? "", recoverySecret());
 
@@ -55,6 +56,7 @@ function providerCodes(value: unknown): string[] {
 }
 
 export async function applyRemote(remote: RemoteOrder) {
+  let stockReleased = false;
   const order = await withDatabaseTransaction("admin", async client => {
     const current = (await client.query<ShopOrder>("SELECT * FROM public.pdh_orders WHERE id=$1 FOR UPDATE", [remote.external_reference])).rows[0];
     if (!current) return undefined;
@@ -73,6 +75,7 @@ export async function applyRemote(remote: RemoteOrder) {
         [current.id, status, remote.id, remote.status + (remote.status_detail ? ":" + remote.status_detail : ""),
           remote.version ?? 0, checkoutUrl(remote.checkout_url), remote.status === "failed"]);
       if (status === "cancelled") await client.query("RELEASE SAVEPOINT release_stock");
+      stockReleased = current.stock_reserved && !current.fulfilled_at && !result.rows[0].stock_reserved;
       return result.rows[0];
     } catch (error) {
       if (status !== "cancelled") throw error;
@@ -89,6 +92,7 @@ export async function applyRemote(remote: RemoteOrder) {
       return result.rows[0];
     }
   });
+  if (order && stockReleased) recordStockChange(order.items);
   if (order?.status === "paid" && !order.receipt_sent_at) await sendReceipt(order);
   if (order) await sendLifecycleNotices(order.id);
   return order;
@@ -203,6 +207,7 @@ export async function cancelWithoutPaymentOrder(order: ShopOrder, adminId: strin
     [order.id,adminId,evidence.trim(),note.trim()]);
   const saved = rows[0] as ShopOrder | undefined;
   if (!saved) throw new ShopError("El pedido cambió durante la búsqueda. Actualiza el panel antes de continuar.");
+  recordStockChange(saved.items);
   await sendCancellationNotice(saved);
   return saved;
 }
@@ -233,6 +238,7 @@ export async function cancelMissingOrder(order: ShopOrder, adminId: string, note
     [order.id,adminId,evidence.trim(),note.trim(),order.mp_order_id]);
   const saved = rows[0] as ShopOrder | undefined;
   if (!saved) throw new ShopError("El pedido cambió durante la búsqueda. Actualiza el panel antes de continuar.");
+  recordStockChange(saved.items);
   await sendCancellationNotice(saved);
   return saved;
 }
