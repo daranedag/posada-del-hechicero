@@ -1,8 +1,8 @@
 import { getAdminUser } from "@/lib/auth/admin";
 import { listSalesInRange } from "@/lib/data/pos";
-import { listCostHistory } from "@/lib/data/product-costs";
-import { marginPercent, summarizeMargin } from "@/lib/margin";
-import { parsePosFilter, reportPaymentMethods, salePayments, reportChannels, summarizePosSales, toCsv } from "@/lib/pos";
+import { getSalesReport } from "@/lib/data/pos-report";
+import { marginPercent } from "@/lib/margin";
+import { parsePosFilter, reportPaymentMethods, salePayments, reportChannels, toCsv } from "@/lib/pos";
 import { orderNumber } from "@/lib/shop";
 
 export const runtime = "nodejs";
@@ -18,19 +18,18 @@ export async function GET(request: Request) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const filter = parsePosFilter(params);
   try {
-    const sales = await listSalesInRange(filter);
     let rows: (string | number)[][];
     let name: string;
     if (params.vista === "productos") {
-      const { products } = summarizePosSales(sales, filter.from, filter.to);
-      const margins = summarizeMargin(sales, await listCostHistory()).products;
+      const { summary: { products }, margin } = await getSalesReport(filter);
+      const margins = margin.products;
       rows = [["Producto", "Tipo", "Unidades", "Venta antes de descuentos (CLP)", "Costo (CLP)", "Ganancia bruta (CLP)", "Margen %"],
         ...products.map(p => [p.name, p.type === "free" ? "Ítem libre" : p.type === "pokemon-single" ? "Carta Pokémon" : "Producto", p.units, p.total,
           ...(line => line ? [line.cost, line.profit, marginPercent(line) ?? ""] : ["", "", ""])(margins.get(p.key))])];
       name = "productos";
     } else {
       rows = [["N° venta", "Canal", "Fecha", "Estado", "Medio de pago", "N° boleta", "Vendedor", "Producto", "Cantidad", "Precio unitario", "Total línea", "Subtotal venta", "Descuento venta", "Total venta", "Nota", "Motivo anulación"]];
-      for (const sale of sales) sale.items.forEach((item, index) => rows.push([
+      for (const sale of await listSalesInRange(filter)) sale.items.forEach((item, index) => rows.push([
         sale.order_id ? orderNumber(sale.order_id) : sale.number, reportChannels[sale.channel], chileDateTime(sale.created_at), sale.status === "voided" ? "Anulada" : "Completada",
         salePayments(sale).map(part => salePayments(sale).length > 1 ? `${reportPaymentMethods[part.method]} ${part.amount}` : reportPaymentMethods[part.method]).join(" + "), sale.receipt_number, sale.seller_name,
         item.name, item.quantity, item.unit_price_clp, item.quantity * item.unit_price_clp,

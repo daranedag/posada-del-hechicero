@@ -1,6 +1,5 @@
 import "server-only";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
-import type { CostHistory } from "@/lib/margin";
 
 /** Costos de compra: solo para el administrador. Nunca van en el catálogo que recibe la caja del vendedor. */
 export async function listCurrentCosts(): Promise<Map<string, number>> {
@@ -12,17 +11,6 @@ export async function listCurrentCosts(): Promise<Map<string, number>> {
 export async function getProductCost(id: string): Promise<number | null> {
   const { rows } = await queryDatabase("admin", "SELECT cost_clp FROM public.pdh_product_costs WHERE product_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1", [id]);
   return rows[0]?.cost_clp == null ? null : Number(rows[0].cost_clp);
-}
-
-export async function listCostHistory(): Promise<CostHistory> {
-  const { rows } = await queryDatabase("admin", "SELECT product_id, created_at, cost_clp FROM public.pdh_product_costs ORDER BY created_at, id");
-  const history: CostHistory = new Map();
-  for (const row of rows) {
-    const id = String(row.product_id), entries = history.get(id) ?? [];
-    entries.push({ from: new Date(row.created_at as string).toISOString(), cost: row.cost_clp === null ? null : Number(row.cost_clp) });
-    history.set(id, entries);
-  }
-  return history;
 }
 
 /** Guarda un costo nuevo. Dentro de las 24 horas corrige el último, para que un error de tipeo no quede en el historial. */

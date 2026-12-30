@@ -1,5 +1,9 @@
 import "server-only";
 import { after } from "next/server";
+import { randomUUID } from "node:crypto";
+import { cache } from "react";
+import { unstable_cache, revalidateTag } from "next/cache";
+import { publicCacheKey, publicCacheTags } from "@/lib/data/public-cache";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import type { PoolClient } from "pg";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
@@ -7,7 +11,7 @@ import type { InstagramPost } from "@/lib/instagram-posts";
 import {
   decryptInstagramToken, encryptInstagramToken, fetchInstagramPosts,
   hasInstagramEncryptionKey, InstagramError, instagramRenewalDue,
-  instagramSyncDue, renewInstagramToken, verifyInstagramAccount,
+  instagramSyncDue, instagramSyncInterval, renewInstagramToken, verifyInstagramAccount,
   type InstagramErrorCode,
 } from "@/lib/instagram-integration";
 
@@ -45,10 +49,19 @@ function getToken(state: Integration) {
   return token;
 }
 
-async function tryLock(client: PoolClient) {
-  // Shared by cron, administrator and request-triggered refreshes.
-  const result = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_xact_lock(732196018, 1) AS locked");
-  return result.rows[0].locked;
+// Atomically acquire a short, cross-instance lease; the query commits before
+// any network request. The UUID fences a worker that finishes after expiry.
+export const claimInstagramSql = `UPDATE public.pdh_instagram_integration i
+  SET sync_lease_id=$1, sync_lease_until=now()+interval '90 seconds'
+  FROM public.pdh_instagram_feed f WHERE i.singleton AND f.singleton
+    AND (i.sync_lease_until IS NULL OR i.sync_lease_until <= now())
+    AND ($2::boolean OR f.last_attempt_at IS NULL OR f.last_attempt_at <= now()-interval '15 minutes')
+  RETURNING i.token_ciphertext,i.token_saved_at,i.last_renewal_at,i.last_renewal_attempt_at,i.expires_at,i.sync_error,i.renewal_error,
+    f.posts,f.last_attempt_at,f.last_success_at`;
+async function claim(force: boolean) {
+  const id = randomUUID();
+  const { rows } = await queryDatabase("admin", claimInstagramSql, [id, force]);
+  return rows[0] ? { id, state: rows[0] as Integration & Feed } : null;
 }
 
 async function saveFeed(client: PoolClient, posts: InstagramPost[]) {
@@ -59,96 +72,105 @@ async function readFeed(): Promise<Feed> {
   const result = await queryDatabase("public", feedSql);
   return (result.rows[0] as Feed | undefined) ?? emptyFeed;
 }
+const cachedFeed = cache(unstable_cache(readFeed, publicCacheKey("instagram-feed-v1"), {
+  tags: [publicCacheTags.instagram], revalidate: instagramSyncInterval / 1000,
+}));
 
-// Internal fixed-account worker. Homepage calls it only on expiry with no
-// visitor-supplied token, parameters or URLs; cron/manual callers authenticate
-// independently before requesting a forced sync/renewal.
-export async function syncInstagram(options: { force?: boolean; renew?: boolean } = {}): Promise<SyncResult> {
+async function finishLease(id: string, work: (client: PoolClient) => Promise<void>) {
   return withDatabaseTransaction("admin", async client => {
-    if (!await tryLock(client)) return { outcome: "skipped", error: null, posts: [] };
-    const feed = (await client.query<Feed>(feedSql)).rows[0] ?? emptyFeed;
-    if (!options.force && !options.renew && !instagramSyncDue(feed.last_attempt_at)) return { outcome: "skipped", error: null, posts: feed.posts };
-    const state = (await client.query<Integration>("SELECT * FROM public.pdh_instagram_integration WHERE singleton")).rows[0];
-    if (!state) throw new InstagramError("database");
-
-    let token: string;
-    let renewalError: InstagramErrorCode | null = null;
-    try {
-      token = getToken(state);
-      // Only production may rotate a legacy environment credential. Preview
-      // and local tests need a separately connected/managed token.
-      if (options.renew && (state.token_ciphertext || process.env.VERCEL_ENV === "production") && instagramRenewalDue({
-        savedAt: state.token_saved_at, renewedAt: state.last_renewal_at,
-        attemptedAt: state.last_renewal_attempt_at, expiresAt: state.expires_at,
-      })) {
-        await client.query("UPDATE public.pdh_instagram_integration SET last_renewal_attempt_at=now() WHERE singleton");
-        try {
-          if (!hasInstagramEncryptionKey()) throw new InstagramError("encryption");
-          await verifyInstagramAccount(token);
-          const renewed = await renewInstagramToken(token);
-          const encrypted = encryptInstagramToken(renewed.token);
-          await client.query(`UPDATE public.pdh_instagram_integration
-            SET token_ciphertext=$1,token_saved_at=COALESCE(token_saved_at,now()),last_renewal_at=now(),
-              expires_at=now()+($2::integer * interval '1 second'),renewal_error=NULL WHERE singleton`,
-          [encrypted, renewed.expiresIn]);
-          token = renewed.token;
-        } catch (error) {
-          renewalError = report("renew", error);
-          await client.query("UPDATE public.pdh_instagram_integration SET renewal_error=$1 WHERE singleton", [renewalError]);
-        }
-      }
-      // The snapshot is only replaced after a valid Graph API response.
-      const posts = await fetchInstagramPosts(token);
-      await saveFeed(client, posts);
-      await client.query("UPDATE public.pdh_instagram_integration SET sync_error=NULL WHERE singleton");
-      return { outcome: "updated", error: renewalError, posts };
-    } catch (error) {
-      const code = report("sync", error);
-      await client.query("UPDATE public.pdh_instagram_feed SET last_attempt_at=now() WHERE singleton");
-      await client.query("UPDATE public.pdh_instagram_integration SET sync_error=$1 WHERE singleton", [code]);
-      return { outcome: "failed", error: code, posts: feed.posts };
-    }
+    const { rows } = await client.query("SELECT singleton FROM public.pdh_instagram_integration WHERE singleton AND sync_lease_id=$1 AND sync_lease_until>now() FOR UPDATE", [id]);
+    if (!rows.length) return false;
+    await work(client);
+    await client.query("UPDATE public.pdh_instagram_integration SET sync_lease_id=NULL,sync_lease_until=NULL WHERE singleton AND sync_lease_id=$1", [id]);
+    return true;
   });
 }
 
-// Only called after requireAdmin. Validate the replacement before replacing
-// an existing working credential. The token is never returned to the client.
+function invalidateFeed() {
+  try { revalidateTag(publicCacheTags.instagram, { expire: 0 }); }
+  catch { /* Rendering/build contexts can prohibit invalidation; TTL still bounds the snapshot. */ }
+}
+
+export async function syncInstagram(options: { force?: boolean; renew?: boolean } = {}): Promise<SyncResult> {
+  const lease = await claim(!!(options.force || options.renew));
+  if (!lease) return { outcome: "skipped", error: null, posts: [] };
+  const { id, state } = lease;
+  let renewalError: InstagramErrorCode | null = null;
+  let posts: InstagramPost[] | null = null;
+  let syncError: InstagramErrorCode | null = null;
+  try {
+    let token = getToken(state);
+    if (options.renew && (state.token_ciphertext || process.env.VERCEL_ENV === "production") && instagramRenewalDue({
+      savedAt: state.token_saved_at, renewedAt: state.last_renewal_at,
+      attemptedAt: state.last_renewal_attempt_at, expiresAt: state.expires_at,
+    })) {
+      const attempt = await queryDatabase("admin", "UPDATE public.pdh_instagram_integration SET last_renewal_attempt_at=now() WHERE singleton AND sync_lease_id=$1 AND sync_lease_until>now() RETURNING singleton", [id]);
+      if (!attempt.rows.length) return { outcome: "skipped", error: null, posts: state.posts };
+      try {
+        if (!hasInstagramEncryptionKey()) throw new InstagramError("encryption");
+        await verifyInstagramAccount(token);
+        const renewed = await renewInstagramToken(token);
+        // Persist a renewed credential immediately, even if loading media later fails.
+        const saved = await queryDatabase("admin", `UPDATE public.pdh_instagram_integration
+          SET token_ciphertext=$2,token_saved_at=COALESCE(token_saved_at,now()),last_renewal_at=now(),
+            expires_at=now()+($3::integer * interval '1 second'),renewal_error=NULL
+          WHERE singleton AND sync_lease_id=$1 AND sync_lease_until>now() RETURNING singleton`, [id, encryptInstagramToken(renewed.token), renewed.expiresIn]);
+        if (!saved.rows.length) return { outcome: "skipped", error: null, posts: state.posts };
+        token = renewed.token;
+      } catch (error) { renewalError = report("renew", error); }
+    }
+    posts = await fetchInstagramPosts(token);
+  } catch (error) { syncError = report("sync", error); }
+  const committed = await finishLease(id, async client => {
+    if (posts) await saveFeed(client, posts);
+    else await client.query("UPDATE public.pdh_instagram_feed SET last_attempt_at=now() WHERE singleton");
+    await client.query("UPDATE public.pdh_instagram_integration SET sync_error=$1,renewal_error=COALESCE($2,renewal_error) WHERE singleton", [syncError, renewalError]);
+  });
+  if (!committed) return { outcome: "skipped", error: null, posts: state.posts };
+  invalidateFeed();
+  return { outcome: posts ? "updated" : "failed", error: syncError ?? renewalError, posts: posts ?? state.posts };
+}
+
+// Validate the new credential outside the transaction. Same lease as cron and
+// visitor refreshes prevents a concurrent or expired worker replacing it.
 export async function replaceInstagramToken(token: string): Promise<InstagramErrorCode | null> {
   try {
     if (!hasInstagramEncryptionKey()) throw new InstagramError("encryption");
-    return await withDatabaseTransaction("admin", async client => {
-      if (!await tryLock(client)) return "busy";
+    const lease = await claim(true);
+    if (!lease) return "busy";
+    let posts: InstagramPost[], encrypted: string;
+    try {
       await verifyInstagramAccount(token);
-      const posts = await fetchInstagramPosts(token);
+      posts = await fetchInstagramPosts(token);
+      encrypted = encryptInstagramToken(token);
+    } catch (error) {
+      await finishLease(lease.id, async () => {});
+      return report("replace", error);
+    }
+    const committed = await finishLease(lease.id, async client => {
       await client.query(`UPDATE public.pdh_instagram_integration
         SET token_ciphertext=$1,token_saved_at=now(),last_renewal_at=NULL,expires_at=NULL,
-          last_renewal_attempt_at=NULL,sync_error=NULL,renewal_error=NULL WHERE singleton`, [encryptInstagramToken(token)]);
+          last_renewal_attempt_at=NULL,sync_error=NULL,renewal_error=NULL WHERE singleton`, [encrypted]);
       await saveFeed(client, posts);
-      return null;
     });
+    if (!committed) return "busy";
+    invalidateFeed();
+    return null;
   } catch (error) { return report("replace", error); }
 }
 
 export async function getInstagramPosts(): Promise<InstagramPost[]> {
   try {
-    const feed = await readFeed();
+    const feed = await cachedFeed();
     if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD || !instagramSyncDue(feed.last_attempt_at)) return feed.posts;
-    if (feed.posts.length) {
-      // Serve the last successful snapshot immediately. A single background
-      // worker refreshes it at most once every 15 minutes across instances.
-      after(async () => {
-        try { await syncInstagram(); } catch (error) { report("sync", error); }
-      });
-      return feed.posts;
-    }
-    const result = await syncInstagram();
-    return result.posts;
-  } catch (error) {
-    report("read", error);
-    return [];
-  }
+    // Even an empty snapshot can refresh in the background. No external API
+    // request or cache invalidation occurs during the page render itself.
+    after(async () => {
+      try { await syncInstagram(); } catch (error) { report("sync", error); }
+    });
+    return feed.posts;
+  } catch (error) { report("read", error); return []; }
 }
-
 export type InstagramIntegrationStatus = Omit<Integration, "token_ciphertext"> & {
   configured: boolean; managed: boolean; encryptionReady: boolean; cronReady: boolean; cronScheduled: boolean; expired: boolean;
   last_attempt_at: string | null; last_success_at: string | null; posts: InstagramPost[];

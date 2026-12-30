@@ -17,6 +17,7 @@ export const publicCacheTags = {
   recentProducts: "pdh-recent-products",
   sitemapProducts: "pdh-sitemap-products",
   calendar: "pdh-public-calendar",
+  instagram: "pdh-public-instagram",
 } as const;
 
 export const publicContentTtl = {

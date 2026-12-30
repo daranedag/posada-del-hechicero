@@ -1,15 +1,13 @@
 import "server-only";
 import { brand } from "@/lib/brand";
 import { cashReportEmail } from "@/lib/cash-email";
-import { duePeriods, previousPeriod, salesReportEmail, unsoldProducts, type ReportPeriod } from "@/lib/sales-report";
+import { duePeriods, previousPeriod, salesReportEmail, type ReportPeriod } from "@/lib/sales-report";
 import type { CashSession } from "@/lib/cash";
 import { listCashSessions } from "@/lib/data/cash";
-import { listPosCatalog, listSalesInRange } from "@/lib/data/pos";
-import { listCostHistory } from "@/lib/data/product-costs";
-import { summarizeMargin } from "@/lib/margin";
-import { restockList, soldUnits } from "@/lib/restock";
+import { getSalesReport, getSalesTotals } from "@/lib/data/pos-report";
+import { getPeriodInventory } from "@/lib/data/restock";
 import { queryDatabase } from "@/lib/db/server";
-import { chileDay, parsePosFilter, summarizePosSales } from "@/lib/pos";
+import { chileDay, parsePosFilter } from "@/lib/pos";
 
 async function sendReport(session: CashSession, key: string, day: string) {
   if (!process.env.RESEND_API_KEY || !process.env.PDH_ORDER_FROM_EMAIL) return;
@@ -17,9 +15,9 @@ async function sendReport(session: CashSession, key: string, day: string) {
     queryDatabase("admin", `SELECT min(i->>'name') AS name, sum((i->>'quantity')::int)::int AS units, sum((i->>'quantity')::bigint * (i->>'unit_price_clp')::bigint)::bigint AS total
       FROM public.pdh_pos_sales v CROSS JOIN LATERAL jsonb_array_elements(v.items) i
       WHERE v.cash_session_id = $1 AND v.status = 'completed' GROUP BY COALESCE(i->>'id', lower(i->>'name')) ORDER BY 3 DESC, 2 DESC`, [session.id]),
-    listSalesInRange(parsePosFilter({ desde: day, hasta: day, canal: "online" })),
+    getSalesTotals(parsePosFilter({ desde: day, hasta: day, canal: "online" })),
   ]);
-  const summary = summarizePosSales(online, day, day);
+  const summary = online;
   const email = cashReportEmail({ session, products: rows.map(row => ({ name: String(row.name), units: Number(row.units), total: Number(row.total) })), online: { count: summary.count, total: summary.total } });
   await sendEmail(key, email);
 }
@@ -56,13 +54,12 @@ export async function sendDailyCashReports(now = new Date()) {
 }
 
 async function sendPeriod(period: ReportPeriod) {
-  const before = previousPeriod(period), range = ({ from, to }: { from: string; to: string }) => listSalesInRange(parsePosFilter({ desde: from, hasta: to }));
-  const [sales, earlier, history, catalog] = await Promise.all([range(period), range(before), listCostHistory(), listPosCatalog()]);
-  if (!sales.length && !earlier.length) return;
-  const sold = soldUnits(sales);
+  const before = previousPeriod(period), range = ({ from, to }: { from: string; to: string }) => parsePosFilter({ desde: from, hasta: to });
+  const filter = range(period);
+  const [{ summary, margin }, earlier, inventory] = await Promise.all([getSalesReport(filter), getSalesTotals(range(before)), getPeriodInventory(filter, period.kind === "mensual")]);
+  if (!summary.count && !earlier.count) return;
   await sendEmail(`pdh-resumen-${period.kind}-${period.from}`, salesReportEmail({
-    period, summary: summarizePosSales(sales, period.from, period.to), previousTotal: earlier.length ? summarizePosSales(earlier, before.from, before.to).total : null,
-    margin: summarizeMargin(sales, history), unsold: period.kind === "mensual" ? unsoldProducts(catalog, sold) : [], restock: restockList(catalog, sold, new Map()).length,
+    period, summary, previousTotal: earlier.count ? earlier.total : null, margin, ...inventory,
   }));
 }
 

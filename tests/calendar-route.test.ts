@@ -26,13 +26,10 @@ function withDatabase(row: CalendarEvent | null, exception: EventException | nul
           if (statement.startsWith("SELECT")) {
             assert.ok(publicRead);
             assert.equal(values[0], event.id);
-            if (statement.includes('"pdh_events"')) {
-              assert.equal(values[1], "published");
-              return { rows: row?.status === "published" ? [row] : [] };
-            }
-            if (statement.includes('"pdh_event_exceptions"')) {
+            if (statement.includes('public.pdh_events') && statement.includes('public.pdh_event_exceptions')) {
               assert.equal(values[1], date);
-              return { rows: exception ? [exception] : [] };
+              assert.match(statement, /status='published'/);
+              return { rows: row?.status === "published" ? [{ event: row, exception }] : [] };
             }
             assert.fail(`Unexpected query: ${statement}`);
           }
@@ -62,7 +59,7 @@ test("public calendar route serves the selected event with calendar MIME type an
     const download = await request(true);
     assert.equal(download.status, 200);
     assert.match(download.headers.get("content-disposition")!, /^attachment;/);
-    assert.equal(queries.filter(query => query === "SET LOCAL ROLE pdh_reader").length, 4);
+    assert.equal(queries.filter(query => query === "SET LOCAL ROLE pdh_reader").length, 2);
   });
 });
 

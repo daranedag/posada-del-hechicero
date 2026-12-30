@@ -1,5 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
+import { unstable_cache, revalidateTag } from "next/cache";
+import { publicCacheKey } from "@/lib/data/public-cache";
 import { queryDatabase } from "@/lib/db/server";
 
 export const isProductionShop = () => process.env.VERCEL_ENV === "production";
@@ -28,6 +30,19 @@ export async function shopEnabled() {
   return (await getShopControl()).enabled;
 }
 
+const quoteShopTag = "pdh-shop-quote-enabled";
+const readQuoteEnabled = unstable_cache(async () => {
+  const { rows } = await queryDatabase("admin", "SELECT enabled FROM public.pdh_shop_settings WHERE id=true");
+  return rows[0]?.enabled === true;
+}, publicCacheKey("shop-quote-enabled"), { tags: [quoteShopTag], revalidate: 15 });
+
+/** Only the UI hint is cached; confirmation and approval always read/lock live settings. */
+export async function shopEnabledForQuote() {
+  if (!shopCredentialsReady()) return false;
+  if (!isProductionShop()) return process.env.PDH_SHOP_ENABLED === "true";
+  try { return await readQuoteEnabled(); } catch { return false; }
+}
+
 // Serialize new orders/approvals with the administrative pause.
 export async function lockProductionShopEnabled(client: PoolClient) {
   if (!isProductionShop()) return true;
@@ -40,5 +55,6 @@ export async function setProductionShopEnabled(enabled: boolean, expected: boole
   if (!isProductionShop() || (enabled && !shopCredentialsReady())) return false;
   const { rows } = await queryDatabase("admin", `UPDATE public.pdh_shop_settings
     SET enabled=$1, updated_by=$2, updated_at=now() WHERE id=true AND enabled=$3 RETURNING id`, [enabled, adminId, expected]);
+  if (rows[0]) { try { revalidateTag(quoteShopTag, { expire: 0 }); } catch { /* The live switch is committed; the UI hint also has a short TTL. */ } }
   return !!rows[0];
 }

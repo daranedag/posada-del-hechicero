@@ -4,13 +4,13 @@ import { PosVoidSale } from "@/components/pos-terminal";
 import { PrintVoucherButton } from "@/components/voucher-print";
 import { voidSaleAction } from "../actions";
 import { requireAdmin } from "@/lib/auth/admin";
-import { listSalesInRange, listSellers } from "@/lib/data/pos";
-import { listCostHistory } from "@/lib/data/product-costs";
-import { marginPercent, summarizeMargin, type CostHistory } from "@/lib/margin";
+import { listSellers } from "@/lib/data/pos";
+import { emptySalesReport, getSalesReport, reportPageSize } from "@/lib/data/pos-report";
+import { marginPercent } from "@/lib/margin";
 import { formatChileDate } from "@/lib/dates";
 import {
-  parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, salePaymentLabel, summarizePosSales,
-  type PosSale, type ReportChannel, type ReportPaymentMethod,
+  parsePosFilter, posFilterQuery, posRangePresets, reportChannels, reportPaymentMethods, salePaymentLabel,
+  type ReportChannel, type ReportPaymentMethod,
 } from "@/lib/pos";
 import { orderNumber } from "@/lib/shop";
 
@@ -26,14 +26,13 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const filter = parsePosFilter(params);
   const view = params.vista === "productos" ? "productos" : "boletas";
-  let sales: PosSale[] = [], sellers: string[] = [], history: CostHistory = new Map(), dbError = false;
+  const page = Math.min(100000, Math.max(1, Math.trunc(Number(params.pagina) || 1)));
+  let report = emptySalesReport(filter), sellers: string[] = [], dbError = false;
   try {
-    [sales, sellers, history] = await Promise.all([listSalesInRange(filter), listSellers(), listCostHistory()]);
-  } catch {
-    dbError = true;
-  }
-  const summary = summarizePosSales(sales, filter.from, filter.to);
-  const margin = summarizeMargin(sales, history), percent = marginPercent(margin);
+    [report, sellers] = await Promise.all([getSalesReport(filter, view === "boletas" ? page : undefined), listSellers()]);
+  } catch { dbError = true; }
+  const { sales, summary, margin, saleCount, hasCosts } = report, percent = marginPercent(margin);
+  const pages = Math.max(1, Math.ceil(saleCount/reportPageSize));
   const peak = Math.max(1, ...summary.series.map(point => point.total));
   const href = (extra: Record<string, string>) => `/admin/caja/ventas?${posFilterQuery(filter, extra)}`;
   const kpis = [
@@ -105,11 +104,12 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
             <dt className="text-sm font-semibold">{reportChannels[key]} <span className="font-normal text-muted-foreground">({summary.channels[key].count})</span></dt>
             <dd className="text-xl font-bold tabular-nums">{clp(summary.channels[key].total)}</dd></div>)}
         </dl>
-        {history.size > 0 && summary.count > 0 && <section aria-label="Ganancia" className="pdh-panel flex flex-wrap items-baseline justify-between gap-2 p-4">
+        {hasCosts && summary.count > 0 && <section aria-label="Ganancia" className="pdh-panel flex flex-wrap items-baseline justify-between gap-2 p-4">
           <h2 className="text-sm font-semibold">Ganancia bruta <span className="font-normal text-muted-foreground">(venta menos costo)</span></h2>
           <p className="text-2xl font-bold tabular-nums">{margin.revenue > 0 ? clp(margin.profit) : "Sin datos"}{percent !== null && <span className="text-base font-semibold text-muted-foreground"> · {percent} %</span>}</p>
           <p className="basis-full text-sm text-muted-foreground">{margin.revenue > 0 && `Costo de lo vendido: ${clp(margin.cost)}. No descuenta comisiones, sueldos ni otros gastos.`}{margin.unknown > 0 && ` No incluye ${clp(margin.unknown)} de productos sin costo cargado.`}</p>
         </section>}
+        {view === "boletas" && (summary.channels.tienda.count + summary.voidedCount > 5000 || summary.channels.online.count + summary.voidedCount > 5000) && <p className="text-sm text-muted-foreground">El CSV detallado mantiene el límite de 5.000 ventas por canal; acota el tramo para exportar todos los detalles. Los totales y la navegación incluyen el tramo completo.</p>}
         {summary.voidedCount > 0 && <p className="text-sm text-muted-foreground">{summary.voidedCount} ventas anuladas o reembolsadas por {clp(summary.voidedTotal)} (no suman en los totales).</p>}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
@@ -137,7 +137,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Detalle">
             {(["boletas", "productos"] as const).map(tab => <Link key={tab} role="tab" aria-selected={view === tab} prefetch={false} href={href({ vista: tab })}
               className={`rounded-lg px-4 py-2 text-sm font-semibold ${view === tab ? "bg-primary text-primary-foreground" : "border border-input hover:bg-secondary"}`}>
-              {tab === "boletas" ? `Ventas (${sales.length})` : `Productos vendidos (${summary.products.length})`}</Link>)}
+              {tab === "boletas" ? `Ventas (${saleCount})` : `Productos vendidos (${summary.products.length})`}</Link>)}
           </div>
           {view === "boletas" ? <ul className="grid gap-2">
             {sales.map(sale => <li key={sale.id} className={`pdh-panel p-0 ${sale.status === "voided" ? "opacity-70" : ""}`}>
@@ -165,7 +165,11 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
               </details>
             </li>)}
             {!sales.length && <li className="text-sm text-muted-foreground">No hay ventas con estos filtros.</li>}
-            {sales.length >= 5000 && <li className="text-sm text-amber-800 dark:text-amber-300">Se muestran las 5.000 ventas más recientes: acota el tramo para ver todo.</li>}
+            {pages > 1 && <li className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              {page > 1 && <Link href={href({ vista: view, pagina: String(Math.min(pages,page-1)) })} prefetch={false} className="pdh-button-secondary px-3 py-2">Anterior</Link>}
+              <span>Página {page} de {pages} · {saleCount} ventas</span>
+              {page < pages && <Link href={href({ vista: view, pagina: String(page+1) })} prefetch={false} className="pdh-button-secondary px-3 py-2">Siguiente</Link>}
+            </li>}
           </ul> : <div className="pdh-panel overflow-x-auto p-0">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3 font-semibold">Producto</th><th className="p-3 text-right font-semibold">Unidades</th><th className="p-3 text-right font-semibold">Venta (antes de descuentos)</th><th className="p-3 text-right font-semibold">Ganancia</th></tr></thead>

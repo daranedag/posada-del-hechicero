@@ -8,7 +8,7 @@ export const contractVersion = "compras-" + legalUpdatedAt;
 export const pickupDetails = "Retiro sin costo en tienda, dentro del horario de atención, desde el siguiente día hábil de apertura tras la aprobación del pago.";
 export const cartItemSchema = z.object({
   type: z.enum(["product", "pokemon-single"]),
-  id: z.string().uuid(),
+  id: z.string().uuid().transform(id => id.toLowerCase()),
   quantity: z.number().int().min(1).max(maxQuantity),
 });
 export type CartItem = z.infer<typeof cartItemSchema>;

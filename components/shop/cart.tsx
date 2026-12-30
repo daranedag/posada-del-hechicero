@@ -91,7 +91,7 @@ export function ShoppingCartButton() {
 }
 
 function CartPreview({ items, close }: { items: CartItem[]; close: () => void }) {
-  const { current, display, loading, error, refresh } = useCartQuote(items);
+  const { current, display, loading, error, refresh } = useCartQuote(items, true);
   const [removed, setRemoved] = useState<CartItem | null>(null);
   const quote = current?.quote;
   const estimate = cartEstimate(items, display?.quote);
