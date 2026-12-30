@@ -18,13 +18,17 @@ export const orderDashboardSql = `WITH bounds AS (
   FROM public.pdh_orders CROSS JOIN bounds
 ), days AS (
   SELECT (today-n)::date AS day FROM bounds CROSS JOIN generate_series(0,6) n
+), requests_by_day AS (
+  SELECT (created_at AT TIME ZONE 'America/Santiago')::date AS day,count(*)::int AS requests
+  FROM public.pdh_orders CROSS JOIN bounds
+  WHERE created_at >= ((today-6)::timestamp AT TIME ZONE 'America/Santiago') AND created_at < ((today+1)::timestamp AT TIME ZONE 'America/Santiago') GROUP BY 1
+), paid_by_day AS (
+  SELECT (paid_at AT TIME ZONE 'America/Santiago')::date AS day,count(*)::int AS payments
+  FROM public.pdh_orders CROSS JOIN bounds WHERE status='paid'
+  AND paid_at >= ((today-6)::timestamp AT TIME ZONE 'America/Santiago') AND paid_at < ((today+1)::timestamp AT TIME ZONE 'America/Santiago') GROUP BY 1
 ), activity AS (
-  SELECT day, count(*) FILTER (WHERE (created_at AT TIME ZONE 'America/Santiago')::date=day)::int AS requests,
-    count(*) FILTER (WHERE status='paid' AND (paid_at AT TIME ZONE 'America/Santiago')::date=day)::int AS payments
-  FROM days LEFT JOIN public.pdh_orders ON
-    (created_at >= (day::timestamp AT TIME ZONE 'America/Santiago') AND created_at < ((day+1)::timestamp AT TIME ZONE 'America/Santiago')) OR
-    (status='paid' AND paid_at >= (day::timestamp AT TIME ZONE 'America/Santiago') AND paid_at < ((day+1)::timestamp AT TIME ZONE 'America/Santiago'))
-  GROUP BY day
+  SELECT days.day,COALESCE(requests,0) AS requests,COALESCE(payments,0) AS payments
+  FROM days LEFT JOIN requests_by_day USING(day) LEFT JOIN paid_by_day USING(day)
 )
 SELECT totals.*, (SELECT jsonb_agg(jsonb_build_object('day', day::text, 'requests', requests, 'payments', payments) ORDER BY day) FROM activity) AS daily FROM totals`;
 

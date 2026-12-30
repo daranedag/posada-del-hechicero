@@ -1,7 +1,6 @@
 import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
-import { publicDb } from "@/lib/db/public";
 import { adminDb } from "@/lib/db/admin";
 import { queryDatabase } from "@/lib/db/server";
 import { publicCacheKey, publicCacheTags, publicContentTtl } from "@/lib/data/public-cache";
@@ -38,14 +37,10 @@ export async function getCalendarMonth(month: string, admin = false) {
 }
 
 export async function getPublicEventOccurrence(id: string, date: string) {
-  const { data, error } = await publicDb.from("pdh_events").select(`${eventColumns},updated_at`)
-    .eq("id", id).eq("status", "published").maybeSingle();
-  if (error) throw new Error("No se pudo cargar el evento.");
-  if (!data) return null;
-  const exception = await publicDb.from("pdh_event_exceptions").select(exceptionColumns)
-    .eq("event_id", id).eq("occurrence_date", date).maybeSingle();
-  if (exception.error) throw new Error("No se pudo cargar esta fecha.");
-  return occurrenceOn(data as unknown as CalendarEvent, date, (exception.data as unknown as EventException | null) ?? undefined);
+  const { rows: [row] } = await queryDatabase("public", `SELECT to_jsonb(e) AS event, to_jsonb(x) AS exception
+    FROM (SELECT ${eventColumns},updated_at FROM public.pdh_events WHERE id=$1 AND status='published') e
+    LEFT JOIN (SELECT ${exceptionColumns} FROM public.pdh_event_exceptions WHERE event_id=$1 AND occurrence_date=$2::date) x ON x.event_id=e.id`, [id, date]);
+  return row ? occurrenceOn(row.event as CalendarEvent, date, (row.exception as EventException | null) ?? undefined) : null;
 }
 
 export async function getAdminEvent(id: string) {

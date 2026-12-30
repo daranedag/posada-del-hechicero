@@ -1,17 +1,17 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import type { PoolClient } from "pg";
 import { cookies } from "next/headers";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { getCustomerIdentity } from "@/lib/auth/customer";
 import { brand } from "@/lib/brand";
 import { termsDocument, legalUpdatedAt } from "@/lib/legal";
 import { recoverySecret, verifyOrderAccess } from "@/lib/order-access";
-import { canBuy, cartKey, clp, contractVersion, pickupDetails, quoteMatches, sameOrderRequest, type CartItem, type Checkout, type Quote, type CartLine, type QuoteProduct } from "@/lib/shop";
+import { cartKey, clp, contractVersion, pickupDetails, quoteMatches, sameOrderRequest, type Checkout, type CartLine } from "@/lib/shop";
 import { isShipping, shippingLines, shippingTotalLabel, type OrderDelivery } from "@/lib/shipping";
-import { productHref } from "@/lib/store-showcase";
 import { lockProductionShopEnabled } from "@/lib/data/shop-settings";
 import { recordStockChange } from "@/lib/data/stock-cache";
+import { quoteWith } from "@/lib/data/shop-quote";
+export { quoteCart } from "@/lib/data/shop-quote";
 
 export class ShopError extends Error {
   constructor(message: string, readonly status = 409, readonly existingOrderId?: string) { super(message); }
@@ -58,37 +58,9 @@ export type ShopOrder = {
   cancelled_at: string | null; cancellation_admin_id: string | null;
   refund_started_at: string | null; refund_started_by: string | null; refund_reason: string | null; refund_started_sent_at: string | null; refund_confirmed_at: string | null; refund_sent_at: string | null;
 } & OrderDelivery;
-const tableFor = (type: CartItem["type"]) => type === "product" ? "pdh_products" : "pdh_pokemon_singles";
 function owns(order: ShopOrder, visitor: Visitor) {
   return order.user_id ? order.user_id === visitor.identity?.id : order.guest_hash === visitor.guestHash;
 }
-
-async function quoteWith(client: PoolClient, items: CartItem[], lock = false): Promise<Quote> {
-  const lines: CartLine[] = [], issues: string[] = [];
-  const products: QuoteProduct[] = [];
-  // Consistent lock order prevents races and deadlocks between multi-product purchases.
-  for (const item of [...items].sort((a,b) => cartKey(a).localeCompare(cartKey(b)))) {
-    const product = item.type === "product";
-    const { rows } = await client.query(
-      `SELECT name, price_clp, stock, ${product ? "availability, COALESCE(NULLIF(image_url, ''), gallery_images->0->>'image_url') AS image_url" : "image_url, 'disponible' AS availability, set_name, collector_number, condition, language, variant"}
-       FROM public.${tableFor(item.type)} WHERE id=$1 AND status='published'${lock ? " FOR UPDATE" : ""}`, [item.id]);
-    const row = rows[0];
-    if (!row) { const issue = "Un producto ya no está publicado. Quítalo del carro."; issues.push(issue); products.push({ type: item.type, id: item.id, name: "Producto no publicado", image: null, href: null, stock: null, issue }); continue; }
-    const name = product ? row.name : `${row.name} · ${row.set_name} #${row.collector_number} · ${row.condition} · ${row.language} · ${row.variant}`;
-    const availability = product && row.availability === "agotado" && row.stock > 0 ? "disponible" : row.availability;
-    const preview: QuoteProduct = { type: item.type, id: item.id, name, image: row.image_url ?? null, href: product ? productHref({id: item.id, name}) : `/singles/pokemon/${item.id}`, stock: row.stock, issue: null };
-    products.push(preview);
-    if (!canBuy(row.price_clp, row.stock, availability)) { preview.issue = "No disponible para compra online. Quita el producto o consulta a la tienda."; issues.push(`${name}: no disponible para compra online.`); continue; }
-    const line = { ...item, name: String(name), unitPrice: Number(row.price_clp), stock: Number(row.stock) };
-    if (item.quantity > line.stock) { preview.issue = `Quedan ${line.stock} unidades. Ajusta la cantidad.`; issues.push(`${name}: quedan ${line.stock} unidades.`); }
-    lines.push(line);
-  }
-  lines.sort((a,b) => items.findIndex(i => cartKey(i) === cartKey(a)) - items.findIndex(i => cartKey(i) === cartKey(b)));
-  const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  if (total > 2147483647) issues.push("El total supera el límite de compra online.");
-  return { lines, total, issues, products };
-}
-export const quoteCart = (items: CartItem[]) => withDatabaseTransaction("public", client => quoteWith(client, items));
 
 function contractText() {
   return [termsDocument.title, termsDocument.intro, ...termsDocument.sections.flatMap(section => [
