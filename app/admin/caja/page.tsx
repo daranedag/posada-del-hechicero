@@ -3,7 +3,9 @@ import { BarChart3, Wallet } from "lucide-react";
 import { PosTerminal } from "@/components/pos-terminal";
 import { requireAdmin } from "@/lib/auth/admin";
 import type { OpenCash } from "@/lib/cash";
+import type { CreditOption } from "@/lib/credit";
 import { getOpenCash } from "@/lib/data/cash";
+import { listCreditOptions } from "@/lib/data/credit";
 import { listPosCatalog, listTodaySales } from "@/lib/data/pos";
 import { assignBarcodeAction, createSaleAction, lookupBarcodeAction, voidSaleAction } from "./actions";
 import type { PosCatalogItem, PosSale } from "@/lib/pos";
@@ -13,9 +15,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPos() {
   await requireAdmin();
-  let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, dbError = false;
+  let catalog: PosCatalogItem[] = [], sales: PosSale[] = [], cash: OpenCash | null = null, credits: CreditOption[] = [], dbError = false;
   try {
-    [catalog, sales, cash] = await Promise.all([listPosCatalog(), listTodaySales(), getOpenCash()]);
+    [catalog, sales, cash, credits] = await Promise.all([listPosCatalog(), listTodaySales(), getOpenCash(), listCreditOptions()]);
   } catch {
     dbError = true;
   }
@@ -37,7 +39,7 @@ export default async function AdminPos() {
         : <>
           {!cash && <p className="text-sm text-muted-foreground">La caja está cerrada: puedes vender igual, pero esa venta no entrará en ningún cierre.</p>}
           {withoutStock > 0 && <p className="text-sm text-muted-foreground">{withoutStock === 1 ? "1 producto todavía no tiene" : `${withoutStock} productos todavía no tienen`} stock cargado. Se pueden vender igual; cárgalo en «Llegadas y conteo».</p>}
-          <PosTerminal catalog={catalog} todaySales={sales} actions={{ sell: createSaleAction, void: voidSaleAction, assign: assignBarcodeAction, lookup: lookupBarcodeAction }} />
+          <PosTerminal catalog={catalog} todaySales={sales} credits={credits} actions={{ sell: createSaleAction, void: voidSaleAction, assign: assignBarcodeAction, lookup: lookupBarcodeAction }} />
         </>}
     </div>
   );

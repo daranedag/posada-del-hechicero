@@ -3,10 +3,12 @@
 import { Barcode, Check, LoaderCircle, Minus, PackagePlus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { CreditPicker } from "@/components/credit-picker";
 import { ProductThumb } from "@/components/product-thumb";
 import { PrintVoucherButton, VoucherPrompt } from "@/components/voucher-print";
 import { NamePriceForm, UnknownCode } from "@/components/unknown-code";
 import type { LookupBarcode } from "@/lib/barcode-reference";
+import type { CreditOption } from "@/lib/credit";
 import {
   barcodePattern, normalizeBarcode, posPaymentMethods, posUnits, salePaymentLabel, salePayments, searchPosCatalog, undoMinutes,
   type PosCatalogItem, type PosPaymentMethod, type PosSale, type PosSaleResult,
@@ -33,7 +35,7 @@ export interface PosActions {
   assign?: (productId: string, barcode: string) => Promise<{ ok: boolean; message: string }>;
 }
 
-export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCatalogItem[]; todaySales: PosSale[]; actions: PosActions }) {
+export function PosTerminal({ catalog, todaySales, credits, actions }: { catalog: PosCatalogItem[]; todaySales: PosSale[]; credits: CreditOption[]; actions: PosActions }) {
   const isAdmin = !!actions.void;
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -41,6 +43,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const [payment, setPayment] = useState<PosPaymentMethod | null>(null);
   // Pago dividido: null = un solo medio.
   const [split, setSplit] = useState<{ payment: PosPaymentMethod | null; amount: string } | null>(null);
+  const [creditId, setCreditId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState("");
   const [discount, setDiscount] = useState("");
   const [note, setNote] = useState("");
@@ -77,6 +80,12 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   const held = lines.filter(line => line.type !== "free" && line.reserved > 0 && !!short?.includes(line.name)) as Extract<CartLine, { reserved: number }>[];
   const splitAmount = Number(split?.amount || "0");
   const splitReady = !split || (!!split.payment && split.payment !== payment && splitAmount > 0 && splitAmount < total);
+  // El saldo a favor solo se ofrece si algún cliente tiene.
+  const methods = (Object.keys(posPaymentMethods) as PosPaymentMethod[]).filter(method => method !== "saldo" || credits.length > 0);
+  const usesCredit = payment === "saldo" || split?.payment === "saldo";
+  const credit = usesCredit ? credits.find(option => option.id === creditId) ?? null : null;
+  const creditDue = payment === "saldo" ? total - (split ? splitAmount : 0) : usesCredit ? splitAmount : 0;
+  const creditReady = !usesCredit || (!!credit && creditDue > 0 && creditDue <= credit.balance);
   const cashDue = payment === "efectivo" ? total - (split ? splitAmount : 0) : split?.payment === "efectivo" ? splitAmount : 0;
   const change = cashDue > 0 && Number(cash) > 0 ? Number(cash) - cashDue : null;
 
@@ -135,12 +144,12 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
   }
 
   function clear() {
-    setCart([]); setReceipt(""); setDiscount(""); setNote(""); setCash(""); setShort(null); setPayment(null); setSplit(null); setCodes([]);
+    setCart([]); setReceipt(""); setDiscount(""); setNote(""); setCash(""); setShort(null); setPayment(null); setSplit(null); setCreditId(null); setCodes([]);
     search.current?.focus();
   }
 
   function charge(allowShort = false) {
-    if (blocked || pending || !payment || !splitReady) return;
+    if (blocked || pending || !payment || !splitReady || !creditReady) return;
     const id = requestId ?? crypto.randomUUID();
     setRequestId(id); setMessage(null); setShort(null);
     startTransition(async () => {
@@ -150,7 +159,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           lines: lines.map(line => line.type === "free"
             ? { type: "free", name: line.name, quantity: line.quantity, unitPrice: Number(line.manualPrice) }
             : { type: line.type, id: line.id, quantity: line.quantity, ...(line.price === null ? { unitPrice: Number(line.manualPrice) } : {}) }),
-          payment, ...(split?.payment ? { split: { payment: split.payment, amount: splitAmount } } : {}), receipt, discount: discountValue, note, allowShort, requestId: id, total,
+          payment, ...(split?.payment ? { split: { payment: split.payment, amount: splitAmount } } : {}), ...(credit ? { creditCustomer: credit.id } : {}), receipt, discount: discountValue, note, allowShort, requestId: id, total,
         });
       } catch {
         result = { ok: false, error: "Se cortó la conexión. La venta sigue aquí: aprieta Cobrar otra vez, no se registrará dos veces." };
@@ -167,7 +176,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
         setMessage({ tone: "error", text: `La venta ya había quedado registrada antes del corte: N° ${result.number} por ${clp(result.total)}, sin tus últimos cambios. Cobra solo lo que falte.` });
         return;
       }
-      setMessage({ tone: "ok", text: `Venta N° ${result.number} lista: ${clp(result.total)}${change !== null && change > 0 ? ` · Vuelto ${clp(change)}` : ""}` });
+      setMessage({ tone: "ok", text: `Venta N° ${result.number} lista: ${clp(result.total)}${change !== null && change > 0 ? ` · Vuelto ${clp(change)}` : ""}${credit && result.creditLeft !== undefined ? ` · A ${credit.name} le quedan ${clp(result.creditLeft)} a favor` : ""}` });
       clear();
     });
   }
@@ -297,7 +306,7 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">¿Cómo paga?</legend>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-3">
-            {(Object.keys(posPaymentMethods) as PosPaymentMethod[]).map(method => (
+            {methods.map(method => (
               <label key={method} className={`cursor-pointer rounded-lg border px-2 py-2.5 text-center text-sm font-semibold ${payment === method ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-secondary"}`}>
                 <input type="radio" name="pos-payment" value={method} checked={payment === method} onChange={() => setPayment(method)} className="sr-only" />{posPaymentMethods[method]}
               </label>))}
@@ -307,13 +316,18 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Segundo medio de pago" value={split.payment ?? ""} onChange={e => setSplit({ ...split, payment: (e.target.value || null) as PosPaymentMethod | null })} className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-2">
               <option value="">¿Con qué más paga?</option>
-              {(Object.keys(posPaymentMethods) as PosPaymentMethod[]).filter(method => method !== payment).map(method => <option key={method} value={method}>{posPaymentMethods[method]}</option>)}
+              {methods.filter(method => method !== payment).map(method => <option key={method} value={method}>{posPaymentMethods[method]}</option>)}
             </select>
             <input inputMode="numeric" aria-label="Monto con el segundo medio" value={split.amount} placeholder="$" onChange={e => setSplit({ ...split, amount: e.target.value.replace(/\D/g, "").slice(0, 8) })} className="h-10 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" />
           </div>
           <div className="flex items-center justify-between gap-3"><span>{posPaymentMethods[payment]}: <b className="tabular-nums">{clp(Math.max(0, total - splitAmount))}</b></span>
             <button type="button" onClick={() => setSplit(null)} className="font-semibold text-muted-foreground hover:text-foreground">Quitar</button></div>
         </div> : <button type="button" onClick={() => setSplit({ payment: null, amount: "" })} className="justify-self-start text-sm font-semibold text-link hover:underline">Pagar con dos medios</button>)}
+        {usesCredit && <CreditPicker credits={credits} selected={credit} onSelect={setCreditId} />}
+        {credit && creditDue > credit.balance && <div className="grid gap-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+          <p>El saldo no alcanza: faltan <b>{clp(creditDue - credit.balance)}</b>.</p>
+          {payment === "saldo" && !split && <button type="button" onClick={() => setSplit({ payment: null, amount: String(total - credit.balance) })} className="pdh-button-secondary h-10 justify-self-start px-4">Usar los {clp(credit.balance)} y pagar el resto con otro medio</button>}
+        </div>}
         {(payment === "efectivo" || split?.payment === "efectivo") && <label className="flex items-center justify-between gap-3 text-sm">Efectivo recibido
           <span className="flex items-center gap-3">
             <input inputMode="numeric" value={cash} placeholder="$" onChange={e => setCash(e.target.value.replace(/\D/g, "").slice(0, 8))} className="h-9 w-28 rounded-md border border-input bg-background px-2 text-right tabular-nums" />
@@ -337,10 +351,10 @@ export function PosTerminal({ catalog, todaySales, actions }: { catalog: PosCata
           </div>
         </div>}
 
-        {!short && <button id="pos-charge" type="button" disabled={blocked || !payment || !splitReady || pending} onClick={() => charge(false)}
+        {!short && <button id="pos-charge" type="button" disabled={blocked || !payment || !splitReady || !creditReady || pending} onClick={() => charge(false)}
           className="pdh-button-primary h-14 text-lg disabled:opacity-50">
           {pending ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : null}
-          {pending ? "Registrando…" : codes.length ? "Falta resolver un código nuevo" : missingPrice ? "Falta escribir un precio" : lines.length && !payment ? "Elige cómo paga" : !splitReady ? "Completa el pago dividido" : `Cobrar ${clp(total)}`}
+          {pending ? "Registrando…" : codes.length ? "Falta resolver un código nuevo" : missingPrice ? "Falta escribir un precio" : lines.length && !payment ? "Elige cómo paga" : usesCredit && !credit ? "Elige el cliente" : !splitReady ? "Completa el pago dividido" : !creditReady ? "El saldo no alcanza" : `Cobrar ${clp(total)}`}
         </button>}
       </section>
 

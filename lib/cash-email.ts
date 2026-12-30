@@ -13,7 +13,14 @@ export interface CashReport {
 }
 
 const maxProducts = 10;
-type Row = [label: string, value: string];
+export type EmailRow = [label: string, value: string];
+export interface EmailSection { title: string; rows: EmailRow[] }
+type Row = EmailRow;
+
+/** Tablas de los correos de la caja. `strong`: filas destacadas y su color. */
+export const emailTables = (sections: EmailSection[], strong: Record<string, string>) => sections.map(section => `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;border:1px solid ${color.border};border-radius:10px;background-color:${color.surface};color:${color.text};font-size:14px;">
+    <tr><td colspan="2" style="padding:14px 16px 8px;color:${color.lavender};font-weight:bold;">${escapeHtml(section.title)}</td></tr>
+    ${section.rows.map(([label, value]) => `<tr><td style="padding:8px 16px;border-top:1px solid ${color.border};line-height:1.5;overflow-wrap:anywhere;${strong[label] ? "font-weight:bold;" : ""}">${escapeHtml(label)}</td><td align="right" style="padding:8px 16px;border-top:1px solid ${color.border};white-space:nowrap;${strong[label] ? `font-weight:bold;color:${strong[label]};` : ""}">${escapeHtml(value)}</td></tr>`).join("")}</table>`).join("");
 
 /** Resumen de un turno. Cerrado: con la diferencia de caja. Abierto: aviso de que nadie la cerró. */
 export function cashReportEmail({ session, products, online }: CashReport) {
@@ -24,7 +31,7 @@ export function cashReportEmail({ session, products, online }: CashReport) {
   const title = closed ? `Cierre de caja N° ${session.number}` : `La caja N° ${session.number} quedó abierta`;
   const subject = closed ? `${title}: ${clp(sold)} vendidos, ${balance}` : `${title}: ${clp(sold)} vendidos`;
 
-  const sections: { title: string; rows: Row[] }[] = [
+  const sections: EmailSection[] = [
     { title: "Ventas en el local", rows: [["Total vendido", clp(sold)], ["Ventas", String(session.totals.sales)],
       ...(Object.keys(posPaymentMethods) as PosPaymentMethod[]).filter(method => session.totals.payments[method]).map((method): Row => [posPaymentMethods[method], clp(session.totals.payments[method]!)])] },
     { title: "Efectivo", rows: [["Inicial", clp(session.opening)], ["Ventas en efectivo", clp(session.totals.payments.efectivo ?? 0)],
@@ -43,12 +50,7 @@ export function cashReportEmail({ session, products, online }: CashReport) {
   ];
   const accent = !closed ? color.yellow : difference === 0 ? color.success : color.alert;
   const status = !closed ? "Sin cerrar" : difference === 0 ? "La caja cuadra" : balance[0].toUpperCase() + balance.slice(1);
-  const table = sections.map(section => `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;border:1px solid ${color.border};border-radius:10px;background-color:${color.surface};color:${color.text};font-size:14px;">
-    <tr><td colspan="2" style="padding:14px 16px 8px;color:${color.lavender};font-weight:bold;">${escapeHtml(section.title)}</td></tr>
-    ${section.rows.map(([label, value]) => {
-      const strong = label === "Total vendido" || label === "Diferencia";
-      return `<tr><td style="padding:8px 16px;border-top:1px solid ${color.border};line-height:1.5;overflow-wrap:anywhere;${strong ? "font-weight:bold;" : ""}">${escapeHtml(label)}</td><td align="right" style="padding:8px 16px;border-top:1px solid ${color.border};white-space:nowrap;${strong ? `font-weight:bold;color:${label === "Diferencia" ? accent : color.gold};` : ""}">${escapeHtml(value)}</td></tr>`;
-    }).join("")}</table>`).join("");
+  const table = emailTables(sections, { "Total vendido": color.gold, Diferencia: accent });
   const text = [title, status, ...intro, ...sections.map(section => [section.title, ...section.rows.map(([label, value]) => `- ${label}: ${value}`)].join("\n"))].join("\n\n");
   return { subject, html: layout(title, status, accent, intro, table, ""), text };
 }
