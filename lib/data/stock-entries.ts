@@ -1,11 +1,13 @@
 import "server-only";
 import { queryDatabase } from "@/lib/db/server";
 import type { StockEntry, StockEntryInput, StockEntryResult } from "@/lib/stock-entries";
+import { recordStockChange } from "@/lib/data/stock-cache";
 
 export async function applyStockEntry(input: StockEntryInput, user: { id: string; name: string }): Promise<StockEntryResult> {
   try {
     const { rows } = await queryDatabase("admin", "SELECT public.pdh_apply_stock_entry($1, $2, $3::jsonb, $4, $5, $6) AS number",
       [input.id, input.kind, JSON.stringify(input.items), input.note, user.id, user.name]);
+    recordStockChange(input.items);
     return { ok: true, number: Number(rows[0].number) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

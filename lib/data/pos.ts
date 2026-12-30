@@ -5,7 +5,8 @@ import { internalBarcode } from "@/lib/labels";
 import { refundCredit, spendCredit } from "@/lib/data/credit";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import { PosError } from "@/lib/pos-error";
-import { posMaxLines, undoMinutes, type PosCatalogItem, type PosFilter, type PosSale, type PosSaleInput } from "@/lib/pos";
+import { posMaxLines, undoMinutes, type PosCatalogItem, type PosFilter, type PosLine, type PosSale, type PosSaleInput } from "@/lib/pos";
+import { recordStockChange } from "@/lib/data/stock-cache";
 
 export { PosError };
 
@@ -50,10 +51,10 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
   const { creditCustomer } = input;
   if ((credit > 0) !== !!creditCustomer) throw new PosError("Elige el cliente que paga con su saldo a favor.");
   try {
-    const sale = await withDatabaseTransaction("admin", async (client): Promise<{ number: number; total_clp: number; short?: string[]; creditLeft?: number }> => {
+    const sale = await withDatabaseTransaction("admin", async (client): Promise<{ number: number; total_clp: number; items: PosLine[]; short?: string[]; creditLeft?: number }> => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestId]);
-      const { rows: previous } = await client.query("SELECT id, number, total_clp FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
-      if (previous[0]) return previous[0] as { number: number; total_clp: number };
+      const { rows: previous } = await client.query<{ number: number; total_clp: number; items: PosLine[] }>("SELECT number, total_clp, items FROM public.pdh_pos_sales WHERE request_id = $1", [input.requestId]);
+      if (previous[0]) return previous[0];
       const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
       if (user.requireCash && !sessions[0]) throw new PosError("La caja está cerrada. Recarga la página para abrirla.");
       const { rows } = await client.query<{ sale: { id: string; number: number; total_clp: number; short: string[] } }>(
@@ -61,13 +62,15 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
         [JSON.stringify(items), input.payment === "saldo" ? "otro" : input.payment, input.receipt, input.discount, input.note, user.id, user.name, input.allowShort]);
       // Lanzar aquí deshace la venta: nunca se registra un monto distinto del que se cobró.
       if (Number(rows[0].sale.total_clp) !== input.total) throw new PosError("Un precio cambió mientras armabas la venta. Ya está actualizado: revisa el total y cobra de nuevo.");
-      await client.query("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3, cash_session_id = $4, payments = $5::jsonb WHERE id = $1",
+      const { rows: saved } = await client.query<{ items: PosLine[] }>("UPDATE public.pdh_pos_sales SET seller_id = $2, request_id = $3, cash_session_id = $4, payments = $5::jsonb WHERE id = $1 RETURNING items",
         [rows[0].sale.id, user.sellerId ?? null, input.requestId, sessions[0]?.id ?? null, payments ? JSON.stringify(payments) : null]);
-      if (!creditCustomer) return rows[0].sale;
+      const complete = { ...rows[0].sale, items: saved[0].items };
+      if (!creditCustomer) return complete;
       // La función de venta no conoce el saldo: se registra aquí, en la misma transacción.
       if (input.payment === "saldo") await client.query("UPDATE public.pdh_pos_sales SET payment_method = 'saldo' WHERE id = $1", [rows[0].sale.id]);
-      return { ...rows[0].sale, creditLeft: await spendCredit(client, { customerId: creditCustomer, amount: credit, saleId: rows[0].sale.id, userName: user.name }) };
+      return { ...complete, creditLeft: await spendCredit(client, { customerId: creditCustomer, amount: credit, saleId: rows[0].sale.id, userName: user.name }) };
     });
+    recordStockChange(sale.items);
     return { number: Number(sale.number), total: Number(sale.total_clp), short: sale.short ?? [], ...(sale.creditLeft === undefined ? {} : { creditLeft: sale.creditLeft }) };
   } catch (error) {
     const { message, detail } = errorParts(error);
@@ -85,13 +88,15 @@ export async function createPosSale(input: PosSaleInput, user: { id: string | nu
 
 export async function voidPosSale(id: string, user: { id: string; name: string }, reason: string) {
   try {
-    await withDatabaseTransaction("admin", async client => {
+    const items = await withDatabaseTransaction("admin", async client => {
       // Si ya estaba anulada se conserva quién lo hizo.
-      const { rows } = await client.query("SELECT status FROM public.pdh_pos_sales WHERE id = $1 FOR UPDATE", [id]);
+      const { rows } = await client.query<{ status: string; items: PosLine[] }>("SELECT status, items FROM public.pdh_pos_sales WHERE id = $1 FOR UPDATE", [id]);
       await client.query("SELECT public.pdh_pos_void_sale($1, $2, $3)", [id, user.id, reason]);
       if (rows[0]?.status === "completed") await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2 WHERE id = $1", [id, user.name]);
       await refundCredit(client, id, user.name);
+      return rows[0]?.items ?? [];
     });
+    recordStockChange(items);
   } catch (error) {
     if (errorParts(error).message === "PDH_POS_NOT_FOUND") throw new PosError("No encontramos esa venta.");
     throw error;
@@ -134,16 +139,16 @@ export async function createDraftProduct(input: { name: string; price: number; b
 
 /** El vendedor deshace solo su última venta, dentro del plazo y del mismo turno de caja. */
 export async function undoSellerSale(id: string, seller: { id: string; name: string }, reason: string) {
-  await withDatabaseTransaction("admin", async client => {
+  const items = await withDatabaseTransaction("admin", async client => {
     // Primero el turno, igual que al vender y al cerrar: el cierre no puede quedar a medio camino.
     const { rows: sessions } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
-    const { rows } = await client.query(`SELECT status, cash_session_id, voided_by_seller, created_at > now() - make_interval(mins => $3) AS recent,
+    const { rows } = await client.query(`SELECT status, items, cash_session_id, voided_by_seller, created_at > now() - make_interval(mins => $3) AS recent,
         number = (SELECT max(number) FROM public.pdh_pos_sales WHERE seller_id = $2) AS latest
       FROM public.pdh_pos_sales WHERE id = $1 AND seller_id = $2 FOR UPDATE`, [id, seller.id, undoMinutes]);
     const sale = rows[0];
     if (!sale) throw new PosError("No encontramos esa venta entre las tuyas.");
     if (sale.status === "voided") {
-      if (sale.voided_by_seller === seller.id) return;
+      if (sale.voided_by_seller === seller.id) return sale.items as PosLine[];
       throw new PosError("Esa venta ya estaba anulada.");
     }
     if (!sale.latest) throw new PosError("Solo puedes deshacer tu última venta. Pide al administrador que anule esta.");
@@ -152,7 +157,9 @@ export async function undoSellerSale(id: string, seller: { id: string; name: str
     await client.query("SELECT public.pdh_pos_void_sale($1, NULL, $2)", [id, reason]);
     await client.query("UPDATE public.pdh_pos_sales SET voided_by_name = $2, voided_by_seller = $3 WHERE id = $1", [id, seller.name, seller.id]);
     await refundCredit(client, id, seller.name);
+    return sale.items as PosLine[];
   });
+  recordStockChange(items);
 }
 
 /** El vendedor guarda un código solo si el producto no tiene y nadie más lo usa. Queda registrado. */

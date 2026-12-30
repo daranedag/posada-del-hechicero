@@ -56,6 +56,9 @@ export interface BoardGame {
   recent?: boolean;
 }
 
+/** The public catalog cards and filters do not need descriptions or full galleries. */
+export type CatalogProduct = Pick<BoardGame, "id" | "name" | "price_clp" | "stock" | "availability" | "images" | "recent">;
+
 export interface BoardGameImage {
   image_url: string;
   image_key: string | null;
@@ -85,9 +88,9 @@ function normalizeName(name: string) {
   return name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-CL");
 }
 
-const isSoldOut = (game: BoardGame) => purchaseAvailability(game.availability, game.stock, game.price_clp) === "agotado";
+const isSoldOut = (game: CatalogProduct) => purchaseAvailability(game.availability, game.stock, game.price_clp) === "agotado";
 
-export function filterBoardGames(games: BoardGame[], { name, min, max, sort, availability, recentOnly }: {
+export function filterBoardGames<T extends CatalogProduct>(games: T[], { name, min, max, sort, availability, recentOnly }: {
   name: string;
   min: number | null;
   max: number | null;

@@ -1,6 +1,5 @@
 import { reconcilePayment, verifySignature } from "@/lib/mercado-pago";
-import { revalidateTag } from "next/cache";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
@@ -25,9 +24,7 @@ export async function POST(request: Request) {
   }
   try {
     // Do not trust the notification body or the browser return parameters.
-    await reconcilePayment(id!);
-    revalidateTag(publicCacheTags.products, { expire: 0 });
-    revalidateTag(publicCacheTags.singles, { expire: 0 });
+    await withStockCacheInvalidation(() => reconcilePayment(id!));
     return Response.json({ ok: true });
   } catch {
     console.error("[Mercado Pago webhook] verified notification could not be reconciled");

@@ -1,13 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { approveOrder, declineOrder, denyCustomerCancellation, fulfillOrder, ShopError, type ShopOrder } from "@/lib/data/shop";
 import { cancelApprovedOrder, cancelMissingOrder, cancelWithoutPaymentOrder, recoverPayment, refreshOrderPayment, refundPaidOrder, restockVerifiedRefund, searchExistingPayment, sendDecision, sendLifecycleNotices, shopEnabled, startPayment, verifyForFulfillment } from "@/lib/mercado-pago";
 import { queryDatabase } from "@/lib/db/server";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 
 export async function manageOrder(form: FormData) {
   const admin = await requireAdmin();
@@ -16,7 +16,7 @@ export async function manageOrder(form: FormData) {
   if (!parsed.success) redirect("/admin/pedidos?estado=invalido");
   const { id, action, note, evidence, remoteId } = parsed.data;
   let result = "actualizado";
-  try {
+  const perform = async () => {
     if (action === "approve") {
       if (!await shopEnabled()) throw new ShopError("El pago online no está habilitado.");
       if (form.get("inventory") !== "on") throw new ShopError("Confirma que revisaste físicamente el stock.");
@@ -70,13 +70,13 @@ export async function manageOrder(form: FormData) {
       if (!await verifyForFulfillment(order)) throw new ShopError("El pago requiere revisión.");
       if (!await fulfillOrder(id)) throw new ShopError("El pedido cambió antes de registrar la entrega. Revisa su estado.");
     }
-  } catch (error) {
+  };
+  try { await withStockCacheInvalidation(perform); }
+  catch (error) {
     console.error("[Pedidos] operación no completada", { id, action, type: error instanceof Error ? error.name : "unknown", ...(error instanceof ShopError ? { status: error.status } : {}) });
     result = error instanceof ShopError ? error.message : "No pudimos completar la operación. Revisa el estado y reintenta.";
   }
   revalidatePath("/admin/pedidos"); revalidatePath(`/compras/${id}`);
-  revalidateTag(publicCacheTags.products, { expire: 0 });
-  revalidateTag(publicCacheTags.singles, { expire: 0 });
   revalidatePath("/admin/juegos-de-mesa"); revalidatePath("/admin/singles/pokemon");
   redirect(`/admin/pedidos?filtro=todos&pedido=${id}&estado=${encodeURIComponent(result)}#pedido-${id}`);
 }

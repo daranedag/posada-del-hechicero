@@ -5,7 +5,7 @@ import { ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ShelfCard } from "@/components/product-shelf";
 import { toShelfItem } from "@/lib/store-showcase";
-import { boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, type BoardGame, type BoardGameSort, type ProductCatalogKey } from "@/lib/board-games";
+import { boardGameAvailabilityLabels, boardGameSortOptions, filterBoardGames, productCatalogs, type CatalogProduct, type BoardGameSort, type ProductCatalogKey } from "@/lib/board-games";
 const desktopQuery = "(min-width: 640px)";
 const mobileBatchSize = 4;
 const currencyFormat = { style: "currency", currency: "CLP" } as const;
@@ -70,7 +70,7 @@ function BackToCatalogStart() {
   );
 }
 
-export function BoardGameCatalog({ games, catalog }: { games: BoardGame[]; catalog: ProductCatalogKey }) {
+export function BoardGameCatalog({ games, catalog }: { games: CatalogProduct[]; catalog: ProductCatalogKey }) {
   const { item, items } = productCatalogs[catalog];
   const search = useSyncExternalStore(subscribeToFilters, () => window.location.search, () => "");
   const filters = useMemo(() => readFilters(search), [search]);

@@ -1,8 +1,8 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/admin";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 import { z } from "zod";
 import { maxReferenceRows } from "@/lib/barcode-reference";
 import { productCatalogKeys } from "@/lib/board-games";
@@ -17,11 +17,9 @@ export async function saveStockEntryAction(input: unknown): Promise<StockEntryRe
   const parsed = stockEntrySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Revisa las cantidades de la lista." };
   try {
-    const result = await applyStockEntry(parsed.data, { id: admin.id, name: String(admin.admin?.display_name ?? admin.profile?.name ?? "") });
+    const result = await withStockCacheInvalidation(() => applyStockEntry(parsed.data, { id: admin.id, name: String(admin.admin?.display_name ?? admin.profile?.name ?? "") }));
     if (result.ok) {
       for (const path of ["/admin/entradas", "/admin/caja", "/caja", "/admin/juegos-de-mesa", "/admin/singles"]) revalidatePath(path);
-      revalidateTag(publicCacheTags.products, { expire: 0 });
-      revalidateTag(publicCacheTags.singles, { expire: 0 });
     }
     return result;
   } catch (error) {

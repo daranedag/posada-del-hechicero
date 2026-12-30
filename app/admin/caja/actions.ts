@@ -1,9 +1,9 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
-import { publicCacheTags } from "@/lib/data/public-cache";
+import { withStockCacheInvalidation } from "@/lib/data/stock-cache";
 import { assignBarcode, createPosSale, PosError, voidPosSale } from "@/lib/data/pos";
 import type { BarcodeReference } from "@/lib/barcode-reference";
 import { lookupBarcodeReference } from "@/lib/data/barcode-reference";
@@ -12,9 +12,6 @@ import { barcodePattern, normalizeBarcode, posSaleSchema, type PosSaleResult } f
 function refreshStock() {
   revalidatePath("/admin/caja");
   revalidatePath("/admin/caja/ventas");
-  // El stock visible en la tienda online cambia con cada venta o anulación.
-  revalidateTag(publicCacheTags.products, { expire: 0 });
-  revalidateTag(publicCacheTags.singles, { expire: 0 });
 }
 
 const sellerName = (admin: Awaited<ReturnType<typeof requireAdmin>>) =>
@@ -25,7 +22,7 @@ export async function createSaleAction(input: unknown): Promise<PosSaleResult> {
   const parsed = posSaleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Revisa la venta: hay datos inválidos." };
   try {
-    const sale = await createPosSale(parsed.data, { id: admin.id, name: sellerName(admin) });
+    const sale = await withStockCacheInvalidation(() => createPosSale(parsed.data, { id: admin.id, name: sellerName(admin) }));
     refreshStock();
     return { ok: true, ...sale };
   } catch (error) {
@@ -40,7 +37,7 @@ export async function voidSaleAction(id: unknown, reason: unknown): Promise<{ ok
   const parsed = z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }).safeParse({ id, reason });
   if (!parsed.success) return { ok: false, error: "Escribe el motivo de la anulación (mínimo 3 letras)." };
   try {
-    await voidPosSale(parsed.data.id, { id: admin.id, name: sellerName(admin) }, parsed.data.reason);
+    await withStockCacheInvalidation(() => voidPosSale(parsed.data.id, { id: admin.id, name: sellerName(admin) }, parsed.data.reason));
     refreshStock();
     return { ok: true };
   } catch (error) {
