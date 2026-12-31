@@ -38,7 +38,6 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
   const kpis = [
     ["Total vendido", clp(summary.total)],
     ["Ventas", String(summary.count)],
-    ["Ticket promedio", clp(summary.average)],
     ["Unidades", String(summary.units)],
     ["Descuentos", clp(summary.discounts)],
   ];
@@ -96,7 +95,7 @@ export default async function AdminPosSales({ searchParams }: { searchParams: Pr
       </details>
 
       {dbError ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">No se pudieron cargar las ventas.</p> : <>
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {kpis.map(([label, value]) => <div key={label} className="pdh-panel p-4"><dt className="text-xs font-semibold text-muted-foreground">{label}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd></div>)}
         </dl>
         <dl className="grid grid-cols-2 gap-3">
