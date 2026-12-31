@@ -25,7 +25,7 @@ export default async function AdminPos() {
             Ventas en la tienda física. Usan el mismo stock que la tienda online: lo que se vende aquí deja de estar disponible en la web al instante.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2"><Link href="/admin/caja/cierres" prefetch={false} className="pdh-button-secondary h-10 px-4"><Wallet aria-hidden="true" className="size-4" /> {cash ? "Caja abierta" : "Abrir caja"}</Link>
+        <div className="flex flex-wrap gap-2"><Link href="/admin/caja/cierres" prefetch={false} className="pdh-button-secondary h-10 px-4"><Wallet aria-hidden="true" className="size-4" /> {cash ? "Caja abierta" : "Abrir caja o sacar efectivo"}</Link>
         <Link href="/admin/caja/ventas" prefetch={false} className="pdh-button-secondary h-10 px-4"><BarChart3 aria-hidden="true" className="size-4" /> Reporte de ventas</Link></div>
       </header>
       {!snapshot ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">

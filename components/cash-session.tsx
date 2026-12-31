@@ -101,10 +101,15 @@ function CloseForm({ close, onDone }: { close: CashActionSet["close"]; onDone: (
   </form>;
 }
 
+/** Con la caja cerrada solo la usa el administrador. */
+export function CashMoveButton({ move, canWithdraw = true }: { move: CashActionSet["move"]; canWithdraw?: boolean }) {
+  return <CashDialog label={canWithdraw ? "Sacar o agregar efectivo" : "Agregar efectivo"} title={canWithdraw ? "Efectivo de la caja" : "Agregar efectivo a la caja"} icon={<ArrowDownUp aria-hidden="true" className="size-4" />}>{done => <MovementForm move={move} onDone={done} canWithdraw={canWithdraw} />}</CashDialog>;
+}
+
 /** `canWithdraw` en falso (vendedores) deja solo "Agregar efectivo". */
 export function CashButtons({ actions, canWithdraw = true }: { actions: CashActionSet; canWithdraw?: boolean }) {
   return <div className="flex flex-wrap gap-2">
-    <CashDialog label={canWithdraw ? "Sacar o agregar efectivo" : "Agregar efectivo"} title={canWithdraw ? "Efectivo de la caja" : "Agregar efectivo a la caja"} icon={<ArrowDownUp aria-hidden="true" className="size-4" />}>{done => <MovementForm move={actions.move} onDone={done} canWithdraw={canWithdraw} />}</CashDialog>
+    <CashMoveButton move={actions.move} canWithdraw={canWithdraw} />
     <CashDialog label="Cerrar caja" title="Cerrar caja" icon={<Lock aria-hidden="true" className="size-4" />}>{done => <CloseForm close={actions.close} onDone={done} />}</CashDialog>
   </div>;
 }

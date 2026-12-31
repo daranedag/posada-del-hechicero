@@ -24,7 +24,7 @@ export async function openCashAction(input: unknown): Promise<CashResult> {
 }
 export async function cashMovementAction(input: unknown): Promise<CashResult> {
   const parsed = cashMovementSchema.safeParse(input);
-  return run(async name => parsed.success ? addCashMovement(parsed.data, name) : invalid);
+  return run(async name => parsed.success ? addCashMovement(parsed.data, name, true) : invalid);
 }
 export async function closeCashAction(input: unknown): Promise<CashResult> {
   const parsed = closeCashSchema.safeParse(input);

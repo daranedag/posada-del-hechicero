@@ -1,8 +1,9 @@
 import "server-only";
 import type { PoolClient } from "pg";
-import { expectedCash, type CashMovement, type CashMovementInput, type CashResult, type CashSession, type CashTotals, type OpenCash } from "@/lib/cash";
+import { cashLeft, expectedCash, splitMovements, type CashMovement, type CashMovementInput, type CashResult, type CashSession, type CashTotals, type OpenCash } from "@/lib/cash";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db/server";
 import type { PosPaymentMethod } from "@/lib/pos";
+import { clp } from "@/lib/shop";
 
 const iso = (value: unknown) => new Date(value as string).toISOString();
 const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.code === "23505";
@@ -49,11 +50,22 @@ async function sessionVoids(client: PoolClient, ids: string[]) {
     bySeller: !!row.by_seller, reason: String(row.void_reason ?? ""), total: Number(row.total_clp), cash: Number(row.cash) }));
 }
 
-export async function addCashMovement(input: CashMovementInput, name: string): Promise<CashResult> {
+/** `allowClosed` (solo administrador): sin turno abierto, el movimiento queda en el último cierre, como posterior a él. */
+export async function addCashMovement(input: CashMovementInput, name: string, allowClosed = false): Promise<CashResult> {
   return withDatabaseTransaction("admin", async client => {
-    const { rows } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
+    let { rows } = await client.query("SELECT id FROM public.pdh_cash_sessions WHERE closed_at IS NULL FOR SHARE");
+    if (!rows[0] && allowClosed) {
+      // El bloqueo evita que dos retiros a la vez saquen más de lo que queda.
+      ({ rows } = await client.query("SELECT id, closed_at, counted_clp FROM public.pdh_cash_sessions WHERE closed_at IS NOT NULL ORDER BY closed_at DESC LIMIT 1 FOR UPDATE"));
+      if (!rows[0]) return { ok: false, error: "Todavía no hay ningún cierre. Abre la caja primero." };
+      const moves = await sessionMovements(client, [String(rows[0].id)]);
+      if (moves.some(move => move.id === input.id)) return { ok: true };
+      const left = cashLeft({ counted: Number(rows[0].counted_clp), afterClose: splitMovements(moves, iso(rows[0].closed_at)).afterClose });
+      if (input.kind === "retiro" && input.amount > left) return { ok: false, error: `En la caja quedan ${clp(left)}. Revisa el monto.` };
+    }
     if (!rows[0]) return closed;
-    await client.query(`INSERT INTO public.pdh_cash_movements (id, session_id, user_name, kind, amount_clp, reason) VALUES ($1, $2, $3, $4, $5, $6)
+    // clock_timestamp: la hora real, siempre posterior al cierre que este bloqueo esperó.
+    await client.query(`INSERT INTO public.pdh_cash_movements (id, session_id, created_at, user_name, kind, amount_clp, reason) VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6)
       ON CONFLICT (id) DO NOTHING`, [input.id, rows[0].id, name, input.kind, input.amount, input.reason]);
     return { ok: true };
   });
@@ -66,7 +78,7 @@ export async function closeCash(counted: number, note: string, name: string): Pr
     if (!rows[0]) return closed;
     const id = String(rows[0].id), totals = await sessionTotals(client, id, rows[0].opened_at);
     const expected = expectedCash(Number(rows[0].opening_clp), totals, await sessionMovements(client, [id]));
-    await client.query(`UPDATE public.pdh_cash_sessions SET closed_at = now(), closed_by = $2, counted_clp = $3, expected_clp = $4, totals = $5::jsonb, note = $6 WHERE id = $1`,
+    await client.query(`UPDATE public.pdh_cash_sessions SET closed_at = clock_timestamp(), closed_by = $2, counted_clp = $3, expected_clp = $4, totals = $5::jsonb, note = $6 WHERE id = $1`,
       [id, name, counted, expected, JSON.stringify(totals), note]);
     return { ok: true };
   });
@@ -80,11 +92,12 @@ export async function listCashSessions(limit = 60): Promise<CashSession[]> {
     const voids = await sessionVoids(client, rows.map(row => String(row.id)));
     const sessions: CashSession[] = [];
     for (const row of rows) {
-      const id = String(row.id), opening = Number(row.opening_clp), movements = moves.filter(move => move.sessionId === id);
+      const id = String(row.id), opening = Number(row.opening_clp), closedAt = row.closed_at ? iso(row.closed_at) : null;
+      const { movements, afterClose } = splitMovements(moves.filter(move => move.sessionId === id), closedAt);
       const totals = row.totals ? row.totals as CashTotals : await sessionTotals(client, id, row.opened_at);
-      sessions.push({ id, number: Number(row.number), openedAt: iso(row.opened_at), openedBy: String(row.opened_by), opening, closedAt: row.closed_at ? iso(row.closed_at) : null,
+      sessions.push({ id, number: Number(row.number), openedAt: iso(row.opened_at), openedBy: String(row.opened_by), opening, closedAt,
         closedBy: String(row.closed_by ?? ""), counted: row.counted_clp === null ? null : Number(row.counted_clp),
-        expected: row.expected_clp === null ? expectedCash(opening, totals, movements) : Number(row.expected_clp), totals, note: String(row.note), movements, voids: voids.filter(item => item.sessionId === id) });
+        expected: row.expected_clp === null ? expectedCash(opening, totals, movements) : Number(row.expected_clp), totals, note: String(row.note), movements, afterClose, voids: voids.filter(item => item.sessionId === id) });
     }
     return sessions;
   });

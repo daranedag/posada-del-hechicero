@@ -26,10 +26,23 @@ export interface CashSession extends OpenCash {
   totals: CashTotals;
   note: string;
   movements: CashMovement[];
+  /** Efectivo sacado o agregado con la caja ya cerrada. No cambia si el cierre cuadró. */
+  afterClose: CashMovement[];
   voids: CashVoid[];
 }
 
 /** Efectivo que debe haber: inicial + ventas en efectivo + ingresos − retiros − devoluciones de ventas de otros turnos. */
 export function expectedCash(opening: number, totals: CashTotals, movements: Pick<CashMovement, "kind" | "amount">[]) {
   return movements.reduce((sum, move) => sum + (move.kind === "ingreso" ? move.amount : -move.amount), opening + (totals.payments.efectivo ?? 0) - totals.refunds);
+}
+
+/** Un movimiento posterior al cierre no entra en "debe haber": al contar, ese efectivo todavía estaba en la caja. */
+export function splitMovements(movements: CashMovement[], closedAt: string | null) {
+  const late = (move: CashMovement) => closedAt !== null && Date.parse(move.createdAt) > Date.parse(closedAt);
+  return { movements: movements.filter(move => !late(move)), afterClose: movements.filter(late) };
+}
+
+/** Efectivo que queda en la caja cerrada: lo contado al cerrar y lo que se movió después. */
+export function cashLeft({ counted, afterClose }: Pick<CashSession, "counted"> & { afterClose: Pick<CashMovement, "kind" | "amount">[] }) {
+  return afterClose.reduce((sum, move) => sum + (move.kind === "ingreso" ? move.amount : -move.amount), counted ?? 0);
 }

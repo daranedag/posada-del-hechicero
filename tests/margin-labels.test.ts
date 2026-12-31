@@ -57,7 +57,7 @@ test("etiquetas: copias, hojas, espacios usados y nombres escapados", () => {
 test("correo de cierre: diferencia, anuladas y caja sin cerrar", () => {
   const session: CashSession = { id: "s", number: 7, openedAt: "2026-12-29T15:00:00Z", openedBy: "Victor", opening: 20000, closedAt: "2026-12-30T01:00:00Z", closedBy: "Francisco", counted: 48000, expected: 50000,
     totals: { sales: 3, refunds: 0, payments: { efectivo: 35000, debito: 10000 } }, note: "<ojo>",
-    movements: [{ id: "m", createdAt: "2026-12-29T20:00:00Z", userName: "Francisco", kind: "retiro", amount: 5000, reason: "Pan" }],
+    movements: [{ id: "m", createdAt: "2026-12-29T20:00:00Z", userName: "Francisco", kind: "retiro", amount: 5000, reason: "Pan" }], afterClose: [],
     voids: [{ id: "v", number: 12, voidedAt: "2026-12-29T21:00:00Z", name: "Francisco", bySeller: true, reason: "Error", total: 3000, cash: 3000 }] };
   const report = { session, products: Array.from({ length: 12 }, (_, i) => ({ name: `P${i}`, units: 1, total: 100 })), online: { count: 1, total: 9000 } };
   const email = cashReportEmail(report);

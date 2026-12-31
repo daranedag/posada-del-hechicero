@@ -36,3 +36,14 @@ test("caja: un vendedor solo puede agregar efectivo, no sacarlo", async () => {
   assert.equal(sellerCashMovementSchema.safeParse({ ...base, kind: "retiro" }).success, false);
   assert.equal(cashMovementSchema.safeParse({ ...base, kind: "retiro" }).success, true);
 });
+
+test("caja cerrada: los movimientos posteriores no cambian el cierre y descuentan lo que queda", async () => {
+  const { cashLeft, splitMovements } = await import("../lib/cash");
+  const move = (id: string, createdAt: string, kind: "retiro" | "ingreso", amount: number) => ({ id, createdAt, userName: "Admin", kind, amount, reason: "prueba" });
+  const during = move("a", "2026-12-30T20:00:00.000Z", "retiro", 5000), late = move("b", "2026-12-31T13:00:00.000Z", "retiro", 30000), added = move("c", "2026-12-31T14:00:00.000Z", "ingreso", 2000);
+  const closedAt = "2026-12-31T01:00:00.000Z";
+  assert.deepEqual(splitMovements([during, late, added], closedAt), { movements: [during], afterClose: [late, added] });
+  assert.deepEqual(splitMovements([during, late], null), { movements: [during, late], afterClose: [] });
+  assert.equal(cashLeft({ counted: 50000, afterClose: [late, added] }), 22000);
+  assert.equal(cashLeft({ counted: null, afterClose: [] }), 0);
+});
